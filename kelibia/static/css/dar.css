@@ -4,25 +4,30 @@
    ========================================================================== */
 
 :root {
-  --papier: #fbf8f1; --papier-2: #f3ecdc; --papier-3: #eadfc8;
-  --encre: #17222e; --encre-2: #4a5462; --encre-3: #78818f;
-  --mer: #1590a8; --mer-2: #0d7489; --mer-pale: #dcf2f4;
-  --terre: #e4663b; --terre-2: #bf4d27; --sable: #f1e5c8; --olive: #5e7d4a;
-  --fil: rgba(29, 36, 48, 0.14); --ombre: 0 18px 50px -24px rgba(29, 36, 48, 0.35);
-  --ciel-haut: #dff0fb; --ciel-bas: #8ec5ea; --ecume: rgba(255,255,255,.7); --encre-horizon: #2a4a63; --phare: #ffd27a; --astre: #fff2b3;
+  /* La palette de l'ete a Kelibia : sable blanc, mer turquoise, soleil couchant, bleu du soir */
+  --papier: #fffdf8; --papier-2: #fff4e0; --papier-3: #ffe9c6;
+  --encre: #0e2238; --encre-2: #3b5368; --encre-3: #6e8496;
+  --mer: #12a7b8; --mer-2: #0a8595; --mer-pale: #d8f5f4; --lagon: #5fd0d6;
+  --terre: #ff6b3d; --terre-2: #e2501f; --sable: #ffe4a8; --sable-2: #f7c86b; --olive: #2f9a84;
+  --soir: #ff8c69; --rose-soir: #e06b8b; --violet-soir: #5b4a8a; --nuit: #14213d;
+  --fil: rgba(14, 34, 56, 0.13); --ombre: 0 18px 50px -24px rgba(14, 34, 56, 0.35);
+  --ciel-haut: #d9f1ff; --ciel-bas: #6fc8ea; --ecume: rgba(255,255,255,.7); --encre-horizon: #2a4a63; --phare: #ffd27a; --astre: #fff2b3;
   --cote-mer: #cfe3ee; --cote-terre: #efe6d2; --cote-trait: #6d5a46; --cote-sable: #f0dfb6; --sable-pt: #c9ab7a; --cote-ecume: #ffffff; --cote-route: #a89372;
   --rayon: 14px; --rayon-petit: 8px;
   --serif: "Fraunces", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
   --sans: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   --largeur: 1240px;
+  --degrade-soleil: linear-gradient(135deg, #ff6b3d 0%, #ff9456 55%, #ffb347 100%);
+  --degrade-mer: linear-gradient(135deg, #0a8595 0%, #12a7b8 50%, #5fd0d6 100%);
+  --degrade-soir: linear-gradient(180deg, #ff9a62 0%, #e8708a 38%, #6f5494 70%, #1a2443 100%);
 }
-html.moment-aube { --ciel-haut: #f7d9c4; --ciel-bas: #c9d6e8; --mer: #4f7fa6; --mer-2: #3d6a8f; --papier: #f8f1ea; --encre-horizon: #6d7f93; --astre: #ffb27a; --cote-mer: #d9dfe8; }
+html.moment-aube { --ciel-haut: #ffe0cc; --ciel-bas: #b9d4ea; --papier: #fffaf3; --encre-horizon: #6d7f93; --astre: #ffb27a; --cote-mer: #d9dfe8; }
 html.moment-matin { --ciel-haut: #dff0fb; --ciel-bas: #8ec5ea; }
 html.moment-midi { --ciel-haut: #bfe3f7; --ciel-bas: #3fb1d6; --mer: #1590a8; --astre: #fff7cf; --cote-mer: #bfe4ea; }
-html.moment-dore { --ciel-haut: #ffd7a3; --ciel-bas: #e0806a; --mer: #3f7f9a; --mer-2: #35697f; --papier: #f7eedf; --papier-2: #efe1c9; --encre-horizon: #6c4a4a; --astre: #ffb347; --cote-mer: #d8d2d6; }
+html.moment-dore { --ciel-haut: #ffd7a3; --ciel-bas: #ff8c69; --papier: #fff8ec; --papier-2: #ffeccd; --encre-horizon: #6c4a4a; --astre: #ffb347; --cote-mer: #d8d2d6; }
 html.moment-nuit {
-  --papier: #0f1a2b; --papier-2: #16243a; --papier-3: #1e2f4a; --encre: #efe6d2; --encre-2: #c9c3b4; --encre-3: #8f92a0;
-  --mer: #6fb1d8; --mer-2: #8cc4e4; --mer-pale: #1b3049; --sable: #3a4a62; --fil: rgba(239, 230, 210, 0.16); --ombre: 0 18px 50px -24px rgba(0, 0, 0, 0.7);
+  --papier: #0f1b30; --papier-2: #172642; --papier-3: #203354; --encre: #fff3dc; --encre-2: #d6cdb8; --encre-3: #98a0b0;
+  --mer: #5fd0d6; --mer-2: #8de3e6; --mer-pale: #173a4a; --sable: #4a3f5e; --terre: #ff8c69; --terre-2: #ff6b3d; --olive: #5fcfae; --fil: rgba(239, 230, 210, 0.16); --ombre: 0 18px 50px -24px rgba(0, 0, 0, 0.7);
   --ciel-haut: #1a2440; --ciel-bas: #0b1226; --encre-horizon: #06101e; --astre: #f3eccd; --ecume: rgba(255,255,255,.3);
   --cote-mer: #14263c; --cote-terre: #1f2d44; --cote-trait: #c9c3b4; --cote-sable: #3f4e63; --sable-pt: #6c7588; --cote-ecume: #6fb1d8; --cote-route: #6c7588;
 }
@@ -57,12 +62,12 @@ html.moment-nuit .horizon-photo { filter: saturate(.6) brightness(.75); }
 .horizon-astre .astre { fill: var(--astre); opacity: .95; filter: drop-shadow(0 0 10px rgba(255,240,180,.8)); }
 html.moment-nuit .horizon-astre .astre { opacity: .9; }
 /* Sur l'accueil, la grande photo suffit : le bandeau redevient une fine bande unie */
-body.page-accueil .horizon { height: 44px; background: linear-gradient(90deg, var(--mer-2, #0f6f85), var(--mer)); }
+body.page-accueil .horizon { height: 44px; background: linear-gradient(90deg, #0a8595 0%, #12a7b8 45%, #ff9456 100%); }
 body.page-accueil .horizon-photo, body.page-accueil .horizon-voile, body.page-accueil .horizon-astre { display: none; }
 body.page-accueil .horizon-heure { font-size: 12px; }
 body.page-accueil .horizon-heure .moment-nom { font-size: 14px; }
 html.moment-nuit body.page-accueil .horizon { background: linear-gradient(90deg, #0b1226, #1a2440); }
-html.moment-dore body.page-accueil .horizon { background: linear-gradient(90deg, #c2643f, #e0806a); }
+html.moment-dore body.page-accueil .horizon { background: linear-gradient(90deg, #ff6b3d, #e06b8b 60%, #5b4a8a); }
 html.moment-aube body.page-accueil .horizon { background: linear-gradient(90deg, #8aa4bf, #c9a8a0); }
 .horizon-heure { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 clamp(16px, 4vw, 40px); font-size: 12.5px; direction: ltr; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.55); letter-spacing: .02em; pointer-events: none; }
 html[dir="rtl"] .horizon-heure { direction: rtl; flex-direction: row-reverse; }
@@ -601,3 +606,56 @@ html[dir="rtl"] .visa { font-size: 12px; letter-spacing: 0; transform: rotate(-8
   .formulaire-acces, .formulaire-3 { grid-template-columns: 1fr; } .photos-hote figure.couverture { grid-column: span 2; grid-row: span 1; }
 }
 html[dir="rtl"] .hote-hero::before { background: linear-gradient(270deg, rgba(10,22,34,.72), rgba(10,22,34,.25) 60%, rgba(10,22,34,.1)); }
+
+
+/* --- Palette ete : la touche finale sur les composants -------------------- */
+.bouton-plein { background: var(--degrade-soleil); border-color: transparent; color: #fff; box-shadow: 0 10px 24px -12px rgba(255, 107, 61, .7); }
+.bouton-plein:hover { background: var(--degrade-mer); border-color: transparent; color: #fff; box-shadow: 0 10px 24px -12px rgba(18, 167, 184, .7); }
+.bouton-ligne { border-color: var(--mer); color: var(--mer-2); }
+.bouton-ligne:hover { background: var(--mer-pale); }
+.nav-liens > a[aria-current="page"] { border-bottom-color: var(--mer); }
+.nav-liens > a:hover { border-bottom-color: var(--terre); }
+.langues a[aria-current="true"] { background: var(--mer); color: #fff; }
+.marque-sous { color: var(--mer-2); }
+.surtitre { color: var(--mer-2); }
+.section-titre, .page-titre { position: relative; }
+.carte-quartier { color: var(--mer-2); }
+.carte-prix b { color: var(--terre-2); }
+.carte { background: #fff; }
+.carte:hover { border-color: var(--lagon); }
+.etiquette { background: var(--papier-2); border-color: transparent; color: var(--encre-2); }
+.etiquette:hover { background: var(--sable); color: var(--terre-2); }
+.promesse-num { color: var(--mer); }
+.quartier-carte small { color: var(--mer-2); }
+.hero-point { color: var(--sable-2); }
+.recherche { border-top: 4px solid var(--mer); }
+.filtres { background: #fff; }
+.pastille-publiee { background: #d8f5f4; color: #0a6b78; }
+.hote-alerte { background: var(--sable); color: #7a4a10; }
+.simulateur-resultat { background: var(--degrade-soleil); color: #fff; }
+.simulateur-resultat b, .simulateur-resultat span, .simulateur-resultat small { color: #fff; }
+.simulateur-resultat small { opacity: .9; }
+.hote-hero-boutons .bouton-plein { background: var(--degrade-soleil); border-color: transparent; }
+.assistant-etapes .active span { background: var(--mer); border-color: var(--mer); color: #fff; }
+.assistant-progres i { background: var(--degrade-soleil); }
+.choix:has(input:checked) { border-color: var(--mer); background: var(--mer-pale); box-shadow: inset 0 0 0 1px var(--mer); }
+.choix-ligne:has(input:checked)::before { background: var(--mer); border-color: var(--mer); box-shadow: inset 0 0 0 3px var(--mer-pale); }
+.pin-maison { background: var(--terre); }
+.carte-bascule button.actif { background: var(--mer); color: #fff; }
+.verif-ok { background: #d8f5f4; color: #0a6b78; }
+.hote-note { border-inline-start-color: var(--mer); }
+/* Le pied de page : la soiree a Kelibia, du soleil couchant a la nuit */
+.pied { background: var(--degrade-soir); border-top: 0; color: #fff; position: relative; overflow: hidden; }
+.pied::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 6px; background: var(--degrade-mer); }
+.pied::after { content: ""; position: absolute; width: 180px; height: 180px; border-radius: 50%; background: radial-gradient(circle, #fff3c4 0%, #ffd27a 45%, rgba(255,210,122,0) 72%); top: -40px; inset-inline-end: 8%; opacity: .75; pointer-events: none; }
+.pied-grille { position: relative; z-index: 1; padding-top: 56px; }
+.pied p, .pied a, .pied-marque, .pied-titre, .pied-credits, .pied-bas, .pied-bas a { color: #fff !important; }
+.pied p { opacity: .92; } .pied-titre { opacity: .7; } .pied-credits, .pied-bas { opacity: .8; }
+.pied-credits a { text-decoration: underline; text-underline-offset: 3px; }
+.pied-bas { border-top-color: rgba(255,255,255,.18); position: relative; z-index: 1; }
+html.moment-nuit .pied { background: linear-gradient(180deg, #2a2a5a 0%, #1a2443 50%, #0a1226 100%); }
+html.moment-nuit .carte { background: var(--papier-2); }
+html.moment-nuit .filtres { background: var(--papier-2); }
+html.moment-nuit .etiquette { background: var(--papier-3); color: var(--encre-2); }
+html.moment-nuit .carte-prix b { color: var(--soir); }
+.bascule-vue a[aria-selected="true"] { background: var(--mer); color: #fff; }
