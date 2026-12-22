@@ -25,7 +25,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
   {% block tete %}{% endblock %}
 </head>
-<body data-lever="{{ lever.strftime('%H:%M') }}" data-coucher="{{ coucher.strftime('%H:%M') }}" data-langue="{{ langue }}">
+<body class="page-{{ (request.endpoint or 'accueil') | replace('_', '-') }}" data-lever="{{ lever.strftime('%H:%M') }}" data-coucher="{{ coucher.strftime('%H:%M') }}" data-langue="{{ langue }}">
 <a class="saut" href="#contenu">{{ t('menu') }}</a>
 
 {# ---- L'horizon : la ligne de cote de Kelibia, le soleil a sa vraie place ---- #}
@@ -95,7 +95,7 @@
     </div>
   </div>
   {% if PHOTOS_CREDITS %}<p class="pied-credits">{{ t('photos_credit') }} : {% for c in PHOTOS_CREDITS %}<a href="{{ c.page }}" rel="license noopener" target="_blank">{{ c.auteur }}</a> ({{ c.licence }}){{ ', ' if not loop.last }}{% endfor %} · Wikimedia Commons</p>{% endif %}
-  <p class="pied-bas">© {{ aujourd_hui.year }} {{ parametres.nom_site }} · {{ t('tous_droits') }} · <a href="{{ url_for('admin_tableau') }}">{{ t('nav_admin') }}</a></p>
+  <p class="pied-bas">© {{ aujourd_hui.year }} {{ parametres.nom_site }} · {{ t('tous_droits') }} · {% if utilisateur and utilisateur.role == 'proprietaire' %}<a href="{{ url_for('hote_espace') }}">{{ t('hote_connexion') }}</a>{% else %}<a href="{{ url_for('hote_connexion') }}">{{ t('hote_connexion') }}</a> · <a href="{{ url_for('admin_tableau') }}">{{ t('nav_admin') }}</a>{% endif %}</p>
 </footer>
 
 <div class="barre-comparer" id="barre-comparer" hidden>

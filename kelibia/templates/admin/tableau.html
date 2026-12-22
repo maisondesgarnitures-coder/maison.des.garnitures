@@ -9,7 +9,8 @@
   <a class="tuile" href="{{ url_for('admin_maisons') }}"><b>{{ maisons | length }}</b><span>maisons</span></a>
   {% if utilisateur.role == 'admin' %}
   <a class="tuile {% if avis_attente %}tuile-alerte{% endif %}" href="{{ url_for('admin_avis') }}"><b>{{ avis_attente }}</b><span>avis à relire</span></a>
-  <a class="tuile {% if demandes_proprio %}tuile-alerte{% endif %}" href="{{ url_for('admin_demandes_proprio') }}"><b>{{ demandes_proprio }}</b><span>maisons proposées</span></a>
+  <a class="tuile {% if annonces_attente %}tuile-alerte{% endif %}" href="{{ url_for('admin_annonces') }}"><b>{{ annonces_attente }}</b><span>annonces à valider</span></a>
+  <a class="tuile {% if demandes_proprio %}tuile-alerte{% endif %}" href="{{ url_for('admin_demandes_proprio') }}"><b>{{ demandes_proprio }}</b><span>demandes de rappel</span></a>
   {% endif %}
 </div>
 

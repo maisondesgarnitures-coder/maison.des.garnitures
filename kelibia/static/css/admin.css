@@ -111,3 +111,13 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 .carte-connexion .bouton { width: 100%; justify-content: center; margin: 6px 0 14px; }
 
 [hidden] { display: none !important; }
+
+/* Annonces des hotes */
+.statut-brouillon { background: #ece8df; color: #5a5243; } .statut-en_validation { background: #ffe7b3; color: #7a5410; } .statut-publiee { background: #dcefd6; color: #2f5d22; }
+.annonces-admin { display: grid; gap: 18px; }
+.annonce-admin { display: grid; grid-template-columns: 220px 1fr; gap: 18px; background: #fff; border: 1px solid #e6e0d2; border-radius: 12px; padding: 16px; }
+.annonce-admin.a-traiter { border-color: #e4a84a; box-shadow: 0 0 0 3px #ffe7b3; }
+.annonce-admin h2 { margin: 4px 0 6px; font-size: 22px; } .annonce-admin p { margin: 4px 0; } .annonce-admin .accroche { font-style: italic; color: #555; }
+.vignette-grande { width: 220px; aspect-ratio: 10 / 7; object-fit: cover; border-radius: 8px; }
+.decision { margin-top: 10px; display: grid; gap: 8px; } .decision textarea { width: 100%; }
+@media (max-width: 760px) { .annonce-admin { grid-template-columns: 1fr; } .vignette-grande { width: 100%; } }

@@ -112,6 +112,16 @@ STATUTS = ["en_attente", "confirmee", "acompte", "refusee", "annulee", "terminee
 STATUTS_BLOQUANTS = ("confirmee", "acompte")
 ACOMPTE_PCT = 30
 HAUTE_SAISON = ((7, 1), (8, 31))  # du 1er juillet au 31 aout, chaque annee
+# L'annonce d'un hote passe par ces etats : brouillon -> en_validation -> publiee / refusee
+STATUTS_ANNONCE = ["brouillon", "en_validation", "publiee", "refusee"]
+TYPES_LOGEMENT = {
+    "maison": ("Maison", "منزل", "House"),
+    "villa": ("Villa avec jardin ou piscine", "فيلا بحديقة أو مسبح", "Villa with garden or pool"),
+    "dar": ("Dar traditionnelle", "دار تقليدية", "Traditional dar"),
+    "appartement": ("Appartement", "شقة", "Apartment"),
+    "studio": ("Studio", "استوديو", "Studio"),
+}
+ETAPES_ANNONCE = ["type", "lieu", "capacite", "equipements", "photos", "texte", "prix", "verif"]
 
 
 # ---------------------------------------------------------------------------
@@ -142,6 +152,7 @@ class Utilisateur(db.Model):
     nom = db.Column(db.String(120), default="")
     mot_de_passe = db.Column(db.String(300), nullable=False)
     role = db.Column(db.String(20), default="admin")  # admin | proprietaire
+    telephone = db.Column(db.String(30), default="")
     actif = db.Column(db.Boolean, default=True)
     cree_le = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -213,6 +224,9 @@ class Maison(db.Model):
     proprietaire_depuis = db.Column(db.Integer, default=0)
     proprietaire_whatsapp = db.Column(db.String(30), default="")
     delai_reponse = db.Column(db.String(30), default="quelques heures")
+    type_logement = db.Column(db.String(20), default="maison")
+    statut = db.Column(db.String(20), default="publiee")  # voir STATUTS_ANNONCE
+    note_admin = db.Column(db.Text, default="")
     cree_le = db.Column(db.DateTime, default=datetime.utcnow)
     photos = db.relationship("Photo", backref="maison", cascade="all, delete-orphan", order_by="Photo.ordre")
     tarifs = db.relationship("Tarif", backref="maison", cascade="all, delete-orphan")
@@ -601,6 +615,10 @@ def injecter():
             return cle
         return triplet[{"fr": 0, "ar": 1, "en": 2}[g.langue]]
 
+    def type_l(cle):
+        triplet = TYPES_LOGEMENT.get(cle)
+        return triplet[{"fr": 0, "ar": 1, "en": 2}[g.langue]] if triplet else cle
+
     def categorie_l(cle):
         triplet = CATEGORIES_EXPERIENCE.get(cle)
         if not triplet:
@@ -622,20 +640,41 @@ def injecter():
         }[g.langue]
         return "%d %s %d" % (d.day, mois[d.month - 1], d.year) if longue else "%d %s" % (d.day, mois[d.month - 1])
 
-    return dict(t=t, prix=prix, equipement=equipement, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
+    return dict(t=t, prix=prix, equipement=equipement, type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
                 csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS,
-                STATUTS=STATUTS, aujourd_hui=date.today())
+                STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE,
+                aujourd_hui=date.today())
 
 
 # ---------------------------------------------------------------------------
 # Donnees de demarrage
 # ---------------------------------------------------------------------------
 
+def migrer():
+    """Ajoute les colonnes apparues apres la creation de la base (SQLite comme PostgreSQL)."""
+    from sqlalchemy import inspect, text
+    insp = inspect(db.engine)
+    manquantes = {
+        "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''"},
+        "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
+                   "note_admin": "TEXT DEFAULT ''"},
+    }
+    with db.engine.begin() as cnx:
+        for table, colonnes in manquantes.items():
+            if not insp.has_table(table):
+                continue
+            existantes = {c["name"] for c in insp.get_columns(table)}
+            for nom, definition in colonnes.items():
+                if nom not in existantes:
+                    cnx.execute(text("ALTER TABLE %s ADD COLUMN %s %s" % (table, nom, definition)))
+
+
 def initialiser():
     db.create_all()
+    migrer()
     if not Utilisateur.query.first():
         db.session.add(Utilisateur(email=(os.environ.get("ADMIN_EMAIL") or "admin@darkelibia.tn").strip().lower(),
                                    nom="Administrateur",
@@ -961,6 +1000,297 @@ def proprietaires():
     return render_template("site/proprietaires.html", envoye=envoye)
 
 
+
+# ---------------------------------------------------------------------------
+# Espace hote : le proprietaire cree lui-meme son annonce, etape par etape
+# ---------------------------------------------------------------------------
+
+def hote_requis(f):
+    @wraps(f)
+    def enveloppe(*args, **kwargs):
+        if not g.utilisateur:
+            return redirect(url_for("hote_connexion", suivant=request.path))
+        return f(*args, **kwargs)
+    return enveloppe
+
+
+def annonce_de_l_hote(maison_id):
+    m = db.session.get(Maison, maison_id) or abort(404)
+    if g.utilisateur.role != "admin" and m.utilisateur_id != g.utilisateur.id:
+        abort(403)
+    return m
+
+
+def manques_annonce(m):
+    """Ce qui empeche encore d'envoyer l'annonce a la validation : liste de cles de traduction."""
+    manques = []
+    if not m.titre or m.titre == "Sans titre" or len(m.titre) < 4:
+        manques.append("hote_manque_titre")
+    if not m.quartier_id:
+        manques.append("hote_manque_quartier")
+    if abs(m.lat - 36.848) < 1e-6 and abs(m.lng - 11.094) < 1e-6:
+        manques.append("hote_manque_lieu")
+    if len(m.photos) < 1:
+        manques.append("hote_manque_photos")
+    if len((m.description or "").strip()) < 40:
+        manques.append("hote_manque_description")
+    if (m.prix_base or 0) <= 0:
+        manques.append("hote_manque_prix")
+    return manques
+
+
+def etape_suivante_incomplete(m):
+    """La premiere etape ou il manque quelque chose, pour le bouton « Continuer »."""
+    manques = set(manques_annonce(m))
+    ordre = [("type", {"hote_manque_titre", "hote_manque_quartier"}), ("lieu", {"hote_manque_lieu"}),
+             ("photos", {"hote_manque_photos"}), ("texte", {"hote_manque_description"}), ("prix", {"hote_manque_prix"})]
+    for etape, cles in ordre:
+        if manques & cles:
+            return etape
+    return "verif"
+
+
+@app.route("/hote")
+@hote_requis
+def hote_espace():
+    q = Maison.query if g.utilisateur.role == "admin" else Maison.query.filter_by(utilisateur_id=g.utilisateur.id)
+    annonces = q.order_by(Maison.cree_le.desc()).all()
+    ids = [m.id for m in annonces]
+    demandes = (Reservation.query.filter(Reservation.maison_id.in_(ids), Reservation.statut == "en_attente").count()
+                if ids else 0)
+    arrivees = (Reservation.query.filter(Reservation.maison_id.in_(ids), Reservation.statut.in_(STATUTS_BLOQUANTS),
+                                         Reservation.arrivee >= date.today()).order_by(Reservation.arrivee).limit(5).all()
+                if ids else [])
+    return render_template("site/hote_espace.html", annonces=annonces, demandes=demandes, arrivees=arrivees,
+                           manques_annonce=manques_annonce, etape_suivante_incomplete=etape_suivante_incomplete)
+
+
+@app.route("/hote/inscription", methods=["GET", "POST"])
+def hote_inscription():
+    if g.utilisateur:
+        return redirect(url_for("hote_espace"))
+    erreur = None
+    form = request.form if request.method == "POST" else {}
+    if request.method == "POST":
+        nom = (form.get("nom") or "").strip()
+        email = (form.get("email") or "").strip().lower()
+        telephone = (form.get("telephone") or "").strip()
+        mdp = form.get("mot_de_passe") or ""
+        if not (nom and email and telephone and mdp):
+            erreur = traduire("champ_requis", g.langue)
+        elif "@" not in email:
+            erreur = traduire("hote_email_invalide", g.langue)
+        elif len(mdp) < 8:
+            erreur = traduire("hote_mdp_court", g.langue)
+        elif Utilisateur.query.filter(func.lower(Utilisateur.email) == email).first():
+            erreur = traduire("hote_email_pris", g.langue)
+        else:
+            u = Utilisateur(email=email, nom=nom, telephone=telephone, role="proprietaire",
+                            mot_de_passe=generate_password_hash(mdp))
+            db.session.add(u)
+            db.session.commit()
+            session["utilisateur_id"] = u.id
+            session.permanent = True
+            envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouvel hôte inscrit : " + nom,
+                             "%s\n%s\n%s" % (nom, telephone, email))
+            return redirect(url_for("hote_nouvelle_annonce"))
+    return render_template("site/hote_inscription.html", erreur=erreur, form=form)
+
+
+@app.route("/hote/connexion", methods=["GET", "POST"])
+def hote_connexion():
+    if g.utilisateur:
+        return redirect(url_for("hote_espace"))
+    erreur = None
+    if request.method == "POST":
+        u = ouvrir_session(request.form)
+        if u:
+            suivant = request.args.get("suivant") or ""
+            return redirect(suivant if suivant.startswith("/hote") else accueil_de(u))
+        erreur = traduire("hote_identifiants", g.langue)
+    return render_template("site/hote_connexion.html", erreur=erreur)
+
+
+@app.route("/hote/deconnexion", methods=["POST"])
+def hote_deconnexion():
+    session.pop("utilisateur_id", None)
+    return redirect(url_for("accueil"))
+
+
+@app.route("/hote/annonce/nouvelle", methods=["POST", "GET"])
+@hote_requis
+def hote_nouvelle_annonce():
+    if request.method == "GET":
+        # Un brouillon vide traine deja ? On y retourne plutot que d'en creer un autre.
+        brouillon = (Maison.query.filter_by(utilisateur_id=g.utilisateur.id, statut="brouillon", titre="Sans titre")
+                     .order_by(Maison.cree_le.desc()).first())
+        if brouillon:
+            return redirect(url_for("hote_etape", maison_id=brouillon.id, etape="type"))
+    m = Maison(slug="annonce-" + uuid.uuid4().hex[:8], titre="Sans titre", statut="brouillon", actif=False,
+               utilisateur_id=g.utilisateur.id, proprietaire=g.utilisateur.nom,
+               proprietaire_whatsapp=g.utilisateur.telephone, prix_base=0, prix_haute=0,
+               proprietaire_depuis=date.today().year, note_equipe=0, palette="matin")
+    db.session.add(m)
+    db.session.commit()
+    return redirect(url_for("hote_etape", maison_id=m.id, etape="type"))
+
+
+@app.route("/hote/annonce/<int:maison_id>/<etape>", methods=["GET", "POST"])
+@hote_requis
+def hote_etape(maison_id, etape):
+    if etape not in ETAPES_ANNONCE:
+        abort(404)
+    m = annonce_de_l_hote(maison_id)
+    quartiers = Quartier.query.order_by(Quartier.ordre).all()
+    index = ETAPES_ANNONCE.index(etape)
+    if request.method == "POST":
+        f = request.form
+        if etape == "type":
+            if f.get("type_logement") in TYPES_LOGEMENT:
+                m.type_logement = f.get("type_logement")
+            m.quartier_id = entier(f.get("quartier_id"), None) or None
+            titre = (f.get("titre") or "").strip()[:160]
+            if titre:
+                m.titre = titre
+                if m.slug.startswith("annonce-"):
+                    base = slugifier(titre) or m.slug
+                    m.slug = base if not Maison.query.filter(Maison.slug == base, Maison.id != m.id).first() else base + "-" + uuid.uuid4().hex[:4]
+            m.titre_ar = (f.get("titre_ar") or "").strip()[:160]
+            m.titre_en = (f.get("titre_en") or "").strip()[:160]
+        elif etape == "lieu":
+            try:
+                lat, lng = float(f.get("lat") or 0), float(f.get("lng") or 0)
+                if 36.7 < lat < 37.0 and 10.9 < lng < 11.3:
+                    m.lat, m.lng = lat, lng
+                else:
+                    flash(traduire("hote_lieu_hors", g.langue), "erreur")
+                    return redirect(url_for("hote_etape", maison_id=m.id, etape="lieu"))
+            except ValueError:
+                pass
+            for champ in ("min_plage", "min_port", "min_centre"):
+                setattr(m, champ, max(0, min(180, entier(f.get(champ), 10))))
+        elif etape == "capacite":
+            m.chambres = max(0, min(20, entier(f.get("chambres"), 1)))
+            m.couchages = max(1, min(40, entier(f.get("couchages"), 2)))
+            m.sdb = max(0, min(10, entier(f.get("sdb"), 1)))
+            m.surface = max(0, min(5000, entier(f.get("surface"), 0)))
+        elif etape == "equipements":
+            m.equipements = ",".join(c for c in f.getlist("equipements") if c in donnees.EQUIPEMENTS)
+            m.ambiances = ",".join(c for c in f.getlist("ambiances") if c in donnees.AMBIANCES)
+        elif etape == "photos":
+            nb = 0
+            for fichier in request.files.getlist("photos"):
+                if len(m.photos) + nb >= 30:
+                    break
+                if enregistrer_photo(m, fichier):
+                    nb += 1
+            if nb:
+                flash(traduire("hote_photos_ajoutees", g.langue) % nb, "ok")
+            db.session.commit()
+            if f.get("suite") != "1":
+                return redirect(url_for("hote_etape", maison_id=m.id, etape="photos"))
+        elif etape == "texte":
+            m.accroche = (f.get("accroche") or "").strip()[:300]
+            m.description = (f.get("description") or "").strip()[:6000]
+            m.accroche_ar = (f.get("accroche_ar") or "").strip()[:300]
+            m.description_ar = (f.get("description_ar") or "").strip()[:6000]
+            m.accroche_en = (f.get("accroche_en") or "").strip()[:300]
+            m.description_en = (f.get("description_en") or "").strip()[:6000]
+        elif etape == "prix":
+            m.prix_base = max(0, min(100000, entier(f.get("prix_base"), 0)))
+            m.prix_haute = max(0, min(100000, entier(f.get("prix_haute"), 0))) or m.prix_base
+            m.prix_mois = max(0, min(1000000, entier(f.get("prix_mois"), 0)))
+            m.sejour_min = max(1, min(60, entier(f.get("sejour_min"), 2)))
+            for champ in ("heure_arrivee", "heure_depart"):
+                v = (f.get(champ) or "").strip()
+                if re.match(r"^\d{2}:\d{2}$", v):
+                    setattr(m, champ, v)
+            m.proprietaire_whatsapp = (f.get("proprietaire_whatsapp") or "").strip()[:30]
+            m.delai_reponse = (f.get("delai_reponse") or "quelques heures").strip()[:30]
+        elif etape == "verif":
+            if manques_annonce(m):
+                flash(traduire("hote_incomplet", g.langue), "erreur")
+                return redirect(url_for("hote_etape", maison_id=m.id, etape="verif"))
+            m.statut = "en_validation"
+            m.actif = False
+            db.session.commit()
+            envoyer_courriel(g.parametres.notification_email or g.parametres.email,
+                             "Annonce à valider : " + m.titre,
+                             "%s (%s)\n%s\n%s" % (m.titre, g.utilisateur.nom, g.utilisateur.telephone,
+                                                  request.url_root.rstrip("/") + url_for("admin_maison_form", maison_id=m.id)))
+            flash(traduire("hote_envoyee", g.langue), "ok")
+            return redirect(url_for("hote_espace"))
+        # Une annonce deja publiee que l'on modifie repasse par la validation
+        if m.statut in ("publiee", "refusee") and etape != "photos":
+            m.statut = "en_validation"
+            m.actif = False
+        db.session.commit()
+        suivante = ETAPES_ANNONCE[min(index + 1, len(ETAPES_ANNONCE) - 1)]
+        if f.get("rester") == "1":
+            suivante = etape
+        return redirect(url_for("hote_etape", maison_id=m.id, etape=suivante))
+    return render_template("site/hote_etape.html", m=m, etape=etape, index=index, quartiers=quartiers,
+                           manques=manques_annonce(m), precedente=ETAPES_ANNONCE[index - 1] if index else None)
+
+
+@app.route("/hote/annonce/<int:maison_id>/photo/<int:photo_id>/supprimer", methods=["POST"])
+@hote_requis
+def hote_photo_supprimer(maison_id, photo_id):
+    m = annonce_de_l_hote(maison_id)
+    p = db.session.get(Photo, photo_id)
+    if p and p.maison_id == m.id:
+        try:
+            os.remove(os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier))
+        except OSError:
+            pass
+        db.session.delete(p)
+        db.session.commit()
+        for i, autre in enumerate(sorted(m.photos, key=lambda x: x.ordre)):
+            autre.ordre = i
+        db.session.commit()
+    return redirect(url_for("hote_etape", maison_id=m.id, etape="photos"))
+
+
+@app.route("/hote/annonce/<int:maison_id>/photo/<int:photo_id>/couverture", methods=["POST"])
+@hote_requis
+def hote_photo_couverture(maison_id, photo_id):
+    m = annonce_de_l_hote(maison_id)
+    photos = sorted(m.photos, key=lambda x: x.ordre)
+    choisie = next((p for p in photos if p.id == photo_id), None)
+    if choisie:
+        photos.remove(choisie)
+        for i, p in enumerate([choisie] + photos):
+            p.ordre = i
+        db.session.commit()
+    return redirect(url_for("hote_etape", maison_id=m.id, etape="photos"))
+
+
+@app.route("/hote/annonce/<int:maison_id>/retirer", methods=["POST"])
+@hote_requis
+def hote_retirer(maison_id):
+    """L'hote met son annonce en pause (ou la remet en ligne si elle est validee)."""
+    m = annonce_de_l_hote(maison_id)
+    if m.statut == "publiee":
+        m.actif = not m.actif
+        db.session.commit()
+    return redirect(url_for("hote_espace"))
+
+
+@app.route("/hote/annonce/<int:maison_id>/supprimer", methods=["POST"])
+@hote_requis
+def hote_supprimer(maison_id):
+    m = annonce_de_l_hote(maison_id)
+    if m.statut in ("brouillon", "refusee") and not m.reservations:
+        for p in m.photos:
+            try:
+                os.remove(os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier))
+            except OSError:
+                pass
+        db.session.delete(m)
+        db.session.commit()
+    return redirect(url_for("hote_espace"))
+
+
 @app.route("/a-propos")
 def a_propos():
     return render_template("site/a_propos.html")
@@ -1076,18 +1406,30 @@ def reservations_visibles():
     return q
 
 
+def ouvrir_session(form):
+    """Verifie e-mail + mot de passe ; ouvre la session et rend l'utilisateur, ou None."""
+    u = Utilisateur.query.filter(func.lower(Utilisateur.email) == (form.get("email") or "").strip().lower()).first()
+    if u and u.actif and u.verifier(form.get("mot_de_passe")):
+        session["utilisateur_id"] = u.id
+        session.permanent = True
+        return u
+    return None
+
+
+def accueil_de(u):
+    return url_for("hote_espace") if u.role == "proprietaire" else url_for("admin_tableau")
+
+
 @app.route("/admin/connexion", methods=["GET", "POST"])
 def admin_connexion():
     if g.utilisateur:
-        return redirect(url_for("admin_tableau"))
+        return redirect(accueil_de(g.utilisateur))
     erreur = None
     if request.method == "POST":
-        u = Utilisateur.query.filter(func.lower(Utilisateur.email) == (request.form.get("email") or "").strip().lower()).first()
-        if u and u.actif and u.verifier(request.form.get("mot_de_passe")):
-            session["utilisateur_id"] = u.id
-            session.permanent = True
+        u = ouvrir_session(request.form)
+        if u:
             suivant = request.args.get("suivant") or ""
-            return redirect(suivant if suivant.startswith("/admin") else url_for("admin_tableau"))
+            return redirect(suivant if suivant.startswith(("/admin", "/hote")) else accueil_de(u))
         erreur = "Identifiants incorrects."
     return render_template("admin/connexion.html", erreur=erreur)
 
@@ -1120,9 +1462,10 @@ def admin_tableau():
                .scalar()) if ids else 0
     avis_attente = Avis.query.filter_by(approuve=False).count() if g.utilisateur.role == "admin" else 0
     demandes_proprio = DemandeProprietaire.query.filter_by(traite=False).count() if g.utilisateur.role == "admin" else 0
+    annonces_attente = Maison.query.filter_by(statut="en_validation").count() if g.utilisateur.role == "admin" else 0
     return render_template("admin/tableau.html", maisons=maisons, en_attente=en_attente, arrivees=arrivees,
                            occupation=int(round(100.0 * nuits_prises / nuits_possibles)), ca_mois=ca_mois,
-                           avis_attente=avis_attente, demandes_proprio=demandes_proprio)
+                           avis_attente=avis_attente, demandes_proprio=demandes_proprio, annonces_attente=annonces_attente)
 
 
 # --- Maisons ---------------------------------------------------------------
@@ -1194,7 +1537,12 @@ def admin_maison_form(maison_id=None):
         m.autour_json = lignes_vers_json(f.get("autour"), 3)
         m.visitee_le = lire_date(f.get("visitee_le"))
         m.vedette = bool(f.get("vedette")) if g.utilisateur.role == "admin" else m.vedette
-        m.actif = bool(f.get("actif"))
+        if g.utilisateur.role == "admin":
+            m.actif = bool(f.get("actif"))
+            if m.actif:
+                m.statut = "publiee"
+        elif m.statut == "publiee":
+            m.actif = bool(f.get("actif"))
         if m.palette not in illustrations.PALETTES:
             m.palette = "matin"
         db.session.commit()
@@ -1490,6 +1838,37 @@ def admin_demandes_proprio():
         return redirect(url_for("admin_demandes_proprio"))
     return render_template("admin/demandes_proprio.html",
                            demandes=DemandeProprietaire.query.order_by(DemandeProprietaire.traite, DemandeProprietaire.cree_le.desc()).all())
+
+
+@app.route("/admin/annonces", methods=["GET", "POST"])
+@connexion_requise
+@admin_requis
+def admin_annonces():
+    """Les annonces envoyees par les hotes : on publie, ou on refuse avec un mot d'explication."""
+    if request.method == "POST":
+        m = db.session.get(Maison, entier(request.form.get("id")))
+        action = request.form.get("action")
+        if m and action in ("publier", "refuser"):
+            m.note_admin = (request.form.get("note_admin") or "").strip()[:2000]
+            if action == "publier":
+                m.statut, m.actif = "publiee", True
+                if not m.visitee_le:
+                    m.visitee_le = date.today()
+            else:
+                m.statut, m.actif = "refusee", False
+            db.session.commit()
+            if m.utilisateur and m.utilisateur.email:
+                if action == "publier":
+                    envoyer_courriel(m.utilisateur.email, "Votre annonce est en ligne : " + m.titre,
+                                     "Bonne nouvelle, votre maison est publiée :\n%s\n\n%s" % (
+                                         request.url_root.rstrip("/") + url_for("fiche", slug=m.slug), m.note_admin))
+                else:
+                    envoyer_courriel(m.utilisateur.email, "Votre annonce demande quelques retouches : " + m.titre,
+                                     "%s\n\nModifiez-la ici : %s" % (m.note_admin, request.url_root.rstrip("/") + url_for("hote_espace")))
+        return redirect(url_for("admin_annonces"))
+    annonces = Maison.query.filter(Maison.statut != "publiee").order_by(
+        (Maison.statut == "en_validation").desc(), Maison.cree_le.desc()).all()
+    return render_template("admin/annonces.html", annonces=annonces, manques_annonce=manques_annonce)
 
 
 @app.route("/admin/utilisateurs", methods=["GET", "POST"])

@@ -1,0 +1,168 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ t('hote_s_' + etape) }} · {{ m.titre }}{% endblock %}
+{% block contenu %}
+{% set total = ETAPES_ANNONCE | length %}
+<div class="assistant">
+  <aside class="assistant-cote">
+    <p class="fil"><a href="{{ url_for('hote_espace') }}">← {{ t('hote_mes_annonces') }}</a></p>
+    <p class="assistant-nom">{{ m.titre if m.titre != 'Sans titre' else t('hote_nouvelle') | replace('+ ', '') }}</p>
+    <ol class="assistant-etapes">
+      {% for e in ETAPES_ANNONCE %}
+      <li class="{% if loop.index0 == index %}active{% elif loop.index0 < index %}faite{% endif %}"><a href="{{ url_for('hote_etape', maison_id=m.id, etape=e) }}"><span>{{ loop.index }}</span> {{ t('hote_s_' + e) }}</a></li>
+      {% endfor %}
+    </ol>
+  </aside>
+
+  <form method="post" class="assistant-corps" {% if etape == 'photos' %}enctype="multipart/form-data"{% endif %} id="form-etape">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <div class="assistant-progres" aria-hidden="true"><i style="width: {{ (100 * (index + 1) / total) | round }}%"></i></div>
+    <p class="assistant-compte">{{ t('hote_etape') }} {{ index + 1 }} {{ t('hote_sur') }} {{ total }}</p>
+    <h1 class="assistant-titre">{{ t('hote_s_' + etape) }}</h1>
+    <p class="page-sous">{{ t('hote_s_' + etape + '_d') }}</p>
+
+    {# ---------------------------------------------------------- 1. type #}
+    {% if etape == 'type' %}
+    <div class="choix-grille">
+      {% for cle, triplet in TYPES_LOGEMENT.items() %}
+      <label class="choix"><input type="radio" name="type_logement" value="{{ cle }}" {% if m.type_logement == cle %}checked{% endif %} required><span class="choix-ico choix-ico-{{ cle }}"></span><b>{{ type_l(cle) }}</b></label>
+      {% endfor %}
+    </div>
+    <h2 class="sous-titre">{{ t('hote_quartier') }}</h2>
+    <div class="choix-grille choix-grille-serree">
+      {% for q in quartiers %}
+      <label class="choix choix-ligne"><input type="radio" name="quartier_id" value="{{ q.id }}" {% if m.quartier_id == q.id %}checked{% endif %} required><b>{{ q.nom_l(langue) }}</b></label>
+      {% endfor %}
+    </div>
+    <h2 class="sous-titre">{{ t('hote_nom_maison') }}</h2>
+    <label class="champ champ-large"><input name="titre" required minlength="4" maxlength="160" value="{{ m.titre if m.titre != 'Sans titre' else '' }}" placeholder="Dar …"><small>{{ t('hote_nom_aide') }}</small></label>
+    <details class="assistant-plus"><summary>{{ t('hote_autres_langues') }}</summary>
+      <div class="formulaire"><label class="champ"><span>العربية</span><input name="titre_ar" dir="rtl" maxlength="160" value="{{ m.titre_ar }}"></label><label class="champ"><span>English</span><input name="titre_en" maxlength="160" value="{{ m.titre_en }}"></label></div>
+    </details>
+
+    {# ---------------------------------------------------------- 2. lieu #}
+    {% elif etape == 'lieu' %}
+    <div class="choix-lieu" id="choix-lieu" data-lat="{{ m.lat }}" data-lng="{{ m.lng }}" data-defaut="{{ 1 if 'hote_manque_lieu' in manques else 0 }}" data-quartier-lat="{{ m.quartier.lat if m.quartier else 36.848 }}" data-quartier-lng="{{ m.quartier.lng if m.quartier else 11.094 }}">
+      <div class="choix-lieu-carte"></div>
+      <div class="carte-bascule" role="group"><button type="button" class="actif" data-fond="plan">{{ t('carte_plan') }}</button><button type="button" data-fond="satellite">{{ t('carte_satellite') }}</button></div>
+    </div>
+    <p class="aide">{{ t('hote_lieu_aide') }}</p>
+    <input type="hidden" name="lat" id="lat" value="{{ m.lat }}"><input type="hidden" name="lng" id="lng" value="{{ m.lng }}">
+    <h2 class="sous-titre">{{ t('hote_distances') }}</h2>
+    <div class="formulaire formulaire-3">
+      <label class="champ"><span>{{ {'fr': 'Plage', 'ar': 'الشاطئ', 'en': 'Beach'}[langue] }}</span><input type="number" name="min_plage" min="0" max="180" value="{{ m.min_plage }}"></label>
+      <label class="champ"><span>{{ {'fr': 'Port', 'ar': 'الميناء', 'en': 'Harbour'}[langue] }}</span><input type="number" name="min_port" min="0" max="180" value="{{ m.min_port }}"></label>
+      <label class="champ"><span>{{ {'fr': 'Centre-ville', 'ar': 'وسط المدينة', 'en': 'Town centre'}[langue] }}</span><input type="number" name="min_centre" min="0" max="180" value="{{ m.min_centre }}"></label>
+    </div>
+
+    {# ------------------------------------------------------ 3. capacite #}
+    {% elif etape == 'capacite' %}
+    <div class="compteurs">
+      {% for champ, cle, mini in (('couchages', 'voyageurs', 1), ('chambres', 'chambres', 0), ('sdb', 'sdb', 0)) %}
+      <div class="compteur"><span>{{ t(cle) | capitalize }}</span>
+        <div><button type="button" data-moins aria-label="−">−</button><input type="number" name="{{ champ }}" min="{{ mini }}" max="40" value="{{ m[champ] }}"><button type="button" data-plus aria-label="+">+</button></div></div>
+      {% endfor %}
+      <div class="compteur"><span>{{ t('hote_surface') }}</span><div><input type="number" name="surface" min="0" max="5000" value="{{ m.surface or '' }}" placeholder="—"></div></div>
+    </div>
+
+    {# --------------------------------------------------- 4. equipements #}
+    {% elif etape == 'equipements' %}
+    {% set liste = m.liste_equipements %}
+    <div class="choix-grille choix-grille-serree">
+      {% for cle in EQUIPEMENTS %}<label class="choix choix-ligne"><input type="checkbox" name="equipements" value="{{ cle }}" {% if cle in liste %}checked{% endif %}><b>{{ equipement(cle) }}</b></label>{% endfor %}
+    </div>
+    <h2 class="sous-titre">{{ t('hote_ambiances_t') }}</h2>
+    {% set amb = m.liste_ambiances %}
+    <div class="choix-grille choix-grille-serree">
+      {% for cle in AMBIANCES %}<label class="choix choix-ligne"><input type="checkbox" name="ambiances" value="{{ cle }}" {% if cle in amb %}checked{% endif %}><b>{{ t('amb_' + cle) }}</b></label>{% endfor %}
+    </div>
+
+    {# -------------------------------------------------------- 5. photos #}
+    {% elif etape == 'photos' %}
+    {% if m.photos %}
+    <div class="photos-hote">
+      {% for p in m.photos %}
+      <figure class="{% if loop.first %}couverture{% endif %}">
+        <img src="{{ url_for('static', filename='img/maisons/' + p.fichier) }}" alt="" loading="lazy">
+        {% if loop.first %}<figcaption>{{ t('hote_couverture') }}</figcaption>{% else %}<button type="submit" form="form-couv-{{ p.id }}" class="photo-action">{{ t('hote_mettre_couverture') }}</button>{% endif %}
+        <button type="submit" form="form-suppr-{{ p.id }}" class="photo-suppr" aria-label="{{ t('hote_supprimer') }}">×</button>
+      </figure>
+      {% endfor %}
+    </div>
+    {% endif %}
+    <label class="depot" id="depot">
+      <input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp" id="photos-input">
+      <span class="depot-ico">📷</span>
+      <b>{{ t('hote_choisir_photos') }}</b>
+      <small>JPG, PNG, WebP · 30 max</small>
+      <div class="depot-apercu" id="depot-apercu"></div>
+    </label>
+    <button class="bouton bouton-ligne" type="submit" name="suite" value="0" id="bouton-envoyer-photos" hidden>{{ t('hote_envoyer_photos') }}</button>
+
+    {# --------------------------------------------------------- 6. texte #}
+    {% elif etape == 'texte' %}
+    <h2 class="sous-titre">{{ t('hote_accroche_t') }}</h2>
+    <label class="champ champ-large"><input name="accroche" maxlength="300" value="{{ m.accroche }}" data-compteur></label>
+    <h2 class="sous-titre">{{ t('hote_description_t') }}</h2>
+    <label class="champ champ-large"><textarea name="description" rows="10" maxlength="6000" required minlength="40" data-compteur>{{ m.description }}</textarea></label>
+    <details class="assistant-plus"><summary>{{ t('hote_autres_langues') }}</summary>
+      <div class="formulaire">
+        <label class="champ champ-large"><span>العربية</span><input name="accroche_ar" dir="rtl" maxlength="300" value="{{ m.accroche_ar }}"><textarea name="description_ar" dir="rtl" rows="6">{{ m.description_ar }}</textarea></label>
+        <label class="champ champ-large"><span>English</span><input name="accroche_en" maxlength="300" value="{{ m.accroche_en }}"><textarea name="description_en" rows="6">{{ m.description_en }}</textarea></label>
+      </div>
+    </details>
+
+    {# ---------------------------------------------------------- 7. prix #}
+    {% elif etape == 'prix' %}
+    <div class="formulaire">
+      <label class="champ prix-champ"><span>{{ t('hote_prix_base') }} *</span><div class="avec-unite"><input type="number" name="prix_base" min="1" max="100000" required value="{{ m.prix_base or '' }}"><em>{{ t('tnd') }}</em></div></label>
+      <label class="champ prix-champ"><span>{{ t('hote_prix_haute') }}</span><div class="avec-unite"><input type="number" name="prix_haute" min="0" max="100000" value="{{ m.prix_haute or '' }}"><em>{{ t('tnd') }}</em></div></label>
+      <label class="champ prix-champ"><span>{{ t('hote_prix_mois') }}</span><div class="avec-unite"><input type="number" name="prix_mois" min="0" max="1000000" value="{{ m.prix_mois or '' }}"><em>{{ t('tnd') }}</em></div></label>
+      <label class="champ"><span>{{ t('hote_sejour_min') }}</span><input type="number" name="sejour_min" min="1" max="60" value="{{ m.sejour_min }}"></label>
+      <label class="champ"><span>{{ t('hote_arrivee_h') }}</span><input type="time" name="heure_arrivee" value="{{ m.heure_arrivee }}"></label>
+      <label class="champ"><span>{{ t('hote_depart_h') }}</span><input type="time" name="heure_depart" value="{{ m.heure_depart }}"></label>
+      <label class="champ"><span>{{ t('whatsapp_num') }}</span><input name="proprietaire_whatsapp" maxlength="30" value="{{ m.proprietaire_whatsapp }}" inputmode="tel"></label>
+      <label class="champ"><span>{{ t('hote_delai') }}</span><select name="delai_reponse">{% for d in ('quelques minutes', 'quelques heures', 'dans la journée') %}<option {% if m.delai_reponse == d %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></label>
+    </div>
+    <p class="aide">{{ t('hote_commission_note') | format(parametres.commission) }}</p>
+
+    {# --------------------------------------------------------- 8. verif #}
+    {% elif etape == 'verif' %}
+    <article class="apercu-annonce palette-{{ m.palette }}">
+      <img src="{{ m.image_url() }}" alt="">
+      <div class="apercu-corps">
+        <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.quartier %} · {{ m.quartier.nom_l(langue) }}{% endif %} · {{ m.couchages }} {{ t('voyageurs') | lower }} · {{ m.chambres }} {{ t('chambres') | lower }}</p>
+        <h2>{{ m.titre_l(langue) }}</h2>
+        <p class="apercu-accroche">{{ m.accroche_l(langue) }}</p>
+        <p class="apercu-prix"><b>{{ prix(m.prix_base) }} {{ t('tnd') }}</b> / {{ t('nuit') }}{% if m.prix_haute and m.prix_haute != m.prix_base %} · {{ prix(m.prix_haute) }} {{ t('tnd') }} (07–08){% endif %}</p>
+        <p class="apercu-equip">{% for cle in m.liste_equipements %}<span class="etiquette">{{ equipement(cle) }}</span>{% endfor %}</p>
+        <p class="apercu-meta">{{ m.photos | length }} {{ t('hote_photos_n') }} · <a href="{{ url_for('fiche', slug=m.slug) }}" target="_blank">{{ t('hote_voir_fiche') }} ↗</a></p>
+      </div>
+    </article>
+    {% if manques %}
+    <div class="verif-manques"><b>{{ t('hote_il_manque') }}</b><ul>{% for c in manques %}<li>{{ t(c) }}</li>{% endfor %}</ul></div>
+    {% else %}<p class="verif-ok">✓ {{ t('hote_tout_bon') }}</p>{% endif %}
+    {% if m.statut == 'refusee' and m.note_admin %}<p class="hote-note"><b>{{ t('hote_note_admin') }} :</b> {{ m.note_admin }}</p>{% endif %}
+    {% endif %}
+
+    <div class="assistant-pied">
+      {% if precedente %}<a class="bouton bouton-ligne" href="{{ url_for('hote_etape', maison_id=m.id, etape=precedente) }}">← {{ t('hote_retour') }}</a>{% else %}<span></span>{% endif %}
+      <div>
+        {% if etape == 'verif' %}
+          {% if m.statut == 'en_validation' %}<span class="pastille pastille-en_validation">{{ t('statut_en_validation') }}</span>
+          {% else %}<button class="bouton bouton-plein" type="submit" {% if manques %}disabled{% endif %}>{{ t('hote_renvoyer') if m.statut in ('publiee', 'refusee') else t('hote_envoyer_validation') }} →</button>{% endif %}
+        {% elif etape == 'photos' %}
+          <button class="bouton bouton-plein" type="submit" name="suite" value="1">{{ t('hote_suivant') }} →</button>
+        {% else %}
+          <button class="bouton bouton-ligne" type="submit" name="rester" value="1">{{ t('hote_enregistrer') }}</button>
+          <button class="bouton bouton-plein" type="submit">{{ t('hote_suivant') }} →</button>
+        {% endif %}
+      </div>
+    </div>
+  </form>
+  {% if etape == 'photos' %}{% for p in m.photos %}
+  <form method="post" action="{{ url_for('hote_photo_supprimer', maison_id=m.id, photo_id=p.id) }}" id="form-suppr-{{ p.id }}" onsubmit="return confirm('{{ t('hote_supprimer') }} ?')"><input type="hidden" name="csrf" value="{{ csrf }}"></form>
+  <form method="post" action="{{ url_for('hote_photo_couverture', maison_id=m.id, photo_id=p.id) }}" id="form-couv-{{ p.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"></form>
+  {% endfor %}{% endif %}
+</div>
+{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/hote.js') }}" defer></script>{% endblock %}

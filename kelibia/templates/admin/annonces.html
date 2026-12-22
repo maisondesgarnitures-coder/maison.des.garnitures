@@ -1,0 +1,29 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Annonces des hôtes{% endblock %}
+{% block contenu %}
+<div class="entete-page"><h1>Annonces des hôtes</h1><p class="sous">Les maisons créées par les propriétaires eux-mêmes. Relisez, puis publiez ou demandez des retouches.</p></div>
+{% if annonces %}
+<div class="annonces-admin">
+  {% for m in annonces %}
+  {% set manques = manques_annonce(m) %}
+  <article class="annonce-admin {% if m.statut == 'en_validation' %}a-traiter{% endif %}">
+    <img src="{{ m.image_url() }}" alt="" class="vignette-grande">
+    <div>
+      <p><span class="statut statut-{{ m.statut }}">{{ t('statut_' + m.statut) }}</span> <small>créée le {{ m.cree_le.strftime('%d/%m/%Y') }}</small></p>
+      <h2>{{ m.titre }}</h2>
+      <p>{{ type_l(m.type_logement) }} · {{ m.quartier.nom if m.quartier else 'quartier ?' }} · {{ m.chambres }} ch. · {{ m.couchages }} pers. · {{ m.prix_base }} / {{ m.prix_haute }} DT · {{ m.photos | length }} photo(s)</p>
+      <p><b>Hôte :</b> {{ m.utilisateur.nom if m.utilisateur else m.proprietaire }} · {{ m.utilisateur.telephone if m.utilisateur else m.proprietaire_whatsapp }} · {{ m.utilisateur.email if m.utilisateur else '' }}</p>
+      <p class="accroche">{{ m.accroche }}</p>
+      {% if manques %}<p class="flash flash-erreur">Incomplet : {% for c in manques %}{{ t(c) }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+      <p class="actions"><a class="bouton bouton-petit bouton-ligne" href="{{ url_for('fiche', slug=m.slug) }}" target="_blank">Voir la fiche ↗</a> <a class="bouton bouton-petit bouton-ligne" href="{{ url_for('admin_maison_form', maison_id=m.id) }}">Corriger moi-même</a> <a class="bouton bouton-petit bouton-ligne" href="https://www.google.com/maps/search/?api=1&query={{ m.lat }},{{ m.lng }}" target="_blank">Position ↗</a></p>
+      <form method="post" class="decision">
+        <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ m.id }}">
+        <label>Message à l'hôte (envoyé par e-mail, visible dans son espace)<textarea name="note_admin" rows="2" placeholder="Par ex. : merci d'ajouter une photo de la cuisine et de préciser le prix d'août.">{{ m.note_admin }}</textarea></label>
+        <div><button class="bouton bouton-petit" name="action" value="publier" type="submit" {% if manques %}onclick="return confirm('L\'annonce est incomplète. Publier quand même ?')"{% endif %}>✓ Publier</button> <button class="bouton bouton-petit bouton-danger" name="action" value="refuser" type="submit">Demander des retouches</button></div>
+      </form>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}<p class="vide">Aucune annonce en attente. Les propriétaires créent leurs annonces sur <a href="{{ url_for('proprietaires') }}" target="_blank">la page Propriétaires</a>.</p>{% endif %}
+{% endblock %}

@@ -1,0 +1,17 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ t('hote_inscription') }} · {{ parametres.nom_site }}{% endblock %}
+{% block contenu %}
+<div class="hote-acces">
+  <section class="page-entete"><p class="fil"><a href="{{ url_for('proprietaires') }}">← {{ t('nav_proprietaires') }}</a></p><h1 class="page-titre">{{ t('hote_inscription') }}</h1><p class="page-sous">{{ t('hote_inscription_intro') }}</p></section>
+  <form method="post" class="formulaire formulaire-acces">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if erreur %}<p class="erreur champ-large">{{ erreur }}</p>{% endif %}
+    <label class="champ champ-large"><span>{{ t('nom') }} *</span><input name="nom" required maxlength="120" value="{{ form.get('nom', '') }}" autocomplete="name"></label>
+    <label class="champ"><span>{{ t('whatsapp_num') }} *</span><input name="telephone" required maxlength="30" value="{{ form.get('telephone', '') }}" placeholder="+216 …" inputmode="tel" autocomplete="tel"></label>
+    <label class="champ"><span>{{ t('email') }} *</span><input type="email" name="email" required maxlength="120" value="{{ form.get('email', '') }}" autocomplete="email"></label>
+    <label class="champ champ-large"><span>{{ t('mot_de_passe') }} *</span><input type="password" name="mot_de_passe" required minlength="8" autocomplete="new-password"><small>{{ t('mot_de_passe_aide') }}</small></label>
+    <button class="bouton bouton-plein bouton-large champ-large" type="submit">{{ t('hote_commencer') }} →</button>
+    <p class="acces-autre champ-large">{{ t('deja_compte') }} <a href="{{ url_for('hote_connexion') }}">{{ t('se_connecter') }}</a></p>
+  </form>
+</div>
+{% endblock %}

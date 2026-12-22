@@ -1,25 +1,58 @@
 {% extends "site/base.html" %}
-{% block titre %}{{ t('proprio_titre') }} · {{ parametres.nom_site }}{% endblock %}
+{% block titre %}{{ t('hote_devenir') }} · {{ parametres.nom_site }}{% endblock %}
 {% block contenu %}
-<section class="page-entete"><h1 class="page-titre">{{ t('proprio_titre') }}</h1><p class="page-sous">{{ t('proprio_intro') }}</p></section>
-<div class="proprio">
-  <div class="promesses promesses-colonne">
-    <div class="promesse"><span class="promesse-num">01</span><h3>{{ 'On vient voir' if langue == 'fr' else ('We come and see' if langue == 'en' else 'نأتي ونرى') }}</h3><p>{{ 'Une visite, des photos faites par nous, un texte honnête en trois langues. Rien à préparer.' if langue == 'fr' else ('One visit, photos by us, an honest text in three languages. Nothing to prepare.' if langue == 'en' else 'زيارة واحدة، صور نلتقطها نحن، ونص صادق بثلاث لغات. لا شيء تحضّره.') }}</p></div>
-    <div class="promesse"><span class="promesse-num">02</span><h3>{{ 'Vous gardez la main' if langue == 'fr' else ('You stay in control' if langue == 'en' else 'أنت تتحكم') }}</h3><p>{{ 'Vos prix, votre calendrier, vos règles. Un espace propriétaire pour tout changer vous-même.' if langue == 'fr' else ('Your prices, your calendar, your rules. An owner area to change anything yourself.' if langue == 'en' else 'أسعارك وتقويمك وقواعدك. مساحة خاصة لتغيير كل شيء بنفسك.') }}</p></div>
-    <div class="promesse"><span class="promesse-num">03</span><h3>{{ t('proprio_commission') }}</h3><p>{{ 'Pas d’abonnement, pas de frais de photos. Nous gagnons quand vous gagnez.' if langue == 'fr' else ('No subscription, no photo fees. We earn when you earn.' if langue == 'en' else 'بلا اشتراك ولا رسوم تصوير. نربح حين تربح.') }}</p></div>
+<section class="hote-hero pleine-largeur">
+  <img src="{{ url_for('static', filename='img/kelibia/soiree.jpg') }}" alt="" class="hote-hero-img">
+  <div class="hote-hero-contenu">
+    <p class="sur-titre">{{ t('nav_proprietaires') }}</p>
+    <h1>{{ t('hote_devenir') }}</h1>
+    <p class="hote-hero-texte">{{ t('hote_accroche') }}</p>
+    <div class="hote-hero-boutons">
+      <a class="bouton bouton-plein bouton-large" href="{{ url_for('hote_inscription') if not utilisateur else url_for('hote_nouvelle_annonce') }}">{{ t('hote_commencer') }} →</a>
+      {% if not utilisateur %}<a class="hote-hero-lien" href="{{ url_for('hote_connexion') }}">{{ t('hote_deja') }}</a>{% else %}<a class="hote-hero-lien" href="{{ url_for('hote_espace') }}">{{ t('hote_connexion') }} →</a>{% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="section simulateur" id="simulateur" data-commission="{{ parametres.commission }}">
+  <div class="simulateur-texte">
+    <h2 class="section-titre">{{ t('hote_estimer') }}</h2>
+    <p class="page-sous">{{ t('hote_estimer_texte') }}</p>
+    <label class="curseur"><span><b id="sim-nuits">30</b> {{ t('hote_nuits_louees') }}</span><input type="range" id="sim-nuits-input" min="5" max="90" value="30"></label>
+    <label class="curseur"><span><b id="sim-prix">250</b> {{ t('tnd') }} {{ t('hote_prix_nuit') }}</span><input type="range" id="sim-prix-input" min="60" max="900" step="10" value="250"></label>
+  </div>
+  <div class="simulateur-resultat"><b id="sim-total">6 600</b><span>{{ t('tnd') }}</span><p>{{ t('hote_par_ete') }}</p><small>{{ t('hote_commission_note') | format(parametres.commission) }}</small></div>
+</section>
+
+<section class="section">
+  <h2 class="section-titre">{{ t('hote_comment') }}</h2>
+  <div class="promesses">
+    <div class="promesse"><span class="promesse-num">01</span><h3>{{ t('hote_etape1') }}</h3><p>{{ t('hote_etape1_d') }}</p></div>
+    <div class="promesse"><span class="promesse-num">02</span><h3>{{ t('hote_etape2') }}</h3><p>{{ t('hote_etape2_d') }}</p></div>
+    <div class="promesse"><span class="promesse-num">03</span><h3>{{ t('hote_etape3') }}</h3><p>{{ t('hote_etape3_d') }}</p></div>
+  </div>
+  <p class="hote-cta"><a class="bouton bouton-plein bouton-large" href="{{ url_for('hote_inscription') if not utilisateur else url_for('hote_nouvelle_annonce') }}">{{ t('hote_commencer') }} →</a></p>
+</section>
+
+<section class="section proprio" id="rappel">
+  <div>
+    <h2 class="section-titre">{{ t('hote_rappel') }}</h2>
+    <p class="page-sous">{{ t('hote_rappel_texte') }}</p>
+    <p class="page-sous"><b>{{ t('proprio_commission') | replace('12', parametres.commission | string) }}</b></p>
   </div>
   {% if envoye %}
   <div class="confirmation"><span class="confirmation-coche">✓</span><p class="page-sous">{{ t('proprio_merci') }}</p></div>
   {% else %}
-  <form method="post" class="formulaire">
+  <form method="post" class="formulaire" action="#rappel">
     <input type="hidden" name="csrf" value="{{ csrf }}">
     <label class="champ"><span>{{ t('nom') }} *</span><input name="nom" required maxlength="120"></label>
     <label class="champ"><span>{{ t('telephone') }} *</span><input name="telephone" required maxlength="30" inputmode="tel"></label>
     <label class="champ"><span>{{ t('email') }}</span><input type="email" name="email" maxlength="120"></label>
     <label class="champ"><span>{{ t('adresse_maison') }}</span><input name="adresse" maxlength="200"></label>
-    <label class="champ champ-large"><span>{{ t('message') }}</span><textarea name="message" rows="4" maxlength="2000"></textarea></label>
-    <button class="bouton bouton-plein" type="submit">{{ t('proprio_envoyer') }}</button>
+    <label class="champ champ-large"><span>{{ t('message') }}</span><textarea name="message" rows="3" maxlength="2000"></textarea></label>
+    <button class="bouton bouton-ligne" type="submit">{{ t('proprio_envoyer') }}</button>
   </form>
   {% endif %}
-</div>
+</section>
 {% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/hote.js') }}" defer></script>{% endblock %}

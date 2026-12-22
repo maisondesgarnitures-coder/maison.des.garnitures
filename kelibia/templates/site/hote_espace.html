@@ -1,0 +1,51 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ t('hote_connexion') }} · {{ parametres.nom_site }}{% endblock %}
+{% block contenu %}
+<section class="page-entete hote-entete">
+  <div><h1 class="page-titre">{{ t('hote_bonjour') }} {{ utilisateur.nom }}</h1><p class="page-sous">{{ t('hote_connexion_intro') }}</p></div>
+  <div class="hote-actions">
+    <a class="bouton bouton-plein" href="{{ url_for('hote_nouvelle_annonce') }}">{{ t('hote_nouvelle') }}</a>
+    <form method="post" action="{{ url_for('hote_deconnexion') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="bouton bouton-ligne" type="submit">{{ t('se_deconnecter') }}</button></form>
+  </div>
+</section>
+
+{% if demandes %}<a class="hote-alerte" href="{{ url_for('admin_reservations', statut='en_attente') }}"><b>{{ demandes }}</b> {{ t('hote_demandes') }} →</a>{% endif %}
+
+<h2 class="section-titre">{{ t('hote_mes_annonces') }}</h2>
+{% if annonces %}
+<div class="hote-annonces">
+  {% for m in annonces %}
+  {% set manques = manques_annonce(m) %}
+  <article class="hote-annonce {% if m.statut == 'publiee' and not m.actif %}est-pause{% endif %}">
+    <a class="hote-annonce-img" href="{{ url_for('hote_etape', maison_id=m.id, etape='verif') }}"><img src="{{ m.image_url() }}" alt="" loading="lazy"></a>
+    <div class="hote-annonce-corps">
+      <p class="hote-annonce-statut"><span class="pastille pastille-{{ m.statut }}">{{ t('statut_' + m.statut) }}</span>{% if m.statut == 'publiee' and not m.actif %} <span class="pastille pastille-brouillon">{{ t('hote_en_pause') }}</span>{% endif %}</p>
+      <h3>{{ m.titre_l(langue) }}</h3>
+      <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.quartier %} · {{ m.quartier.nom_l(langue) }}{% endif %} · {{ m.photos | length }} {{ t('hote_photos_n') }}{% if m.prix_base %} · {{ prix(m.prix_base) }} {{ t('tnd') }}/{{ t('nuit') }}{% endif %}</p>
+      {% if m.statut == 'refusee' and m.note_admin %}<p class="hote-note"><b>{{ t('hote_note_admin') }} :</b> {{ m.note_admin }}</p>{% endif %}
+      {% if manques and m.statut in ('brouillon', 'refusee') %}<p class="hote-manques">{{ t('hote_il_manque') }} {% for c in manques %}{{ t(c) }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
+      <div class="hote-annonce-boutons">
+        {% if m.statut == 'brouillon' %}<a class="bouton bouton-plein bouton-petit" href="{{ url_for('hote_etape', maison_id=m.id, etape=etape_suivante_incomplete(m)) }}">{{ t('hote_continuer') }} →</a>
+        {% else %}<a class="bouton bouton-ligne bouton-petit" href="{{ url_for('hote_etape', maison_id=m.id, etape='type') }}">{{ t('hote_modifier') }}</a>{% endif %}
+        <a class="bouton bouton-ligne bouton-petit" href="{{ url_for('fiche', slug=m.slug) }}" target="_blank">{{ t('hote_apercu') }} ↗</a>
+        <a class="bouton bouton-ligne bouton-petit" href="{{ url_for('admin_calendrier', maison_id=m.id) }}">{{ t('hote_calendrier') }}</a>
+        <a class="bouton bouton-ligne bouton-petit" href="{{ url_for('admin_reservations') }}">{{ t('hote_reservations') }}</a>
+        {% if m.statut == 'publiee' %}<form method="post" action="{{ url_for('hote_retirer', maison_id=m.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="bouton bouton-ligne bouton-petit" type="submit">{{ t('hote_reactiver') if not m.actif else t('hote_pause') }}</button></form>{% endif %}
+        {% if m.statut in ('brouillon', 'refusee') and not m.reservations %}<form method="post" action="{{ url_for('hote_supprimer', maison_id=m.id) }}" onsubmit="return confirm('{{ t('hote_supprimer_confirme') }}')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="lien-discret" type="submit">{{ t('hote_supprimer') }}</button></form>{% endif %}
+      </div>
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% else %}
+<div class="hote-vide"><p>{{ t('hote_aucune') }}</p><a class="bouton bouton-plein" href="{{ url_for('hote_nouvelle_annonce') }}">{{ t('hote_commencer') }} →</a></div>
+{% endif %}
+
+{% if arrivees %}
+<h2 class="section-titre">{{ t('hote_arrivees') }}</h2>
+<table class="hote-table">
+  {% for r in arrivees %}<tr><td><b>{{ date_l(r.arrivee, True) }}</b></td><td>{{ r.maison.titre_l(langue) }}</td><td>{{ r.nom }} · {{ r.voyageurs }} {{ t('voyageurs') | lower }}</td><td>{{ r.nuits }} {{ t('nuits') }}</td><td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}">{{ t('voir') }} →</a></td></tr>{% endfor %}
+</table>
+{% endif %}
+<p class="hote-pied"><a href="{{ url_for('admin_parametres') }}">{{ t('hote_mon_compte') }}</a></p>
+{% endblock %}

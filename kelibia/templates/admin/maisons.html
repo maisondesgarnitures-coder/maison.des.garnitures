@@ -9,7 +9,7 @@
     <td><b>{{ m.titre }}</b>{% if m.vedette %} ★{% endif %}<br><small>/maison/{{ m.slug }} · {{ m.photos | length }} photo(s)</small></td>
     <td>{{ m.quartier.nom if m.quartier else '—' }}</td><td>{{ m.chambres }} ch. · {{ m.couchages }} pers.</td><td>{{ m.prix_base }} / {{ m.prix_haute }} DT</td>
     <td>{% if m.note_moyenne %}{{ m.note_moyenne }}/10 ({{ m.nb_avis }}){% else %}—{% endif %}</td>
-    <td><span class="statut {{ 'statut-confirmee' if m.actif else 'statut-annulee' }}">{{ 'En ligne' if m.actif else 'Masquée' }}</span></td>
+    <td><span class="statut statut-{{ m.statut if m.statut != 'publiee' else ('confirmee' if m.actif else 'annulee') }}">{{ ('En ligne' if m.actif else 'Masquée') if m.statut == 'publiee' else t('statut_' + m.statut) }}</span>{% if m.utilisateur and m.utilisateur.role == 'proprietaire' %}<br><small>hôte : {{ m.utilisateur.nom }}</small>{% endif %}</td>
     <td class="actions"><a class="bouton bouton-petit" href="{{ url_for('admin_maison_form', maison_id=m.id) }}">Modifier</a> <a class="bouton bouton-petit bouton-ligne" href="{{ url_for('admin_calendrier', maison_id=m.id) }}">Calendrier</a> <a class="bouton bouton-petit bouton-ligne" href="{{ url_for('fiche', slug=m.slug) }}" target="_blank">Voir</a></td>
   </tr>{% endfor %}</tbody>
 </table>
