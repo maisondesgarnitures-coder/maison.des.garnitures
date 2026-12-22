@@ -28,7 +28,7 @@ from functools import wraps
 from urllib.parse import quote
 
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
-                   render_template, request, session, url_for)
+                   render_template, request, session, url_for, send_from_directory)
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func, or_
 from werkzeug.security import check_password_hash, generate_password_hash
@@ -99,6 +99,7 @@ app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql"):
     app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True, "pool_recycle": 280}
 app.config["DOSSIER_PHOTOS"] = os.path.join(BASE_DIR, "static", "img", "maisons")
+app.config["DOSSIER_PREUVES"] = os.path.join(BASE_DIR, "preuves")  # recus de paiement, jamais servis au public
 app.config["MAX_CONTENT_LENGTH"] = 40 * 1024 * 1024
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
@@ -144,6 +145,8 @@ class Parametres(db.Model):
     notification_email = db.Column(db.String(120), default="")
     google_analytics_id = db.Column(db.String(40), default="")
     pixel_meta_id = db.Column(db.String(40), default="")
+    annulation_jours = db.Column(db.Integer, default=7)   # annulation gratuite jusqu'a N jours avant l'arrivee
+    delai_paiement_h = db.Column(db.Integer, default=48)  # heures pour regler apres confirmation
 
 
 class Utilisateur(db.Model):
@@ -398,12 +401,36 @@ class Reservation(db.Model):
     acompte = db.Column(db.Integer, default=0)
     statut = db.Column(db.String(20), default="en_attente")
     note_interne = db.Column(db.Text, default="")
+    paiement_choix = db.Column(db.String(10), default="acompte")   # acompte | total
+    mode_paiement = db.Column(db.String(10), default="virement")   # virement | d17
+    paiement_declare_le = db.Column(db.DateTime, nullable=True)
+    paiement_reference = db.Column(db.String(120), default="")
+    preuve = db.Column(db.String(200), default="")
+    confirmee_le = db.Column(db.DateTime, nullable=True)
     cree_le = db.Column(db.DateTime, default=datetime.utcnow)
     modifie_le = db.Column(db.DateTime, default=datetime.utcnow)
 
     @property
     def nuits(self):
         return (self.depart - self.arrivee).days
+
+    @property
+    def a_payer(self):
+        """Ce que le client regle apres la confirmation : l'acompte, ou tout s'il l'a choisi."""
+        return self.total if self.paiement_choix == "total" else self.acompte
+
+    @property
+    def solde_arrivee(self):
+        return self.total - self.a_payer
+
+    def limite_paiement(self, heures):
+        base = self.confirmee_le or self.modifie_le or self.cree_le
+        return base + timedelta(hours=heures or 48)
+
+    @property
+    def etape(self):
+        """1 demande envoyee, 2 confirmee, 3 paiement recu, 4 sejour termine ; 0 si refusee/annulee."""
+        return {"en_attente": 1, "confirmee": 2, "acompte": 3, "terminee": 4}.get(self.statut, 0)
 
 
 class Avis(db.Model):
@@ -661,6 +688,10 @@ def migrer():
         "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''"},
         "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
                    "note_admin": "TEXT DEFAULT ''"},
+        "parametres": {"annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48"},
+        "reservation": {"paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
+                        "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
+                        "preuve": "VARCHAR(200) DEFAULT ''", "confirmee_le": "TIMESTAMP"},
     }
     with db.engine.begin() as cnx:
         for table, colonnes in manquantes.items():
@@ -910,13 +941,17 @@ def reserver(slug):
             r = Reservation(numero=numero_demande(), maison=m, arrivee=arrivee, depart=depart,
                             voyageurs=max(1, min(voyageurs, m.couchages)), nom=nom, telephone=telephone,
                             email=email, message=(request.form.get("message") or "").strip()[:2000],
-                            langue=g.langue, total=devis["total"], acompte=devis["acompte"])
+                            langue=g.langue, total=devis["total"], acompte=devis["acompte"],
+                            paiement_choix="total" if request.form.get("paiement_choix") == "total" else "acompte",
+                            mode_paiement="d17" if request.form.get("mode_paiement") == "d17" else "virement")
             db.session.add(r)
             db.session.commit()
             session.setdefault("mes_demandes", [])
             session["mes_demandes"] = (session["mes_demandes"] + [r.numero])[-10:]
-            corps = ("Nouvelle demande %s\nMaison : %s\nDu %s au %s (%d nuits), %d voyageurs\n%s, %s, %s\nTotal %d DT, acompte %d DT\n\n%s"
-                     % (r.numero, m.titre, r.arrivee, r.depart, r.nuits, r.voyageurs, r.nom, r.telephone, r.email, r.total, r.acompte, r.message))
+            corps = ("Nouvelle demande %s\nMaison : %s\nDu %s au %s (%d nuits), %d voyageurs\n%s, %s, %s\nTotal %d DT, acompte %d DT\n"
+                     "Souhaite payer : %s par %s\n\n%s"
+                     % (r.numero, m.titre, r.arrivee, r.depart, r.nuits, r.voyageurs, r.nom, r.telephone, r.email, r.total, r.acompte,
+                        "la totalité" if r.paiement_choix == "total" else "l'acompte", "D17/Flouci" if r.mode_paiement == "d17" else "virement", r.message))
             envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Demande %s - %s" % (r.numero, m.titre), corps)
             if r.email:
                 envoyer_courriel(r.email, "%s - %s" % (traduire("demande_envoyee", g.langue), r.numero),
@@ -936,6 +971,52 @@ def confirmation(numero):
     return render_template("site/confirmation.html", r=r, whatsapp=lien_whatsapp(g.parametres.whatsapp, texte))
 
 
+def demande_du_client(numero):
+    """La demande, si ce navigateur l'a creee ou retrouvee par le suivi (ou si l'on est connecte)."""
+    r = Reservation.query.filter_by(numero=numero).first_or_404()
+    if numero not in session.get("mes_demandes", []) and not g.utilisateur:
+        abort(403)
+    return r
+
+
+@app.route("/demande/<numero>/paiement", methods=["POST"])
+def demande_paiement(numero):
+    """Le client dit qu'il a paye : reference et, s'il veut, la photo du recu."""
+    r = demande_du_client(numero)
+    if r.statut != "confirmee":
+        return redirect(url_for("confirmation", numero=r.numero))
+    r.paiement_reference = (request.form.get("reference") or "").strip()[:120]
+    fichier = request.files.get("preuve")
+    if fichier and fichier.filename:
+        ext = fichier.filename.rsplit(".", 1)[-1].lower() if "." in fichier.filename else ""
+        if ext in EXTENSIONS_PHOTO | {"pdf"}:
+            os.makedirs(app.config["DOSSIER_PREUVES"], exist_ok=True)
+            nom = secure_filename("%s-%s.%s" % (r.numero, uuid.uuid4().hex[:8], ext))
+            fichier.save(os.path.join(app.config["DOSSIER_PREUVES"], nom))
+            r.preuve = nom
+    r.paiement_declare_le = datetime.utcnow()
+    r.modifie_le = datetime.utcnow()
+    db.session.commit()
+    envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Paiement déclaré %s - %s" % (r.numero, r.maison.titre),
+                     "%s dit avoir payé %d DT (%s) pour la demande %s.\nRéférence : %s\nPreuve jointe : %s\n\nÀ vérifier puis passer en « Acompte reçu » dans l'administration."
+                     % (r.nom, r.a_payer, "D17/Flouci" if r.mode_paiement == "d17" else "virement", r.numero, r.paiement_reference or "-", "oui" if r.preuve else "non"))
+    flash(traduire("paiement_declare_merci", g.langue), "ok")
+    return redirect(url_for("confirmation", numero=r.numero))
+
+
+@app.route("/demande/<numero>/annuler", methods=["POST"])
+def demande_annuler(numero):
+    r = demande_du_client(numero)
+    if r.statut in ("en_attente", "confirmee", "acompte"):
+        r.statut = "annulee"
+        r.modifie_le = datetime.utcnow()
+        db.session.commit()
+        envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Annulation %s - %s" % (r.numero, r.maison.titre),
+                         "%s a annulé sa demande %s (%s -> %s)." % (r.nom, r.numero, r.arrivee, r.depart))
+        flash(traduire("demande_annulee_ok", g.langue), "ok")
+    return redirect(url_for("confirmation", numero=r.numero))
+
+
 @app.route("/suivi", methods=["GET", "POST"])
 def suivi():
     r = None
@@ -949,7 +1030,8 @@ def suivi():
             erreur = traduire("introuvable", g.langue)
         else:
             session["mes_demandes"] = (session.get("mes_demandes", []) + [r.numero])[-10:]
-    return render_template("site/suivi.html", r=r, erreur=erreur, numero=numero)
+    texte = "%s %s." % ({"fr": "Bonjour, ma demande", "ar": "مرحباً، طلبي", "en": "Hello, my request"}[g.langue], numero) if r else ""
+    return render_template("site/suivi.html", r=r, erreur=erreur, numero=numero, whatsapp=lien_whatsapp(g.parametres.whatsapp, texte))
 
 
 @app.route("/favoris")
@@ -1664,6 +1746,38 @@ def admin_reservations():
     return render_template("admin/reservations.html", reservations=reservations, statut=statut, compteurs=compteurs, recherche=recherche)
 
 
+def prevenir_client(r):
+    """Un e-mail au client a chaque etape, avec le lien de suivi (comme les grandes plateformes)."""
+    if not r.email:
+        return
+    lg = r.langue if r.langue in LANGUES else "fr"
+    lien = request.url_root.rstrip("/") + url_for("suivi", numero=r.numero)
+    sujet = "%s %s - %s" % (traduire("statut_" + r.statut, lg), r.numero, r.maison.titre_l(lg))
+    lignes = [traduire("mail_bonjour", lg) % r.nom, "", "%s : %s" % (r.maison.titre_l(lg), traduire("statut_" + r.statut, lg)),
+              "%s -> %s" % (r.arrivee.isoformat(), r.depart.isoformat())]
+    if r.statut == "confirmee":
+        lignes += ["", traduire("mail_payer", lg) % (r.a_payer, g.parametres.delai_paiement_h)]
+        if g.parametres.rib:
+            lignes.append("RIB : " + g.parametres.rib)
+        if g.parametres.d17:
+            lignes.append("D17 / Flouci : " + g.parametres.d17)
+        lignes.append(traduire("mail_reference", lg) % r.numero)
+    elif r.statut == "acompte":
+        lignes += ["", traduire("mail_recu", lg) % r.solde_arrivee]
+    lignes += ["", traduire("mail_suivi", lg) + " " + lien]
+    envoyer_courriel(r.email, sujet, "\n".join(lignes))
+
+
+@app.route("/admin/reservations/<int:reservation_id>/preuve")
+@connexion_requise
+def admin_preuve(reservation_id):
+    r = db.session.get(Reservation, reservation_id) or abort(404)
+    maison_visible_ou_404(r.maison_id)
+    if not r.preuve:
+        abort(404)
+    return send_from_directory(app.config["DOSSIER_PREUVES"], r.preuve)
+
+
 @app.route("/admin/reservations/<int:reservation_id>", methods=["GET", "POST"])
 @connexion_requise
 def admin_reservation(reservation_id):
@@ -1677,6 +1791,9 @@ def admin_reservation(reservation_id):
             else:
                 r.statut = action
                 r.modifie_le = datetime.utcnow()
+                if action == "confirmee" and not r.confirmee_le:
+                    r.confirmee_le = datetime.utcnow()
+                prevenir_client(r)
                 flash("Statut mis à jour.", "ok")
         elif action == "note":
             r.note_interne = (request.form.get("note_interne") or "").strip()
@@ -1934,6 +2051,8 @@ def admin_parametres():
                 setattr(p, champ, (request.form.get(champ) or "").strip())
             p.commission = max(0, min(100, entier(request.form.get("commission"), 12)))
             p.acompte_pct = max(0, min(100, entier(request.form.get("acompte_pct"), 30)))
+            p.annulation_jours = max(0, min(90, entier(request.form.get("annulation_jours"), 7)))
+            p.delai_paiement_h = max(1, min(240, entier(request.form.get("delai_paiement_h"), 48)))
             db.session.commit()
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))

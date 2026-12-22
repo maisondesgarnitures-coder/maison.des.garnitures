@@ -2,19 +2,12 @@
 {% block titre %}{{ t('demande_envoyee') }} · {{ r.numero }}{% endblock %}
 {% block contenu %}
 <section class="confirmation">
-  <span class="confirmation-coche">✓</span>
+  {% if r.etape == 1 %}<span class="confirmation-coche">✓</span>
   <h1 class="page-titre">{{ t('demande_envoyee') }}</h1>
-  <p class="page-sous">{{ t('demande_envoyee_texte') }} <b class="numero">{{ r.numero }}</b>.</p>
-  <p>{{ t('demande_suite') }}</p>
-  <div class="recap-ligne">
-    <img src="{{ r.maison.image_url() }}" alt="" width="800" height="560">
-    <div>
-      <b>{{ r.maison.titre_l(langue) }}</b>
-      <p>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }} · {{ r.nuits }} {{ t('nuits') }} · {{ r.voyageurs }} {{ t('voyageurs') | lower }}</p>
-      <p>{{ t('total') }} : <b>{{ prix(r.total) }} {{ t('tnd') }}</b> · {{ t('acompte') | replace('30 %', parametres.acompte_pct ~ ' %') }} : <b>{{ prix(r.acompte) }} {{ t('tnd') }}</b></p>
-      <p class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</p>
-    </div>
-  </div>
-  <p class="actions"><a class="bouton bouton-whatsapp" href="{{ whatsapp }}" target="_blank" rel="noopener">{{ t('ou_whatsapp') }}</a> <a class="bouton bouton-ligne" href="{{ url_for('suivi', numero=r.numero) }}">{{ t('suivre') }}</a></p>
+  <p class="page-sous">{{ t('demande_envoyee_texte') }} <b class="numero">{{ r.numero }}</b>. {{ t('demande_suite') }}</p>
+  {% else %}
+  <h1 class="page-titre">{{ t('suivi_titre') }}</h1>
+  {% endif %}
+  {% with peut_agir = true %}{% include "site/_suivi_demande.html" %}{% endwith %}
 </section>
 {% endblock %}

@@ -111,21 +111,38 @@
     });
   });
 
-  /* --- Calendrier de disponibilites et devis ------------------------------ */
-  var cal = $("#calendrier");
+  /* --- Calendrier de disponibilites et devis (facon grande plateforme) ----- */
+  var TC = {
+    fr: { fois: "× %d nuits", total: "Total", min: "Séjour minimum : %d nuits", apres: "À régler après confirmation", ajouter: "Ajouter une date", nuits: "nuits" },
+    en: { fois: "× %d nights", total: "Total", min: "Minimum stay: %d nights", apres: "Due after confirmation", ajouter: "Add date", nuits: "nights" },
+    ar: { fois: "× %d ليالٍ", total: "المجموع", min: "الحد الأدنى للإقامة: %d ليالٍ", apres: "يُدفع بعد التأكيد", ajouter: "أضف تاريخاً", nuits: "ليالٍ" }
+  }[langue] || {};
   var fArr = $("#f-arrivee"), fDep = $("#f-depart");
   var formDevis = $("#form-devis") || $("#form-reservation");
   var moisNoms = { fr: ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
                    en: ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
                    ar: ["جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان", "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"] }[langue];
-  var jours = [];
-  function rendreCalendrier() {
-    if (!cal || !jours.length) return;
+  var moisCourts = { fr: ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
+                     en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"], ar: null }[langue] || moisNoms;
+  var calendriers = $$(".calendrier[data-url]");
+  var jours = [], parMois = {}, clesMois = [], sejourMin = parseInt((document.querySelector("[data-sejour-min]") || {}).dataset ? document.querySelector("[data-sejour-min]").dataset.sejourMin : "1", 10) || 1;
+  var survol = null;
+  function fmt(iso) { if (!iso) return ""; var d = new Date(iso + "T00:00:00"); return d.getDate() + " " + moisCourts[d.getMonth()] + (langue === "en" ? "" : "") + " " + d.getFullYear(); }
+  function premierBloqueApres(a) { for (var i = 0; i < jours.length; i++) if (jours[i].d > a && jours[i].b) return jours[i].d; return "9999-12-31"; }
+  function rendreUn(cal) {
+    if (!jours.length) return;
+    var nb = parseInt(cal.dataset.mois || "2", 10), depart = parseInt(cal.dataset.depart || "0", 10);
+    depart = Math.max(0, Math.min(depart, clesMois.length - nb));
+    cal.dataset.depart = depart;
     var a = fArr && fArr.value, d = fDep && fDep.value;
+    var finProv = d || (a && survol && survol > a ? survol : null);
+    var limite = a && !d ? premierBloqueApres(a) : null;
     cal.innerHTML = "";
-    var parMois = {};
-    jours.forEach(function (j) { var k = j.d.slice(0, 7); (parMois[k] = parMois[k] || []).push(j); });
-    Object.keys(parMois).sort().forEach(function (k) {
+    var nav = document.createElement("div"); nav.className = "cal-nav";
+    nav.innerHTML = "<button type='button' class='cal-prec' aria-label='←' " + (depart === 0 ? "disabled" : "") + ">‹</button><button type='button' class='cal-suiv' aria-label='→' " + (depart + nb >= clesMois.length ? "disabled" : "") + ">›</button>";
+    cal.appendChild(nav);
+    var corps = document.createElement("div"); corps.className = "cal-mois"; cal.appendChild(corps);
+    clesMois.slice(depart, depart + nb).forEach(function (k) {
       var liste = parMois[k], premier = new Date(liste[0].d + "T00:00:00");
       var bloc = document.createElement("div"); bloc.className = "mois";
       bloc.innerHTML = "<h4>" + moisNoms[premier.getMonth()] + " " + premier.getFullYear() + "</h4><div class='jours'>" + T.jours.map(function (x) { return "<span class='ent'>" + x + "</span>"; }).join("") + "</div>";
@@ -133,31 +150,83 @@
       var decal = (premier.getDay() + 6) % 7;
       for (var i = 0; i < decal; i++) { var v = document.createElement("span"); v.className = "jour vide"; grille.appendChild(v); }
       liste.forEach(function (j) {
-        var el = document.createElement("button"); el.type = "button"; el.className = "jour" + (j.b ? " bloque" : "") + (j.h && !j.b ? " haute" : "");
-        if (a && j.d === a) el.classList.add("choisi"); if (d && j.d === d) el.classList.add("choisi");
-        if (a && d && j.d > a && j.d < d) el.classList.add("entre");
-        el.dataset.d = j.d; el.innerHTML = parseInt(j.d.slice(8), 10) + "<small>" + j.p + "</small>";
-        if (j.b) el.disabled = true;
+        var el = document.createElement("button"); el.type = "button";
+        var interdit = j.b || (limite && (j.d < a || j.d > limite));
+        // La nuit de depart peut tomber sur un jour bloque (on part le matin) : on l'autorise si c'est le premier bloque
+        if (limite && j.d === limite && j.d > a) interdit = false;
+        el.className = "jour" + (interdit ? " bloque" : "") + (j.h && !j.b ? " haute" : "");
+        if (a && j.d === a) el.classList.add("choisi", "debut");
+        if (finProv && j.d === finProv) el.classList.add("choisi", "fin");
+        if (a && finProv && j.d > a && j.d < finProv) el.classList.add("entre");
+        el.dataset.d = j.d; el.innerHTML = (j.b ? "<s>" : "<span>") + parseInt(j.d.slice(8), 10) + (j.b ? "</s>" : "</span>") + (j.b ? "" : "<small>" + j.p + "</small>");
+        if (interdit) el.disabled = true;
         grille.appendChild(el);
       });
-      cal.appendChild(bloc);
+      corps.appendChild(bloc);
     });
   }
-  if (cal) {
-    var nbMois = cal.dataset.mois || 3;
-    fetch(cal.dataset.url + "?mois=" + nbMois).then(function (r) { return r.json(); }).then(function (data) { jours = data.jours; rendreCalendrier(); }).catch(function () {});
-    cal.addEventListener("click", function (e) {
-      var j = e.target.closest(".jour"); if (!j || j.disabled || !j.dataset.d || !fArr) return;
-      var a = fArr.value, d = fDep.value;
-      if (!a || (a && d) || j.dataset.d <= a) { fArr.value = j.dataset.d; fDep.value = ""; }
-      else {
-        // Refuse un intervalle qui enjambe une nuit bloquee
-        var bloque = jours.some(function (x) { return x.b && x.d >= a && x.d < j.dataset.d; });
-        if (bloque) { fArr.value = j.dataset.d; fDep.value = ""; } else fDep.value = j.dataset.d;
-      }
-      rendreCalendrier(); demanderDevis();
-    });
+  function rendreCalendrier() { calendriers.forEach(rendreUn); majAffichage(); }
+  function majAffichage() {
+    var a = fArr && fArr.value, d = fDep && fDep.value;
+    var affA = $("#aff-arrivee"), affD = $("#aff-depart");
+    if (affA) affA.textContent = a ? fmt(a) : affA.dataset.vide;
+    if (affD) affD.textContent = d ? fmt(d) : affD.dataset.vide;
+    var barre = $("#barre-dates");
+    if (barre && a && d) barre.textContent = fmt(a) + " → " + fmt(d);
   }
+  if (calendriers.length) {
+    fetch(calendriers[0].dataset.url + "?mois=12").then(function (r) { return r.json(); }).then(function (data) {
+      jours = data.jours; sejourMin = data.sejour_min || sejourMin;
+      jours.forEach(function (j) { var k = j.d.slice(0, 7); (parMois[k] = parMois[k] || []).push(j); });
+      clesMois = Object.keys(parMois).sort();
+      // On ouvre sur le mois de l'arrivee choisie, s'il y en a une
+      if (fArr && fArr.value) { var idx = clesMois.indexOf(fArr.value.slice(0, 7)); if (idx > 0) calendriers.forEach(function (c) { c.dataset.depart = idx; }); }
+      rendreCalendrier();
+    }).catch(function () {});
+    calendriers.forEach(function (cal) {
+      cal.addEventListener("click", function (e) {
+        var nav = e.target.closest(".cal-prec, .cal-suiv");
+        if (nav) { cal.dataset.depart = parseInt(cal.dataset.depart || "0", 10) + (nav.classList.contains("cal-prec") ? -1 : 1); rendreUn(cal); return; }
+        var j = e.target.closest(".jour"); if (!j || j.disabled || !j.dataset.d || !fArr) return;
+        var a = fArr.value, d = fDep.value;
+        if (!a || (a && d) || j.dataset.d <= a) { fArr.value = j.dataset.d; fDep.value = ""; }
+        else { fDep.value = j.dataset.d; }
+        survol = null;
+        rendreCalendrier(); demanderDevis();
+        if (fArr.value && fDep.value && cal.id === "calendrier-encart") { setTimeout(fermerPopover, 350); }
+      });
+      cal.addEventListener("mouseover", function (e) {
+        var j = e.target.closest(".jour"); if (!j || !j.dataset.d || !fArr || !fArr.value || fDep.value) return;
+        if (survol !== j.dataset.d) { survol = j.dataset.d; rendreUn(cal); }
+      });
+      cal.addEventListener("mouseleave", function () { if (survol) { survol = null; rendreUn(cal); } });
+    });
+    $$("[data-effacer]").forEach(function (b) { b.addEventListener("click", function () { if (fArr) { fArr.value = ""; fDep.value = ""; } rendreCalendrier(); demanderDevis(); }); });
+  }
+  /* Le petit calendrier qui s'ouvre sous les dates de l'encart */
+  var popover = $("#cal-popover");
+  function ouvrirPopover() { if (!popover) return; popover.hidden = false; $$(".dates-case[data-cible]").forEach(function (c) { c.setAttribute("aria-expanded", "true"); }); }
+  function fermerPopover() { if (!popover) return; popover.hidden = true; $$(".dates-case[data-cible]").forEach(function (c) { c.setAttribute("aria-expanded", "false"); }); }
+  $$(".dates-case[data-cible]").forEach(function (c) {
+    c.addEventListener("click", function () {
+      if (c.dataset.cible === "arrivee" && fArr) { fArr.value = ""; fDep.value = ""; rendreCalendrier(); demanderDevis(); }
+      if (c.dataset.cible === "depart" && fArr && fArr.value) { fDep.value = ""; rendreCalendrier(); }
+      ouvrirPopover();
+    });
+  });
+  var fermer = $("#cal-fermer"); if (fermer) fermer.addEventListener("click", fermerPopover);
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") fermerPopover(); });
+  var formEncart = $("#form-devis");
+  if (formEncart) formEncart.addEventListener("submit", function (e) {
+    if (!(fArr.value && fDep.value)) { e.preventDefault(); ouvrirPopover(); $("#dates-boite").classList.add("secoue"); setTimeout(function () { $("#dates-boite").classList.remove("secoue"); }, 500); }
+  });
+  /* Compteur de voyageurs */
+  $$(".compteur-mini").forEach(function (c) {
+    var input = $("input", c);
+    $("[data-moins]", c).addEventListener("click", function () { input.stepDown(); input.dispatchEvent(new Event("change", { bubbles: true })); });
+    $("[data-plus]", c).addEventListener("click", function () { input.stepUp(); input.dispatchEvent(new Event("change", { bubbles: true })); });
+  });
+  /* Le devis, recalcule a chaque changement de dates */
   function demanderDevis() {
     if (!formDevis || !fArr || !fDep) return;
     var boite = $("#devis"), err = $("#devis-erreur");
@@ -167,11 +236,13 @@
       if (err) err.hidden = true;
       var dv = res.j;
       if (boite) {
-        boite.innerHTML = "<p><span>" + dv.nuits + " " + T.nuits + " · " + T.moy + " " + prix(dv.moyenne) + " " + T.tnd + "</span><b>" + prix(dv.total) + " " + T.tnd + "</b></p>" +
+        boite.innerHTML = "<p><span>" + prix(dv.moyenne) + " " + T.tnd + " " + TC.fois.replace("%d", dv.nuits) + "</span><b>" + prix(dv.total + (dv.remise_mois || 0)) + " " + T.tnd + "</b></p>" +
           (dv.remise_mois ? "<p class='devis-remise'><span>" + T.remise + "</span><b>− " + prix(dv.remise_mois) + " " + T.tnd + "</b></p>" : "") +
+          "<p class='devis-total'><span>" + TC.total + "</span><b>" + prix(dv.total) + " " + T.tnd + "</b></p>" +
           "<p class='devis-acompte'><span>" + T.acompte + "</span><b>" + prix(dv.acompte) + " " + T.tnd + "</b></p><p class='devis-solde'><span>" + T.solde + "</span><b>" + prix(dv.solde) + " " + T.tnd + "</b></p>";
         boite.hidden = false;
       }
+      var bp = $("#barre-prix"); if (bp) bp.textContent = prix(dv.total) + " " + T.tnd;
     }).catch(function () {});
   }
   if (fArr && fDep) {
@@ -179,4 +250,11 @@
     fDep.addEventListener("change", function () { rendreCalendrier(); demanderDevis(); });
     if (fArr.value && fDep.value && !$("#devis p")) demanderDevis();
   }
+  /* Page de confirmation : le recap suit le choix acompte / totalite */
+  $$("input[name=paiement_choix]").forEach(function (r) {
+    r.addEventListener("change", function () {
+      var ap = $("#recap-a-payer"), so = $("#recap-solde"); if (!ap) return;
+      ap.textContent = ap.dataset[r.value] + " " + T.tnd; so.textContent = so.dataset[r.value] + " " + T.tnd;
+    });
+  });
 })();

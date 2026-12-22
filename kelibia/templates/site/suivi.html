@@ -11,16 +11,7 @@
 </form>
 {% if r %}
 <section class="confirmation">
-  <div class="recap-ligne">
-    <img src="{{ r.maison.image_url() }}" alt="" width="800" height="560">
-    <div>
-      <b>{{ r.maison.titre_l(langue) }}</b> · <span class="numero">{{ r.numero }}</span>
-      <p>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }} · {{ r.nuits }} {{ t('nuits') }}</p>
-      <p>{{ t('total') }} : <b>{{ prix(r.total) }} {{ t('tnd') }}</b> · {{ t('acompte') | replace('30 %', parametres.acompte_pct ~ ' %') }} : <b>{{ prix(r.acompte) }} {{ t('tnd') }}</b></p>
-      <p class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</p>
-      {% if r.statut == 'confirmee' and (parametres.rib or parametres.d17) %}<p class="paiement">{% if parametres.rib %}RIB : <code>{{ parametres.rib }}</code>{% endif %} {% if parametres.d17 %}· D17 : <code>{{ parametres.d17 }}</code>{% endif %}</p>{% endif %}
-    </div>
-  </div>
+  {% with peut_agir = true %}{% include "site/_suivi_demande.html" %}{% endwith %}
 </section>
 {% endif %}
 {% endblock %}

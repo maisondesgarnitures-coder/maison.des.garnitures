@@ -9,6 +9,9 @@
       <dt>Dates</dt><dd><b>{{ r.arrivee.strftime('%A %d/%m/%Y') }}</b> → <b>{{ r.depart.strftime('%A %d/%m/%Y') }}</b> · {{ r.nuits }} nuits · {{ r.voyageurs }} voyageurs</dd>
       <dt>Client</dt><dd>{{ r.nom }}<br><a href="tel:{{ r.telephone }}">{{ r.telephone }}</a>{% if r.email %} · <a href="mailto:{{ r.email }}">{{ r.email }}</a>{% endif %} · langue : {{ r.langue }}</dd>
       <dt>Montants</dt><dd>Total <b>{{ prix(r.total) }} DT</b> · acompte <b>{{ prix(r.acompte) }} DT</b> · solde à l'arrivée <b>{{ prix(r.total - r.acompte) }} DT</b></dd>
+      <dt>Paiement</dt><dd>Souhaite payer <b>{{ 'la totalité' if r.paiement_choix == 'total' else "l'acompte" }}</b> ({{ prix(r.a_payer) }} DT) par <b>{{ 'D17 / Flouci' if r.mode_paiement == 'd17' else 'virement bancaire' }}</b>
+        {% if r.statut == 'confirmee' %}<br>À régler avant le {{ r.limite_paiement(parametres.delai_paiement_h).strftime('%d/%m/%Y %H:%M') }}{% endif %}
+        {% if r.paiement_declare_le %}<br><span class="statut statut-acompte">Le client déclare avoir payé</span> le {{ r.paiement_declare_le.strftime('%d/%m/%Y à %H:%M') }}{% if r.paiement_reference %} · réf. <code>{{ r.paiement_reference }}</code>{% endif %}{% if r.preuve %} · <a href="{{ url_for('admin_preuve', reservation_id=r.id) }}" target="_blank" rel="noopener">voir le reçu</a>{% endif %}{% endif %}</dd>
       {% if r.message %}<dt>Message</dt><dd class="message-client">{{ r.message }}</dd>{% endif %}
       <dt>Reçue</dt><dd>{{ r.cree_le.strftime('%d/%m/%Y à %H:%M') }} · modifiée {{ r.modifie_le.strftime('%d/%m/%Y %H:%M') }}</dd>
     </dl>
@@ -20,7 +23,7 @@
     <form method="post" class="boutons-statut"><input type="hidden" name="csrf" value="{{ csrf }}">
       {% for s in STATUTS %}<button name="action" value="{{ s }}" class="bouton {% if s == r.statut %}bouton-actif{% else %}bouton-ligne{% endif %}" {% if s == r.statut %}disabled{% endif %}>{{ t('statut_' + s) }}</button>{% endfor %}
     </form>
-    <p><small>« Confirmée » et « Acompte reçu » bloquent les dates au calendrier. Une demande en attente ne bloque rien.</small></p>
+    <p><small>« Confirmée » envoie au client les instructions de paiement (RIB, D17, montant, délai). « Acompte reçu » lui confirme que le paiement est arrivé. Les deux bloquent les dates au calendrier ; une demande en attente ne bloque rien.</small></p>
     <h2>Note interne</h2>
     <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="note"><textarea name="note_interne" rows="5" placeholder="Acompte reçu par virement le…, arrive tard, allergique aux chats…">{{ r.note_interne }}</textarea><button class="bouton bouton-ligne">Enregistrer la note</button></form>
   </section>

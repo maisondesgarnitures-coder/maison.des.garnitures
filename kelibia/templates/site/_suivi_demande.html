@@ -1,0 +1,56 @@
+{# Le suivi d'une demande, par etapes, avec les instructions de paiement. Attend r (Reservation), peut_agir (bool). #}
+{% set e = r.etape %}
+<div class="suivi-carte">
+  <div class="recap-ligne">
+    <img src="{{ r.maison.image_url() }}" alt="" width="800" height="560">
+    <div>
+      <small>{{ r.maison.quartier.nom_l(langue) if r.maison.quartier }} · <span class="numero">{{ r.numero }}</span></small>
+      <b>{{ r.maison.titre_l(langue) }}</b>
+      <p>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }} · {{ r.nuits }} {{ t('nuits') }} · {{ r.voyageurs }} {{ t('voyageur_s') }}</p>
+      <p>{{ t('total_court') }} : <b>{{ prix(r.total) }} {{ t('tnd') }}</b> · {{ t('a_payer_apres') }} : <b>{{ prix(r.a_payer) }} {{ t('tnd') }}</b>{% if r.solde_arrivee %} · {{ t('solde') }} : <b>{{ prix(r.solde_arrivee) }} {{ t('tnd') }}</b>{% endif %}</p>
+      <p class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</p>
+    </div>
+  </div>
+
+  {% if e == 0 %}
+  <p class="suivi-fin suivi-fin-rouge">{{ t('demande_refusee_texte') if r.statut == 'refusee' else t('demande_annulee_texte') }}</p>
+  {% else %}
+  <ol class="etapes-suivi">
+    <li class="{{ 'faite' if e >= 1 }} {{ 'active' if e == 1 }}"><span>1</span><div><b>{{ t('demande_envoyee') }}</b><small>{{ date_l(r.cree_le.date(), true) }}</small>{% if e == 1 %}<p>{{ t('attente_hote') }}</p>{% endif %}</div></li>
+    <li class="{{ 'faite' if e >= 2 }} {{ 'active' if e == 2 }}"><span>2</span><div><b>{{ t('etape_confirmation') }}</b>{% if r.confirmee_le %}<small>{{ date_l(r.confirmee_le.date(), true) }}</small>{% endif %}</div></li>
+    <li class="{{ 'faite' if e >= 3 }} {{ 'active' if e == 2 }}"><span>3</span><div><b>{{ t('etape_paiement') }}</b>
+      {% if e == 2 %}
+        <div class="paiement-bloc">
+          <p class="paiement-montant">{{ t('payer_maintenant') | format(prix(r.a_payer), date_l(r.limite_paiement(parametres.delai_paiement_h).date(), true)) }}</p>
+          <dl class="paiement-moyens">
+            {% if parametres.rib %}<div class="{{ 'prefere' if r.mode_paiement == 'virement' }}"><dt>{{ t('virement') }}</dt><dd><code>{{ parametres.rib }}</code></dd></div>{% endif %}
+            {% if parametres.d17 %}<div class="{{ 'prefere' if r.mode_paiement == 'd17' }}"><dt>{{ t('d17_flouci') }}</dt><dd><code>{{ parametres.d17 }}</code></dd></div>{% endif %}
+          </dl>
+          <p class="paiement-ref">{{ t('reference_virement') | format(r.numero) }}</p>
+          {% if r.paiement_declare_le %}
+          <p class="paiement-ok">✓ {{ t('paiement_declare') | format(date_l(r.paiement_declare_le.date(), true)) }}</p>
+          {% elif peut_agir %}
+          <details class="preuve-form"><summary class="bouton bouton-plein bouton-petit">{{ t('jai_paye') }}</summary>
+            <form method="post" action="{{ url_for('demande_paiement', numero=r.numero) }}" enctype="multipart/form-data" class="formulaire formulaire-nu">
+              <input type="hidden" name="csrf" value="{{ csrf }}">
+              <label class="champ"><span>{{ t('reference_paiement') }}</span><input name="reference" maxlength="120"></label>
+              <label class="champ"><span>{{ t('preuve_paiement') }}</span><input type="file" name="preuve" accept="image/*,.pdf"></label>
+              <button class="bouton bouton-plein bouton-petit" type="submit">{{ t('envoyer') }}</button>
+            </form>
+          </details>
+          {% endif %}
+        </div>
+      {% elif e >= 3 %}<small>{{ t('paiement_recu') }}</small>{% endif %}
+    </div></li>
+    <li class="{{ 'faite' if e >= 4 }} {{ 'active' if e == 3 }}"><span>4</span><div><b>{{ t('votre_sejour') }}</b><small>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }}</small>
+      {% if e == 3 %}<p>{% if r.solde_arrivee %}{{ t('solde_restant') | format(prix(r.solde_arrivee)) }} {% endif %}{{ t('adresse_veille') }}</p>{% elif e == 4 %}<p>{{ t('sejour_termine') }}</p>{% endif %}</div></li>
+  </ol>
+  {% endif %}
+
+  <p class="actions">
+    <a class="bouton bouton-whatsapp" href="{{ whatsapp }}" target="_blank" rel="noopener">{{ t('ou_whatsapp') }}</a>
+    {% if peut_agir and r.statut in ('en_attente', 'confirmee') %}
+    <form method="post" action="{{ url_for('demande_annuler', numero=r.numero) }}" class="en-ligne" onsubmit="return confirm({{ t('annuler_confirm') | tojson }})"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="lien-discret" type="submit">{{ t('annuler_demande') }}</button></form>
+    {% endif %}
+  </p>
+</div>

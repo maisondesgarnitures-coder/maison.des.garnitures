@@ -70,8 +70,8 @@
 
       <section class="bloc" id="disponibilites">
         <h2 class="bloc-titre">{{ t('disponibilites') }}</h2>
-        <div class="calendrier" id="calendrier" data-url="{{ url_for('api_calendrier', slug=m.slug) }}" data-arrivee="{{ arrivee or '' }}" data-depart="{{ depart or '' }}"></div>
-        <p class="legende"><span class="leg leg-libre">{{ t('legende_libre') }}</span><span class="leg leg-haute">{{ t('legende_haute') }}</span><span class="leg leg-occupe">{{ t('legende_occupe') }}</span></p>
+        <div class="calendrier calendrier-double" id="calendrier" data-url="{{ url_for('api_calendrier', slug=m.slug) }}" data-mois="2"></div>
+        <p class="legende"><span class="leg leg-libre">{{ t('legende_libre') }}</span><span class="leg leg-haute">{{ t('legende_haute') }}</span><span class="leg leg-occupe">{{ t('legende_occupe') }}</span><button type="button" class="lien-discret" data-effacer>{{ t('effacer_dates') }}</button></p>
       </section>
 
       <section class="bloc">
@@ -127,20 +127,34 @@
     <aside class="fiche-lateral">
       <div class="encart-reservation" id="encart">
         <p class="encart-prix"><b>{{ prix(m.prix_base) }}</b> {{ t('tnd') }} <span>{{ t('par_nuit') }}</span><small>{{ t('legende_haute') }} : {{ prix(m.prix_haute) }} {{ t('tnd') }}{% if m.prix_mois %} · {{ 'mois' if langue == 'fr' else ('month' if langue == 'en' else 'شهر') }} : {{ prix(m.prix_mois) }}{% endif %}</small></p>
-        <form method="get" action="{{ url_for('reserver', slug=m.slug) }}" class="encart-form" id="form-devis" data-url="{{ url_for('api_devis', slug=m.slug) }}">
-          <label class="champ"><span>{{ t('arrivee') }}</span><input type="date" name="arrivee" id="f-arrivee" value="{{ arrivee or '' }}" min="{{ aujourd_hui }}" required></label>
-          <label class="champ"><span>{{ t('depart') }}</span><input type="date" name="depart" id="f-depart" value="{{ depart or '' }}" min="{{ aujourd_hui }}" required></label>
-          <label class="champ"><span>{{ t('voyageurs') }}</span><input type="number" name="voyageurs" min="1" max="{{ m.couchages }}" value="{{ voyageurs }}"></label>
+        <form method="get" action="{{ url_for('reserver', slug=m.slug) }}" class="encart-form" id="form-devis" data-url="{{ url_for('api_devis', slug=m.slug) }}" data-prix="{{ m.prix_base }}">
+          <input type="hidden" name="arrivee" id="f-arrivee" value="{{ arrivee or '' }}">
+          <input type="hidden" name="depart" id="f-depart" value="{{ depart or '' }}">
+          <div class="dates-boite" id="dates-boite">
+            <button type="button" class="dates-case" data-cible="arrivee" aria-expanded="false"><span>{{ t('arrivee') }}</span><b id="aff-arrivee" data-vide="{{ t('ajouter_date') }}">{{ date_l(arrivee, true) if arrivee else t('ajouter_date') }}</b></button>
+            <button type="button" class="dates-case" data-cible="depart" aria-expanded="false"><span>{{ t('depart') }}</span><b id="aff-depart" data-vide="{{ t('ajouter_date') }}">{{ date_l(depart, true) if depart else t('ajouter_date') }}</b></button>
+            <div class="dates-case voyageurs-case"><span>{{ t('voyageurs') }}</span>
+              <div class="compteur-mini"><button type="button" data-moins aria-label="−">−</button><input type="number" name="voyageurs" id="f-voyageurs" min="1" max="{{ m.couchages }}" value="{{ voyageurs }}" readonly><button type="button" data-plus aria-label="+">+</button></div>
+            </div>
+          </div>
+          <div class="cal-popover" id="cal-popover" hidden>
+            <p class="cal-popover-titre"><b>{{ t('choisir_dates') }}</b><small>{{ t('sejour_min') }} {{ m.sejour_min }} {{ t('nuits') }}</small></p>
+            <div class="calendrier calendrier-double" id="calendrier-encart" data-url="{{ url_for('api_calendrier', slug=m.slug) }}" data-mois="2"></div>
+            <div class="cal-pied"><button type="button" class="lien-discret" data-effacer>{{ t('effacer_dates') }}</button><button type="button" class="bouton bouton-plein bouton-petit" id="cal-fermer">{{ t('fermer') }}</button></div>
+          </div>
+          <button class="bouton bouton-plein bouton-large" type="submit">{{ t('reserver') }}</button>
+          <small class="encart-note">{{ t('rien_maintenant') }}</small>
+          <p class="erreur" id="devis-erreur" {% if not erreur %}hidden{% endif %}>{{ erreur or '' }}</p>
           <div class="devis" id="devis" {% if not devis %}hidden{% endif %}>
             {% if devis %}
-            <p><span>{{ devis.nuits }} {{ t('nuits') }}</span><b>{{ prix(devis.total) }} {{ t('tnd') }}</b></p>
-            <p class="devis-acompte"><span>{{ t('acompte') }}</span><b>{{ prix(devis.acompte) }} {{ t('tnd') }}</b></p>
+            <p><span>{{ t('prix_fois_nuits') | format(prix(devis.moyenne), devis.nuits) }}</span><b>{{ prix(devis.total + (devis.remise_mois or 0)) }} {{ t('tnd') }}</b></p>
+            {% if devis.remise_mois %}<p class="devis-remise"><span>{{ 'Tarif au mois' if langue == 'fr' else ('Monthly rate' if langue == 'en' else 'السعر الشهري') }}</span><b>− {{ prix(devis.remise_mois) }} {{ t('tnd') }}</b></p>{% endif %}
+            <p class="devis-total"><span>{{ t('total_court') }}</span><b>{{ prix(devis.total) }} {{ t('tnd') }}</b></p>
+            <p class="devis-acompte"><span>{{ t('acompte') | replace('30 %', parametres.acompte_pct ~ ' %') }}</span><b>{{ prix(devis.acompte) }} {{ t('tnd') }}</b></p>
             <p class="devis-solde"><span>{{ t('solde') }}</span><b>{{ prix(devis.solde) }} {{ t('tnd') }}</b></p>
             {% endif %}
           </div>
-          <p class="erreur" id="devis-erreur" {% if not erreur %}hidden{% endif %}>{{ erreur or '' }}</p>
-          <button class="bouton bouton-plein bouton-large" type="submit">{{ t('reserver') }}</button>
-          <small class="encart-note">{{ t('tout_compris') }}</small>
+          <p class="encart-annulation">✓ {{ t('annulation_gratuite') | format(parametres.annulation_jours) }}<br><span>{{ t('tout_compris') }}</span></p>
         </form>
         <a class="bouton bouton-whatsapp bouton-large" href="{{ whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>
         <div class="hote">
@@ -149,6 +163,11 @@
         </div>
       </div>
     </aside>
+  </div>
+
+  <div class="barre-resa" id="barre-resa">
+    <div><b id="barre-prix">{{ prix(m.prix_base) }} {{ t('tnd') }}</b> <span id="barre-dates">{{ t('par_nuit') }}</span></div>
+    <a class="bouton bouton-plein" href="#encart" id="barre-bouton">{{ t('reserver_court') }}</a>
   </div>
 
   {% if voisines %}
