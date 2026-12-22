@@ -15,6 +15,8 @@ Base SQLite par defaut (dar_kelibia.db a cote de ce fichier) ; PostgreSQL si
 DATABASE_URL est renseignee, comme pour la boutique.
 """
 
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -26,6 +28,7 @@ from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from functools import wraps
 from urllib.parse import quote
+from urllib.request import Request, urlopen
 
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, session, url_for, send_from_directory)
@@ -230,6 +233,13 @@ class Maison(db.Model):
     type_logement = db.Column(db.String(20), default="maison")
     statut = db.Column(db.String(20), default="publiee")  # voir STATUTS_ANNONCE
     note_admin = db.Column(db.Text, default="")
+    ical_jeton = db.Column(db.String(40), default="")  # secret du lien d'export iCal
+
+    def jeton_ical(self):
+        if not self.ical_jeton:
+            self.ical_jeton = secrets.token_urlsafe(18)
+            db.session.commit()
+        return self.ical_jeton
     cree_le = db.Column(db.DateTime, default=datetime.utcnow)
     photos = db.relationship("Photo", backref="maison", cascade="all, delete-orphan", order_by="Photo.ordre")
     tarifs = db.relationship("Tarif", backref="maison", cascade="all, delete-orphan")
@@ -377,12 +387,27 @@ class Tarif(db.Model):
 
 
 class Indisponibilite(db.Model):
-    """Dates bloquees par le proprietaire (il y habite, travaux...)."""
+    """Dates bloquees par le proprietaire (il y habite, travaux...) ou importees d'un autre calendrier."""
     id = db.Column(db.Integer, primary_key=True)
     maison_id = db.Column(db.Integer, db.ForeignKey("maison.id"), nullable=False)
     debut = db.Column(db.Date, nullable=False)
     fin = db.Column(db.Date, nullable=False)  # exclu
     motif = db.Column(db.String(120), default="")
+    source = db.Column(db.String(40), default="")  # "" = saisie a la main, "ical:<id>" = importee
+
+
+class CalendrierExterne(db.Model):
+    """Un calendrier iCal d'une autre plateforme (Airbnb, Booking, Google Agenda) relu toutes les heures."""
+    id = db.Column(db.Integer, primary_key=True)
+    maison_id = db.Column(db.Integer, db.ForeignKey("maison.id"), nullable=False)
+    maison = db.relationship("Maison", backref=db.backref("calendriers_externes", cascade="all, delete-orphan"))
+    nom = db.Column(db.String(60), default="Airbnb")
+    url = db.Column(db.String(600), nullable=False)
+    actif = db.Column(db.Boolean, default=True)
+    derniere_sync = db.Column(db.DateTime, nullable=True)
+    dernier_resultat = db.Column(db.String(200), default="")
+    nb_periodes = db.Column(db.Integer, default=0)
+    cree_le = db.Column(db.DateTime, default=datetime.utcnow)
 
 
 class Reservation(db.Model):
@@ -722,7 +747,8 @@ def migrer():
     manquantes = {
         "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''"},
         "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
-                   "note_admin": "TEXT DEFAULT ''"},
+                   "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''"},
+        "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
         "parametres": {"annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48"},
         "reservation": {"paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
@@ -959,6 +985,8 @@ def reserver(slug):
     devis = None
     erreur = None
     if arrivee and depart and depart > arrivee:
+        if request.method == "POST":
+            synchroniser_si_besoin(m)
         if arrivee < date.today():
             erreur = traduire("dates_indispo", g.langue)
         elif not m.disponible(arrivee, depart):
@@ -986,11 +1014,7 @@ def reserver(slug):
             db.session.commit()
             session.setdefault("mes_demandes", [])
             session["mes_demandes"] = (session["mes_demandes"] + [r.numero])[-10:]
-            corps = ("Nouvelle demande %s\nMaison : %s\nDu %s au %s (%d nuits), %d voyageurs\n%s, %s, %s\nTotal %d DT, acompte %d DT\n"
-                     "Souhaite payer : %s par %s\n\n%s"
-                     % (r.numero, m.titre, r.arrivee, r.depart, r.nuits, r.voyageurs, r.nom, r.telephone, r.email, r.total, r.acompte,
-                        "la totalité" if r.paiement_choix == "total" else "l'acompte", "D17/Flouci" if r.mode_paiement == "d17" else "virement", r.message))
-            envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Demande %s - %s" % (r.numero, m.titre), corps)
+            prevenir_hote(r)
             if r.email:
                 envoyer_courriel(r.email, "%s - %s" % (traduire("demande_envoyee", g.langue), r.numero),
                                  "%s %s.\n%s" % (traduire("demande_envoyee_texte", g.langue), r.numero, traduire("demande_suite", g.langue)))
@@ -1070,6 +1094,187 @@ def suivi():
             session["mes_demandes"] = (session.get("mes_demandes", []) + [r.numero])[-10:]
     texte = "%s %s." % ({"fr": "Bonjour, ma demande", "ar": "مرحباً، طلبي", "en": "Hello, my request"}[g.langue], numero) if r else ""
     return render_template("site/suivi.html", r=r, erreur=erreur, numero=numero, whatsapp=lien_whatsapp(g.parametres.whatsapp, texte))
+
+
+# --- Synchronisation iCal avec les autres plateformes ----------------------------
+
+def lire_ics(texte):
+    """Les periodes (debut inclus, fin exclue, resume) d'un fichier iCal. Tolerant : Airbnb, Booking, Google."""
+    lignes = []
+    for brute in texte.replace("\r\n", "\n").replace("\r", "\n").split("\n"):
+        if brute[:1] in (" ", "\t") and lignes:
+            lignes[-1] += brute[1:]
+        else:
+            lignes.append(brute)
+    periodes = []
+    evenement = None
+    for ligne in lignes:
+        if ligne.startswith("BEGIN:VEVENT"):
+            evenement = {}
+        elif ligne.startswith("END:VEVENT") and evenement is not None:
+            d, f = evenement.get("DTSTART"), evenement.get("DTEND")
+            if d and evenement.get("STATUS", "").upper() != "CANCELLED":
+                f = f or d + timedelta(days=1)
+                if f <= d:
+                    f = d + timedelta(days=1)
+                periodes.append((d, f, evenement.get("SUMMARY", "")[:80]))
+            evenement = None
+        elif evenement is not None and ":" in ligne:
+            cle, valeur = ligne.split(":", 1)
+            nom = cle.split(";")[0].upper()
+            if nom in ("DTSTART", "DTEND"):
+                chiffres = re.sub(r"\D", "", valeur)[:8]
+                try:
+                    evenement[nom] = date(int(chiffres[:4]), int(chiffres[4:6]), int(chiffres[6:8]))
+                except ValueError:
+                    pass
+            elif nom in ("SUMMARY", "STATUS"):
+                evenement[nom] = valeur.strip()
+    return periodes
+
+
+def telecharger_ics(url):
+    if not url.lower().startswith(("http://", "https://")):
+        raise ValueError("Le lien doit commencer par http:// ou https://")
+    req = Request(url, headers={"User-Agent": "DarKelibia-iCal/1.0"})
+    with urlopen(req, timeout=12) as rep:
+        return rep.read(2_000_000).decode("utf-8", "replace")
+
+
+def synchroniser_calendrier(ce):
+    """Relit un calendrier externe et remplace les dates qu'il avait importees. Rend True si tout va bien."""
+    source = "ical:%d" % ce.id
+    try:
+        texte = telecharger_ics(ce.url)
+        if "BEGIN:VCALENDAR" not in texte:
+            raise ValueError("Ce lien ne renvoie pas un calendrier iCal")
+        periodes = lire_ics(texte)
+    except Exception as e:  # reseau, format : on garde les anciennes dates et on note l'erreur
+        ce.derniere_sync = datetime.utcnow()
+        ce.dernier_resultat = ("Erreur : %s" % e)[:200]
+        db.session.commit()
+        return False
+    limite = date.today() - timedelta(days=30)
+    Indisponibilite.query.filter_by(maison_id=ce.maison_id, source=source).delete()
+    n = 0
+    for d, f, resume in periodes:
+        if f < limite:
+            continue
+        db.session.add(Indisponibilite(maison_id=ce.maison_id, debut=d, fin=f, source=source,
+                                       motif=(ce.nom + (" : " + resume if resume else ""))[:120]))
+        n += 1
+    ce.nb_periodes = n
+    ce.derniere_sync = datetime.utcnow()
+    ce.dernier_resultat = "OK, %d période(s)" % n
+    db.session.commit()
+    return True
+
+
+def synchroniser_si_besoin(m, max_age_minutes=60):
+    """Appelee avant d'afficher ou de verifier les disponibilites : les calendriers externes trop vieux sont relus."""
+    for ce in m.calendriers_externes:
+        if ce.actif and (not ce.derniere_sync or ce.derniere_sync < datetime.utcnow() - timedelta(minutes=max_age_minutes)):
+            synchroniser_calendrier(ce)
+            db.session.expire(m, ["indisponibilites"])
+
+
+@app.route("/calendrier/<slug>/<jeton>.ics")
+def ical_export(slug, jeton):
+    """Le calendrier de la maison a importer dans Airbnb, Booking ou Google Agenda : dates prises, sans noms."""
+    m = Maison.query.filter_by(slug=slug).first_or_404()
+    if not m.ical_jeton or not hmac.compare_digest(m.ical_jeton, jeton):
+        abort(404)
+    lignes = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dar Kelibia//Calendrier//FR", "CALSCALE:GREGORIAN",
+              "X-WR-CALNAME:%s - %s" % (m.titre, g.parametres.nom_site)]
+    maintenant = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
+    limite = date.today() - timedelta(days=30)
+    for r in m.reservations:
+        if r.statut in STATUTS_BLOQUANTS and r.depart >= limite:
+            lignes += ["BEGIN:VEVENT", "UID:%s@darkelibia" % r.numero, "DTSTAMP:" + maintenant,
+                       "DTSTART;VALUE=DATE:" + r.arrivee.strftime("%Y%m%d"), "DTEND;VALUE=DATE:" + r.depart.strftime("%Y%m%d"),
+                       "SUMMARY:Réservé (%s)" % g.parametres.nom_site, "END:VEVENT"]
+    for i in m.indisponibilites:
+        if not i.source and i.fin >= limite:  # on ne reexporte pas ce qui vient d'ailleurs, sinon les calendriers se font echo
+            lignes += ["BEGIN:VEVENT", "UID:bloque-%d@darkelibia" % i.id, "DTSTAMP:" + maintenant,
+                       "DTSTART;VALUE=DATE:" + i.debut.strftime("%Y%m%d"), "DTEND;VALUE=DATE:" + i.fin.strftime("%Y%m%d"),
+                       "SUMMARY:Indisponible", "END:VEVENT"]
+    lignes.append("END:VCALENDAR")
+    return Response("\r\n".join(lignes) + "\r\n", mimetype="text/calendar; charset=utf-8",
+                    headers={"Content-Disposition": "inline; filename=%s.ics" % m.slug})
+
+
+@app.route("/taches/synchroniser-ical")
+def tache_synchroniser_ical():
+    """A appeler toutes les heures par une tache planifiee (cle = SECRET_KEY tronquee), ou a la main."""
+    cle = request.args.get("cle") or ""
+    if not hmac.compare_digest(cle, cle_tache()):
+        abort(404)
+    resultats = []
+    for ce in CalendrierExterne.query.filter_by(actif=True).all():
+        resultats.append("%s / %s : %s" % (ce.maison.titre, ce.nom, "ok" if synchroniser_calendrier(ce) else ce.dernier_resultat))
+    return Response("\n".join(resultats) or "Aucun calendrier externe.", mimetype="text/plain; charset=utf-8")
+
+
+def cle_tache():
+    return hashlib.sha256(("tache:" + app.config["SECRET_KEY"]).encode()).hexdigest()[:32]
+
+
+# --- L'hote accepte ou refuse une demande depuis son telephone, sans se connecter ----
+
+def jeton_decision(r):
+    message = "%d:%s:%s" % (r.id, r.numero, r.cree_le.isoformat() if r.cree_le else "")
+    return hmac.new(app.config["SECRET_KEY"].encode(), message.encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def liens_decision(r):
+    base = request.url_root.rstrip("/")
+    return {d: base + url_for("hote_decision", numero=r.numero, jeton=jeton_decision(r), decision=d) for d in ("accepter", "refuser")}
+
+
+def message_hote(r, lg="fr"):
+    """Le texte envoye a l'hote (e-mail, WhatsApp) : la demande en bref et les deux liens."""
+    liens = liens_decision(r)
+    return traduire("hote_msg_demande", lg) % (r.maison.titre_l(lg), r.arrivee.isoformat(), r.depart.isoformat(), r.nuits, r.voyageurs,
+                                               r.total, liens["accepter"], liens["refuser"])
+
+
+def prevenir_hote(r):
+    """Nouvelle demande : l'administrateur et, s'il a un compte, le proprietaire recoivent les liens Accepter / Refuser."""
+    m = r.maison
+    texte = message_hote(r)
+    corps = ("Nouvelle demande %s\nMaison : %s\nDu %s au %s (%d nuits), %d voyageurs\n%s, %s, %s\nTotal %d DT, acompte %d DT\n"
+             "Souhaite payer : %s par %s\n\n%s\n\n%s"
+             % (r.numero, m.titre, r.arrivee, r.depart, r.nuits, r.voyageurs, r.nom, r.telephone, r.email, r.total, r.acompte,
+                "la totalité" if r.paiement_choix == "total" else "l'acompte", "D17/Flouci" if r.mode_paiement == "d17" else "virement",
+                r.message, texte))
+    envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Demande %s - %s" % (r.numero, m.titre), corps)
+    if m.utilisateur_id and m.utilisateur and m.utilisateur.email and m.utilisateur.email != (g.parametres.notification_email or g.parametres.email):
+        envoyer_courriel(m.utilisateur.email, "%s - %s" % (traduire("hote_msg_sujet", "fr"), m.titre), texte)
+
+
+@app.route("/hote/demande/<numero>/<jeton>/<decision>", methods=["GET", "POST"])
+def hote_decision(numero, jeton, decision):
+    r = Reservation.query.filter_by(numero=numero).first_or_404()
+    if decision not in ("accepter", "refuser") or not hmac.compare_digest(jeton, jeton_decision(r)):
+        abort(404)
+    conflit = []
+    if r.statut == "en_attente":
+        occupes = r.maison.jours_bloques(r.arrivee, r.depart)
+        conflit = sorted(occupes)
+    if request.method == "POST" and r.statut == "en_attente":
+        if decision == "accepter":
+            r.statut = "confirmee"
+            r.confirmee_le = datetime.utcnow()
+        else:
+            r.statut = "refusee"
+            r.note_interne = ((r.note_interne or "") + "\nRefusée par l'hôte via le lien, le %s." % date.today().isoformat()).strip()
+        r.modifie_le = datetime.utcnow()
+        db.session.commit()
+        prevenir_client(r)
+        envoyer_courriel(g.parametres.notification_email or g.parametres.email, "%s %s - %s" % (traduire("statut_" + r.statut, "fr"), r.numero, r.maison.titre),
+                         "L'hôte a répondu depuis le lien : %s.\n%s -> %s, %s." % (traduire("statut_" + r.statut, "fr"), r.arrivee, r.depart, r.nom))
+        return render_template("site/hote_decision.html", r=r, decision=decision, fait=True, conflit=[])
+    return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, conflit=conflit)
 
 
 @app.route("/favoris")
@@ -1455,6 +1660,7 @@ def api_maisons():
 @app.route("/api/maison/<slug>/calendrier")
 def api_calendrier(slug):
     m = Maison.query.filter_by(slug=slug).first_or_404()
+    synchroniser_si_besoin(m)
     debut = lire_date(request.args.get("debut")) or date.today().replace(day=1)
     nb_mois = min(entier(request.args.get("mois"), 3), 12)
     fin = debut
@@ -1765,11 +1971,35 @@ def admin_calendrier(maison_id):
             i = db.session.get(Indisponibilite, entier(request.form.get("id")))
             if i and i.maison_id == m.id:
                 db.session.delete(i)
+        elif action == "ical_ajouter":
+            url = (request.form.get("url") or "").strip()
+            if url.lower().startswith(("http://", "https://")) and len(url) <= 600:
+                ce = CalendrierExterne(maison=m, nom=(request.form.get("nom") or "Autre agence").strip()[:60] or "Autre agence", url=url)
+                db.session.add(ce)
+                db.session.commit()
+                if synchroniser_calendrier(ce):
+                    flash("Calendrier ajouté et synchronisé : %s." % ce.dernier_resultat, "ok")
+                else:
+                    flash("Calendrier ajouté mais impossible à lire pour l'instant. %s" % ce.dernier_resultat, "erreur")
+            else:
+                flash("Collez le lien iCal complet (il commence par https://).", "erreur")
+        elif action == "ical_sync":
+            ce = db.session.get(CalendrierExterne, entier(request.form.get("id")))
+            if ce and ce.maison_id == m.id:
+                flash(("Synchronisé : %s" if synchroniser_calendrier(ce) else "%s") % ce.dernier_resultat, "ok")
+        elif action == "ical_supprimer":
+            ce = db.session.get(CalendrierExterne, entier(request.form.get("id")))
+            if ce and ce.maison_id == m.id:
+                Indisponibilite.query.filter_by(maison_id=m.id, source="ical:%d" % ce.id).delete()
+                db.session.delete(ce)
+                flash("Calendrier retiré, ses dates sont libérées.", "ok")
         db.session.commit()
         return redirect(url_for("admin_calendrier", maison_id=m.id))
     reservations = sorted([r for r in m.reservations if r.statut in STATUTS_BLOQUANTS + ("en_attente",) and r.depart >= date.today()],
                           key=lambda r: r.arrivee)
-    return render_template("admin/calendrier.html", m=m, reservations=reservations,
+    lien_export = request.url_root.rstrip("/") + url_for("ical_export", slug=m.slug, jeton=m.jeton_ical())
+    return render_template("admin/calendrier.html", m=m, reservations=reservations, lien_export=lien_export,
+                           externes=sorted(m.calendriers_externes, key=lambda c: c.id), aujourd_hui=date.today(),
                            tarifs=sorted(m.tarifs, key=lambda t: t.debut), blocages=sorted(m.indisponibilites, key=lambda i: i.debut))
 
 
@@ -1856,7 +2086,11 @@ def admin_reservation(reservation_id):
     if g.parametres.rib or g.parametres.d17:
         texte += " %s %s %s" % ({"fr": "Acompte par virement", "ar": "التسبقة عبر تحويل", "en": "Deposit by transfer"}[r.langue if r.langue in LANGUES else "fr"],
                                  g.parametres.rib, ("/ D17 " + g.parametres.d17) if g.parametres.d17 else "")
-    return render_template("admin/reservation.html", r=r, whatsapp=lien_whatsapp(r.telephone, texte))
+    hote_wa = ""
+    if r.statut == "en_attente":
+        numero_hote = r.maison.proprietaire_whatsapp or (r.maison.utilisateur.telephone if r.maison.utilisateur_id and r.maison.utilisateur else "")
+        hote_wa = lien_whatsapp(re.sub(r"\D", "", numero_hote) or g.parametres.whatsapp, message_hote(r))
+    return render_template("admin/reservation.html", r=r, hote_wa=hote_wa, liens_hote=liens_decision(r) if r.statut == "en_attente" else None, whatsapp=lien_whatsapp(r.telephone, texte))
 
 
 @app.route("/admin/reservations/nouvelle", methods=["GET", "POST"])

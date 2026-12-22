@@ -129,3 +129,9 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 .verser summary { list-style: none; display: inline-block; cursor: pointer; } .verser summary::-webkit-details-marker { display: none; }
 .verser form { margin-top: 8px; display: grid; gap: 6px; min-width: 190px; } .verser label { font-size: 12px; margin: 0; } .verser input { width: 100%; }
 .en-ligne { display: inline; }
+
+/* Synchronisation iCal */
+.lien-copier { display: flex; gap: 8px; align-items: center; } .lien-copier input { flex: 1; font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
+.etapes-ical { margin: 10px 0 0; padding-left: 18px; color: var(--encre-2); font-size: 14px; line-height: 1.6; }
+.sync-ok { color: var(--olive); } .sync-erreur { color: var(--terre); }
+.message-hote { white-space: pre-wrap; background: var(--papier-2, #f5f3ee); border-radius: 8px; padding: 12px; font-size: 13.5px; }

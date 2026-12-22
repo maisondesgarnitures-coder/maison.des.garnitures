@@ -468,6 +468,26 @@ TEXTES = {
     "hote_en_cours": ("Versement en cours", "التحويل جارٍ", "Payout in progress"),
     "hote_tous_versements": ("Tous mes versements", "كل تحويلاتي", "All my payouts"),
 
+    # --- L'hote repond depuis un lien ---
+    "hote_msg_sujet": ("Nouvelle demande de réservation", "طلب حجز جديد", "New booking request"),
+    "hote_msg_demande": ("Nouvelle demande pour %s\nDu %s au %s (%d nuits), %d voyageurs, total %d DT.\n\nAccepter : %s\n\nRefuser (dates prises) : %s\n\nSans réponse de votre part, le client attend. Merci de répondre dans la journée.",
+                         "طلب جديد لـ %s\nمن %s إلى %s (%d ليالٍ)، %d مسافرين، المجموع %d د.ت.\n\nقبول: %s\n\nرفض (التواريخ محجوزة): %s\n\nبدون ردكم يبقى العميل في الانتظار. الرجاء الرد خلال اليوم.",
+                         "New request for %s\nFrom %s to %s (%d nights), %d guests, total %d TND.\n\nAccept: %s\n\nDecline (dates taken): %s\n\nWithout your answer the guest keeps waiting. Please reply within the day."),
+    "hote_decision_titre": ("Répondre à une demande", "الرد على طلب", "Answer a request"),
+    "hote_decision_intro": ("Vérifiez les dates sur vos autres calendriers avant de répondre. Le client ne paie qu'après votre accord.", "تحقق من التواريخ في تقاويمك الأخرى قبل الرد. لا يدفع العميل إلا بعد موافقتك.", "Check the dates on your other calendars before answering. The guest only pays after your approval."),
+    "hote_decision_accepter": ("Accepter la demande", "قبول الطلب", "Accept the request"),
+    "hote_decision_refuser": ("Refuser, les dates sont prises", "رفض، التواريخ محجوزة", "Decline, dates are taken"),
+    "hote_decision_plutot_refuser": ("Les dates sont prises ? Refuser plutôt", "التواريخ محجوزة؟ ارفض بدلاً من ذلك", "Dates taken? Decline instead"),
+    "hote_decision_plutot_accepter": ("Finalement disponible ? Accepter plutôt", "متاح في النهاية؟ اقبل بدلاً من ذلك", "Available after all? Accept instead"),
+    "hote_decision_acceptee": ("Demande acceptée", "تم قبول الطلب", "Request accepted"),
+    "hote_decision_acceptee_texte": ("Le client reçoit les instructions de paiement. Les dates sont maintenant bloquées sur le site et dans votre calendrier iCal.", "يتلقى العميل تعليمات الدفع. التواريخ محجوزة الآن على الموقع وفي تقويم iCal الخاص بك.", "The guest receives the payment instructions. The dates are now blocked on the site and in your iCal calendar."),
+    "hote_decision_refusee": ("Demande refusée", "تم رفض الطلب", "Request declined"),
+    "hote_decision_refusee_texte": ("Le client est prévenu, il n'a rien payé. Pensez à bloquer ces dates dans votre calendrier pour éviter une nouvelle demande.", "تم إعلام العميل ولم يدفع شيئاً. فكّر في حجب هذه التواريخ في تقويمك لتجنب طلب جديد.", "The guest is informed and has paid nothing. Remember to block these dates in your calendar to avoid another request."),
+    "hote_decision_deja": ("Cette demande a déjà été traitée", "تمت معالجة هذا الطلب مسبقاً", "This request has already been handled"),
+    "hote_decision_conflit": ("Attention : ces dates se chevauchent avec une réservation ou un blocage déjà enregistré :", "تنبيه: تتداخل هذه التواريخ مع حجز أو حجب مسجّل مسبقاً:", "Warning: these dates overlap a booking or a block already recorded:"),
+    "hote_decision_conflit_confirme": ("Les dates se chevauchent avec une autre réservation. Accepter quand même ?", "تتداخل التواريخ مع حجز آخر. القبول رغم ذلك؟", "The dates overlap another booking. Accept anyway?"),
+    "hote_espace_lien": ("Ouvrir mon espace hôte", "فتح فضاء المضيف", "Open my host space"),
+
     # --- Pied de page ---
     "pied_texte": ("Dar Kélibia est une petite équipe de Kélibia. Pas une plateforme : une sélection.",
                    "دار قليبية فريق صغير من قليبية. ليست منصة بل اختيار.",

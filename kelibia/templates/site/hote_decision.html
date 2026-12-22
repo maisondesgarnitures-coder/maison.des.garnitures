@@ -1,0 +1,43 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ t('hote_decision_titre') }} · {{ r.numero }}{% endblock %}
+{% block contenu %}
+<section class="confirmation">
+  {% if fait %}
+    <span class="confirmation-coche {% if r.statut == 'refusee' %}coche-rouge{% endif %}">{{ '✓' if r.statut == 'confirmee' else '×' }}</span>
+    <h1 class="page-titre">{{ t('hote_decision_acceptee') if r.statut == 'confirmee' else t('hote_decision_refusee') }}</h1>
+    <p class="page-sous">{{ t('hote_decision_acceptee_texte') if r.statut == 'confirmee' else t('hote_decision_refusee_texte') }}</p>
+  {% elif r.statut != 'en_attente' %}
+    <h1 class="page-titre">{{ t('hote_decision_deja') }}</h1>
+    <p class="page-sous">{{ r.numero }} · <span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></p>
+  {% else %}
+    <h1 class="page-titre">{{ t('hote_decision_accepter') if decision == 'accepter' else t('hote_decision_refuser') }}</h1>
+    <p class="page-sous">{{ t('hote_decision_intro') }}</p>
+  {% endif %}
+
+  <div class="recap-ligne">
+    <img src="{{ r.maison.image_url() }}" alt="" width="800" height="560">
+    <div>
+      <small><span class="numero">{{ r.numero }}</span></small>
+      <b>{{ r.maison.titre_l(langue) }}</b>
+      <p>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }} · {{ r.nuits }} {{ t('nuits') }} · {{ r.voyageurs }} {{ t('voyageur_s') }}</p>
+      <p>{{ r.nom }} · {{ r.telephone }}{% if r.message %}<br><em>« {{ r.message }} »</em>{% endif %}</p>
+      <p>{{ t('total_court') }} : <b>{{ prix(r.total) }} {{ t('tnd') }}</b> · {{ t('hote_votre_part') }} : <b>{{ prix(r.total - r.commission_montant) }} {{ t('tnd') }}</b></p>
+    </div>
+  </div>
+
+  {% if not fait and r.statut == 'en_attente' %}
+    {% if conflit %}<p class="suivi-fin suivi-fin-rouge"><b>{{ t('hote_decision_conflit') }}</b> {{ conflit | map('string') | join(', ') }}</p>{% endif %}
+    <form method="post" class="actions">
+      <input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if decision == 'accepter' %}
+      <button class="bouton bouton-plein bouton-large" type="submit" {% if conflit %}onclick="return confirm({{ t('hote_decision_conflit_confirme') | tojson }})"{% endif %}>✓ {{ t('hote_decision_accepter') }}</button>
+      <a class="lien-discret" href="{{ url_for('hote_decision', numero=r.numero, jeton=request.view_args.jeton, decision='refuser') }}">{{ t('hote_decision_plutot_refuser') }}</a>
+      {% else %}
+      <button class="bouton bouton-plein bouton-large bouton-rouge" type="submit">× {{ t('hote_decision_refuser') }}</button>
+      <a class="lien-discret" href="{{ url_for('hote_decision', numero=r.numero, jeton=request.view_args.jeton, decision='accepter') }}">{{ t('hote_decision_plutot_accepter') }}</a>
+      {% endif %}
+    </form>
+  {% endif %}
+  <p class="hote-pied"><a href="{{ url_for('hote_espace') }}">{{ t('hote_espace_lien') }}</a></p>
+</section>
+{% endblock %}

@@ -18,9 +18,39 @@
     <p><small>Le propriétaire y habite, des travaux… Du début inclus à la fin exclue (jour de « départ »).</small></p>
     <form method="post" class="ligne-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="bloquer">
       <label>Du<input type="date" name="debut" required></label><label>Jusqu'au<input type="date" name="fin" required></label><label>Motif<input name="motif"></label><button class="bouton">Bloquer</button></form>
-    {% if blocages %}<table><tbody>{% for b in blocages %}<tr><td>{{ b.debut.strftime('%d/%m/%Y') }} → {{ b.fin.strftime('%d/%m/%Y') }}</td><td>{{ b.motif }}</td><td><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="supprimer_blocage"><input type="hidden" name="id" value="{{ b.id }}"><button class="bouton bouton-petit bouton-danger">×</button></form></td></tr>{% endfor %}</tbody></table>{% endif %}
+    {% if blocages %}<table><tbody>{% for b in blocages %}<tr><td>{{ b.debut.strftime('%d/%m/%Y') }} → {{ b.fin.strftime('%d/%m/%Y') }}</td><td>{{ b.motif }}{% if b.source %} <small>(importé)</small>{% endif %}</td><td>{% if not b.source %}<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="supprimer_blocage"><input type="hidden" name="id" value="{{ b.id }}"><button class="bouton bouton-petit bouton-danger">×</button></form>{% endif %}</td></tr>{% endfor %}</tbody></table>{% endif %}
   </section>
 </div>
+<section class="panneau">
+  <h2>Synchronisation avec Airbnb, Booking et les autres agences</h2>
+  <p><small>Pour qu'une maison ne soit jamais louée deux fois : les autres plateformes lisent le calendrier de ce site, et ce site lit les leurs toutes les heures. Les dates prises ailleurs apparaissent ici comme « bloquées ».</small></p>
+  <div class="deux-colonnes">
+    <div>
+      <h3>1. Donner ce lien aux autres plateformes</h3>
+      <div class="lien-copier"><input id="lien-ical" value="{{ lien_export }}" readonly onclick="this.select()"><button type="button" class="bouton bouton-ligne bouton-petit" onclick="navigator.clipboard.writeText(document.getElementById('lien-ical').value); this.textContent='Copié'">Copier</button></div>
+      <ol class="etapes-ical">
+        <li><b>Airbnb</b> : Calendrier → Disponibilité → Connecter des calendriers → Connecter un autre site web → coller ce lien.</li>
+        <li><b>Booking</b> : Tarifs et disponibilités → Synchroniser les calendriers → Importer un calendrier → coller ce lien.</li>
+        <li><b>Google Agenda</b> : Autres agendas → + → À partir de l'URL.</li>
+      </ol>
+      <p><small>Le lien ne contient aucun nom de client, seulement les dates réservées ou bloquées.</small></p>
+    </div>
+    <div>
+      <h3>2. Lire les calendriers des autres plateformes</h3>
+      <form method="post" class="ligne-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="ical_ajouter">
+        <label>Plateforme<select name="nom"><option>Airbnb</option><option>Booking</option><option>Abritel / Vrbo</option><option>Google Agenda</option><option>Autre agence</option></select></label>
+        <label class="champ-large">Lien iCal (.ics)<input name="url" placeholder="https://www.airbnb.com/calendar/ical/….ics" required></label>
+        <button class="bouton">Ajouter</button></form>
+      <p><small>Où le trouver : Airbnb → Calendrier → Disponibilité → Connecter des calendriers → Exporter. Booking → Synchroniser les calendriers → Exporter.</small></p>
+      {% if externes %}<table><tbody>{% for ce in externes %}<tr>
+        <td><b>{{ ce.nom }}</b><br><small>{{ ce.url[:60] }}{% if ce.url | length > 60 %}…{% endif %}</small></td>
+        <td>{% if ce.derniere_sync %}<span class="{{ 'sync-ok' if ce.dernier_resultat.startswith('OK') else 'sync-erreur' }}">{{ ce.dernier_resultat }}</span><br><small>le {{ ce.derniere_sync.strftime('%d/%m à %H:%M') }} UTC</small>{% else %}<small>jamais lu</small>{% endif %}</td>
+        <td><form method="post" class="en-ligne"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="ical_sync"><input type="hidden" name="id" value="{{ ce.id }}"><button class="bouton bouton-petit bouton-ligne">Relire</button></form>
+            <form method="post" class="en-ligne" onsubmit="return confirm('Retirer ce calendrier ? Ses dates seront libérées.')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="ical_supprimer"><input type="hidden" name="id" value="{{ ce.id }}"><button class="bouton bouton-petit bouton-danger">×</button></form></td>
+      </tr>{% endfor %}</tbody></table>{% endif %}
+    </div>
+  </div>
+</section>
 <section class="panneau">
   <h2>Réservations à venir</h2>
   {% if reservations %}<table><thead><tr><th>N°</th><th>Dates</th><th>Client</th><th>Total</th><th>Statut</th></tr></thead><tbody>{% for r in reservations %}<tr><td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}"><code>{{ r.numero }}</code></a></td><td>{{ r.arrivee.strftime('%d/%m/%Y') }} → {{ r.depart.strftime('%d/%m/%Y') }}</td><td>{{ r.nom }}</td><td>{{ prix(r.total) }} DT</td><td><span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></td></tr>{% endfor %}</tbody></table>{% else %}<p class="vide">Aucune.</p>{% endif %}

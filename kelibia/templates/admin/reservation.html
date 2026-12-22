@@ -20,7 +20,13 @@
       {% if r.message %}<dt>Message</dt><dd class="message-client">{{ r.message }}</dd>{% endif %}
       <dt>Reçue</dt><dd>{{ r.cree_le.strftime('%d/%m/%Y à %H:%M') }} · modifiée {{ r.modifie_le.strftime('%d/%m/%Y %H:%M') }}</dd>
     </dl>
-    <a class="bouton bouton-whatsapp" href="{{ whatsapp }}" target="_blank" rel="noopener">Répondre sur WhatsApp</a>
+    <a class="bouton bouton-whatsapp" href="{{ whatsapp }}" target="_blank" rel="noopener">Répondre au client sur WhatsApp</a>
+    {% if liens_hote %}
+    <h2>Demander la réponse de l'hôte</h2>
+    <p><small>L'hôte a reçu ces deux liens par e-mail. Vous pouvez aussi les lui envoyer sur WhatsApp : il accepte ou refuse en un clic, sans se connecter, et le client est prévenu automatiquement.</small></p>
+    <a class="bouton bouton-whatsapp" href="{{ hote_wa }}" target="_blank" rel="noopener">Envoyer à l'hôte sur WhatsApp</a>
+    <p><small>Accepter : <a href="{{ liens_hote.accepter }}">{{ liens_hote.accepter }}</a><br>Refuser : <a href="{{ liens_hote.refuser }}">{{ liens_hote.refuser }}</a></small></p>
+    {% endif %}
     <p><small>Le message WhatsApp est pré-rempli dans la langue du client, avec le statut actuel et le RIB s'il est renseigné dans les paramètres.</small></p>
   </section>
   <section class="panneau">
