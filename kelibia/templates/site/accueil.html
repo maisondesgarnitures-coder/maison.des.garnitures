@@ -2,37 +2,61 @@
 {% block titre %}{{ parametres.nom_site }} · {{ t('hero_sur') }} {{ t('hero_titre') }}{% endblock %}
 {% block contenu %}
 
-<section class="hero">
-  <div class="hero-texte">
-    <p class="surtitre">{{ t('hero_sur') }}</p>
-    <h1 class="hero-titre">{{ t('hero_titre') }}<span class="hero-point">.</span></h1>
-    <p class="hero-para">{{ t('hero_texte') }}</p>
-    <form class="recherche" action="{{ url_for('maisons') }}" method="get">
-      <label class="champ">
-        <span>{{ t('chercher_ambiance') }}</span>
-        <select name="ambiance">
-          <option value="">{{ t('tous_quartiers') }}</option>
-          {% for a in AMBIANCES %}<option value="{{ a }}">{{ t('amb_' + a) }}</option>{% endfor %}
-        </select>
-      </label>
-      <label class="champ"><span>{{ t('arrivee') }}</span><input type="date" name="arrivee" min="{{ aujourd_hui }}"></label>
-      <label class="champ"><span>{{ t('depart') }}</span><input type="date" name="depart" min="{{ aujourd_hui }}"></label>
-      <label class="champ champ-court"><span>{{ t('voyageurs') }}</span><input type="number" name="voyageurs" min="1" max="14" value="2"></label>
-      <button class="bouton bouton-plein" type="submit">{{ t('chercher') }}</button>
-    </form>
-    <p class="hero-chiffres">
-      <span><b>{{ maisons | length }}</b> {{ t('resultats') }}</span>
-      <span><b>{{ t('a_partir') }} {{ prix(prix_min) }}</b> {{ t('tnd') }} {{ t('par_nuit') }}</span>
-      <span><b>0</b> {{ 'frais cachés' if langue == 'fr' else ('hidden fees' if langue == 'en' else 'رسوم خفية') }}</span>
-    </p>
+<section class="hero hero-photo pleine-largeur">
+  <picture class="hero-fond" aria-hidden="true">
+    <img src="{{ url_for('static', filename='img/kelibia/hero-jour.jpg') }}" alt="" width="1800" height="1000" class="hero-img hero-img-jour" fetchpriority="high">
+    <img src="{{ url_for('static', filename='img/kelibia/hero-soir.jpg') }}" alt="" width="1800" height="1000" class="hero-img hero-img-soir" loading="lazy">
+    <img src="{{ url_for('static', filename='img/kelibia/hero-nuit.jpg') }}" alt="" width="1800" height="1000" class="hero-img hero-img-nuit" loading="lazy">
+  </picture>
+  <div class="hero-contenu">
+    <div class="hero-texte">
+      <p class="surtitre">{{ t('hero_sur') }}</p>
+      <h1 class="hero-titre">{{ t('hero_titre') }}<span class="hero-point">.</span></h1>
+      <p class="hero-para">{{ t('hero_texte') }}</p>
+    </div>
+    <div class="hero-sable">
+      <form class="recherche" action="{{ url_for('maisons') }}" method="get">
+        <label class="champ">
+          <span>{{ t('chercher_ambiance') }}</span>
+          <select name="ambiance">
+            <option value="">{{ t('tous_quartiers') }}</option>
+            {% for a in AMBIANCES %}<option value="{{ a }}">{{ t('amb_' + a) }}</option>{% endfor %}
+          </select>
+        </label>
+        <label class="champ"><span>{{ t('arrivee') }}</span><input type="date" name="arrivee" min="{{ aujourd_hui }}"></label>
+        <label class="champ"><span>{{ t('depart') }}</span><input type="date" name="depart" min="{{ aujourd_hui }}"></label>
+        <label class="champ champ-court"><span>{{ t('voyageurs') }}</span><input type="number" name="voyageurs" min="1" max="14" value="2"></label>
+        <button class="bouton bouton-plein" type="submit">{{ t('chercher') }}</button>
+      </form>
+      <p class="hero-chiffres">
+        <span><b>{{ maisons | length }}</b> {{ t('resultats') }}</span>
+        <span><b>{{ t('a_partir') }} {{ prix(prix_min) }}</b> {{ t('tnd') }} {{ t('par_nuit') }}</span>
+        <span><b>0</b> {{ 'frais cachés' if langue == 'fr' else ('hidden fees' if langue == 'en' else 'رسوم خفية') }}</span>
+      </p>
+    </div>
   </div>
-  <div class="hero-visuel">
-    {% if vedettes %}
-    <a href="{{ url_for('fiche', slug=vedettes[0].slug) }}" class="hero-carte-postale palette-{{ vedettes[0].palette }}">
-      <img src="{{ vedettes[0].image_url() }}" alt="{{ vedettes[0].titre_l(langue) }}" width="800" height="560">
-      <span class="hero-legende"><i>{{ vedettes[0].titre_l(langue) }}</i> · {{ vedettes[0].quartier.nom_l(langue) if vedettes[0].quartier }}</span>
+  <p class="hero-photo-legende">{{ t('hero_photo_legende') }}</p>
+</section>
+
+<section class="section section-ete">
+  <div class="ete-entete">
+    <p class="surtitre">{{ t('ete_sur') }}</p>
+    <h2 class="section-titre">{{ t('ete_titre') }}</h2>
+    <p class="section-texte">{{ t('ete_texte') }}</p>
+  </div>
+  <div class="ete">
+    <a class="ete-carte" href="{{ url_for('maisons', ambiance='pieds_eau') }}">
+      <img src="{{ url_for('static', filename='img/kelibia/plage.jpg') }}" alt="{{ t('ete_plage') }}" width="900" height="1100" loading="lazy">
+      <span class="ete-legende"><b>{{ t('ete_plage') }}</b><span>{{ t('ete_plage_d') }}</span><i>{{ t('ete_voir_plage') }} →</i></span>
     </a>
-    {% endif %}
+    <a class="ete-carte" href="{{ url_for('passeport') }}">
+      <img src="{{ url_for('static', filename='img/kelibia/soiree.jpg') }}" alt="{{ t('ete_soir') }}" width="900" height="1100" loading="lazy">
+      <span class="ete-legende"><b>{{ t('ete_soir') }}</b><span>{{ t('ete_soir_d') }}</span><i>{{ t('ete_voir_soir') }} →</i></span>
+    </a>
+    <a class="ete-carte" href="{{ url_for('maisons', quartier='port') }}">
+      <img src="{{ url_for('static', filename='img/kelibia/port.jpg') }}" alt="{{ t('ete_port') }}" width="900" height="1100" loading="lazy">
+      <span class="ete-legende"><b>{{ t('ete_port') }}</b><span>{{ t('ete_port_d') }}</span><i>{{ t('ete_voir_port') }} →</i></span>
+    </a>
   </div>
 </section>
 

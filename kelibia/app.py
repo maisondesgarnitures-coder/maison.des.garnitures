@@ -552,6 +552,22 @@ CATEGORIES_EXPERIENCE = {
     "culture": ("Culture", "الثقافة", "Culture"),
 }
 
+# Photos de Kélibia utilisées sur le site (Wikimedia Commons, licences libres : l'attribution est obligatoire).
+PHOTOS_CREDITS = [
+    {"auteur": "TarekRiahi", "licence": "CC BY-SA 4.0",
+     "page": "https://commons.wikimedia.org/wiki/File:Kelibia_Fort_-_Kelibia,_Tunisia_-_sweeping_bay_and_white_town_from_the_rampart_walk.jpg"},
+    {"auteur": "Mehdi Bouafif", "licence": "CC BY-SA 3.0",
+     "page": "https://commons.wikimedia.org/wiki/File:Florida_K%C3%A9libia_(142643817).jpeg"},
+    {"auteur": "Haîkel bey", "licence": "CC BY-SA 4.0",
+     "page": "https://commons.wikimedia.org/wiki/File:Fort_romain_de_kelibia.jpg"},
+    {"auteur": "Romain Cloff", "licence": "CC BY 2.0",
+     "page": "https://commons.wikimedia.org/wiki/File:Plage_sauvage_vers_Kelibia_6742412761.jpg"},
+    {"auteur": "Sinda Ben Freadj", "licence": "CC BY-SA 4.0",
+     "page": "https://commons.wikimedia.org/wiki/File:Sun_set_from_Klibia_fort_Nabeul.JPG"},
+    {"auteur": "Noomen9", "licence": "CC BY-SA 4.0",
+     "page": "https://commons.wikimedia.org/wiki/File:Vue_du_fort_sur_le_port_de_peche.JPG"},
+]
+
 
 @app.context_processor
 def injecter():
@@ -592,7 +608,7 @@ def injecter():
         return "%d %s %d" % (d.day, mois[d.month - 1], d.year) if longue else "%d %s" % (d.day, mois[d.month - 1])
 
     return dict(t=t, prix=prix, equipement=equipement, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
-                CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE,
+                CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
                 csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS,

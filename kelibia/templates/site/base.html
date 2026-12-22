@@ -9,7 +9,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dar.css') }}">
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
   <link rel="canonical" href="{{ request.base_url }}">
-  <meta name="theme-color" content="{% if moment == 'nuit' %}#0f1a2b{% else %}#f6f1e7{% endif %}">
+  <meta name="theme-color" content="{% if moment == 'nuit' %}#0f1a2b{% else %}#fbf8f1{% endif %}">
   <meta property="og:site_name" content="{{ parametres.nom_site }}">
   <meta property="og:locale" content="{{ LANGUES[langue].locale }}">
   {% block meta_partage %}
@@ -112,6 +112,7 @@
       <p><a href="{{ url_for('a_propos') }}">{{ t('a_propos') }}</a></p>
     </div>
   </div>
+  {% if PHOTOS_CREDITS %}<p class="pied-credits">{{ t('photos_credit') }} : {% for c in PHOTOS_CREDITS %}<a href="{{ c.page }}" rel="license noopener" target="_blank">{{ c.auteur }}</a> ({{ c.licence }}){{ ', ' if not loop.last }}{% endfor %} · Wikimedia Commons</p>{% endif %}
   <p class="pied-bas">© {{ aujourd_hui.year }} {{ parametres.nom_site }} · {{ t('tous_droits') }} · <a href="{{ url_for('admin_tableau') }}">{{ t('nav_admin') }}</a></p>
 </footer>
 
