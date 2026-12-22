@@ -566,6 +566,8 @@ PHOTOS_CREDITS = [
      "page": "https://commons.wikimedia.org/wiki/File:Sun_set_from_Klibia_fort_Nabeul.JPG"},
     {"auteur": "Noomen9", "licence": "CC BY-SA 4.0",
      "page": "https://commons.wikimedia.org/wiki/File:Vue_du_fort_sur_le_port_de_peche.JPG"},
+    {"auteur": "Youssefbensaad", "licence": "CC BY-SA 4.0",
+     "page": "https://commons.wikimedia.org/wiki/File:Fort_de_k%C3%A9libia_(_Nabeul_)_15.jpg"},
 ]
 
 
