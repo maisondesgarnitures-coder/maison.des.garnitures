@@ -606,8 +606,9 @@ def injecter():
 def initialiser():
     db.create_all()
     if not Utilisateur.query.first():
-        db.session.add(Utilisateur(email="admin@darkelibia.tn", nom="Administrateur",
-                                   mot_de_passe=generate_password_hash("ChangeMoi123!")))
+        db.session.add(Utilisateur(email=(os.environ.get("ADMIN_EMAIL") or "admin@darkelibia.tn").strip().lower(),
+                                   nom="Administrateur",
+                                   mot_de_passe=generate_password_hash(os.environ.get("ADMIN_MOT_DE_PASSE") or "ChangeMoi123!")))
     if not Quartier.query.first():
         for i, q in enumerate(donnees.QUARTIERS):
             db.session.add(Quartier(ordre=i, **q))
