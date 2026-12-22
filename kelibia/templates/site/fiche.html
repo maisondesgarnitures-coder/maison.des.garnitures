@@ -77,8 +77,9 @@
       <section class="bloc">
         <h2 class="bloc-titre">{{ t('ou_est_elle') }}</h2>
         <div class="fiche-carte">
-          {% set maisons = [m] %}{% set quartiers = [m.quartier] if m.quartier else [] %}
-          {% with classe='cote-petite', id='cote-fiche' %}{% include "site/_cote_svg.html" %}{% endwith %}
+          <div class="fiche-google">
+            <iframe title="Google Maps" src="https://www.google.com/maps?q={{ m.lat }},{{ m.lng }}&z=15&hl={{ langue }}&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
+          </div>
           <div>
             <p>{{ m.quartier.description if m.quartier }}</p>
             <h3 class="sous-titre">{{ t('autour') }}</h3>

@@ -86,7 +86,8 @@
     <div><h2 class="section-titre">{{ t('section_cote') }}</h2><p class="section-texte">{{ t('section_cote_texte') }}</p></div>
     <a class="bouton bouton-ligne" href="{{ url_for('cote') }}">{{ t('nav_cote') }} →</a>
   </div>
-  {% include "site/_cote_svg.html" %}
+  {% include "site/_carte.html" %}
+  <p class="carte-legende-texte">{{ t('carte_legende') }}</p>
 </section>
 
 <section class="section">

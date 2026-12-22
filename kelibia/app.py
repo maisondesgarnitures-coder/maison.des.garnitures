@@ -569,6 +569,19 @@ PHOTOS_CREDITS = [
 ]
 
 
+@app.template_filter("fiche_carte")
+def fiche_carte(m):
+    """Ce que la vraie carte a besoin de savoir d'une maison."""
+    return {"lat": m.lat, "lng": m.lng, "titre": m.titre_l(g.langue), "accroche": m.accroche_l(g.langue),
+            "prix": m.prix_base, "couchages": m.couchages, "plage": m.min_plage, "vedette": bool(m.vedette),
+            "image": m.image_url(), "url": url_for("fiche", slug=m.slug)}
+
+
+@app.template_filter("quartier_carte")
+def quartier_carte(q):
+    return {"cle": q.cle, "nom": q.nom_l(g.langue), "lat": q.lat, "lng": q.lng, "url": url_for("maisons", quartier=q.cle)}
+
+
 @app.context_processor
 def injecter():
     def t(cle):

@@ -31,7 +31,7 @@
 
 {% if vue == 'cote' %}
   {% set maisons = resultats | map(attribute='maison') | list %}
-  {% with classe='cote-grande' %}{% include "site/_cote_svg.html" %}{% endwith %}
+  {% with classe='carte-grande' %}{% include "site/_carte.html" %}{% endwith %}
 {% endif %}
 
 {% if resultats %}

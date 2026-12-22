@@ -22,6 +22,7 @@
   <script async src="https://www.googletagmanager.com/gtag/js?id={{ parametres.google_analytics_id }}"></script>
   <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','{{ parametres.google_analytics_id }}');</script>
   {% endif %}
+  <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
   {% block tete %}{% endblock %}
 </head>
 <body data-lever="{{ lever.strftime('%H:%M') }}" data-coucher="{{ coucher.strftime('%H:%M') }}" data-langue="{{ langue }}">
@@ -123,6 +124,8 @@
 </div>
 
 <script src="{{ url_for('static', filename='js/dar.js') }}" defer></script>
+<script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}" defer></script>
+<script src="{{ url_for('static', filename='js/carte.js') }}" defer></script>
 {% block scripts %}{% endblock %}
 </body>
 </html>

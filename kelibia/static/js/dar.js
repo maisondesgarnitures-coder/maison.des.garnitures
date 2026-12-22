@@ -111,31 +111,6 @@
     });
   });
 
-  /* --- La cote : survol des maisons ---------------------------------------- */
-  $$(".cote").forEach(function (cote) {
-    var info = $(".cote-info", cote); if (!info) return;
-    var img = $("img", info), b = $("b", info), p = $("p", info), s = $("small", info), lien = $("a", info);
-    var cache;
-    function montrer(pin, e) {
-      $$(".cote-pin.actif", cote).forEach(function (x) { x.classList.remove("actif"); }); pin.classList.add("actif");
-      img.src = pin.dataset.image; b.textContent = pin.dataset.titre; p.textContent = pin.dataset.accroche;
-      s.textContent = pin.dataset.prix + " " + T.tnd + " / " + T.nuit + " · " + pin.dataset.couchages + " · ≈ " + pin.dataset.plage + " min";
-      lien.href = pin.getAttribute("href"); info.hidden = false;
-      var r = cote.getBoundingClientRect(), pr = pin.getBoundingClientRect();
-      var x = pr.left - r.left + pr.width / 2 + 16, y = pr.top - r.top - 20;
-      if (x + 300 > r.width) x = pr.left - r.left - 306; if (y + 130 > r.height) y = r.height - 134; if (y < 4) y = 4;
-      info.style.left = Math.max(4, x) + "px"; info.style.top = y + "px";
-      clearTimeout(cache);
-    }
-    $$(".cote-pin", cote).forEach(function (pin) {
-      pin.addEventListener("mouseenter", function (e) { montrer(pin, e); });
-      pin.addEventListener("focus", function (e) { montrer(pin, e); });
-      pin.addEventListener("mouseleave", function () { cache = setTimeout(function () { info.hidden = true; pin.classList.remove("actif"); }, 400); });
-    });
-    info.addEventListener("mouseenter", function () { clearTimeout(cache); });
-    info.addEventListener("mouseleave", function () { info.hidden = true; });
-  });
-
   /* --- Calendrier de disponibilites et devis ------------------------------ */
   var cal = $("#calendrier");
   var fArr = $("#f-arrivee"), fDep = $("#f-depart");

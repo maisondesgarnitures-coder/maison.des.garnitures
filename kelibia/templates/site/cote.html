@@ -5,7 +5,8 @@
   <h1 class="page-titre">{{ t('cote_titre') }}</h1>
   <p class="page-sous">{{ t('section_cote_texte') }}</p>
 </section>
-{% with classe='cote-grande' %}{% include "site/_cote_svg.html" %}{% endwith %}
+{% with classe='carte-grande' %}{% include "site/_carte.html" %}{% endwith %}
+<p class="carte-legende-texte">{{ t('carte_legende') }}</p>
 <section class="section">
   <div class="quartiers">
     {% for q in quartiers %}
