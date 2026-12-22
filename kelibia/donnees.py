@@ -106,6 +106,7 @@ EQUIPEMENTS = {
     "plain_pied": ("Accès de plain-pied", "دخول دون درج", "Step-free access"),
     "coffre": ("Coffre-fort", "خزنة", "Safe"),
     "douche_ext": ("Douche extérieure", "دش خارجي", "Outdoor shower"),
+    "ascenseur": ("Ascenseur", "مصعد", "Lift"),
 }
 
 # Les ambiances (recherche « par envie »). Les cles correspondent aux
