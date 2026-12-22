@@ -8,7 +8,19 @@ Tout tient dans ce dossier. Aucun service externe n'est nécessaire pour démarr
 
 ## Démarrer
 
-Windows : double-cliquer sur `Lancer Dar Kelibia.bat`.
+Il faut Python 3 (https://www.python.org/downloads/, cocher « Add Python to
+PATH » pendant l'installation). Ensuite :
+
+Windows : double-cliquer sur `Lancer Dar Kelibia.bat`. Une fenêtre noire
+reste ouverte (c'est le serveur, ne pas la fermer) et le navigateur s'ouvre
+sur le site.
+
+Pour regarder le site depuis un téléphone connecté au même Wi-Fi que le PC :
+double-cliquer sur `Ouvrir aussi sur telephone.bat`, puis taper sur le
+téléphone l'adresse affichée dans la fenêtre noire (par exemple
+http://192.168.1.20:8000). Le site ne fonctionne sur le téléphone que tant
+que le PC le fait tourner ; pour un site accessible partout, il faut
+l'héberger en ligne (voir Déploiement).
 
 Sinon :
 
