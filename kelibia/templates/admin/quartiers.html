@@ -1,0 +1,20 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Quartiers{% endblock %}
+{% block contenu %}
+<h1>Quartiers</h1>
+<p><small>Les quartiers structurent la côte dessinée et la recherche. X et Y sont la position du nom sur le dessin (0-1000 × 0-700).</small></p>
+{% for q in quartiers %}
+<form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ q.id }}">
+  <div class="grille-champs">
+    <label>Nom (fr)<input name="nom" value="{{ q.nom }}" required></label><label>Nom (ar)<input name="nom_ar" dir="rtl" value="{{ q.nom_ar }}"></label><label>Nom (en)<input name="nom_en" value="{{ q.nom_en }}"></label>
+    <label>X<input type="number" name="cote_x" value="{{ q.cote_x }}"></label><label>Y<input type="number" name="cote_y" value="{{ q.cote_y }}"></label><label>Ordre<input type="number" name="ordre" value="{{ q.ordre }}"></label>
+    <label>Latitude<input name="lat" value="{{ q.lat }}"></label><label>Longitude<input name="lng" value="{{ q.lng }}"></label>
+  </div>
+  <label>Description<textarea name="description" rows="2">{{ q.description }}</textarea></label>
+  <small>{{ q.maisons | length }} maison(s)</small> <button class="bouton bouton-petit">Enregistrer</button>
+</form>
+{% endfor %}
+<form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Nouveau quartier</h2>
+  <div class="grille-champs"><label>Nom (fr)<input name="nom" required></label><label>Nom (ar)<input name="nom_ar" dir="rtl"></label><label>Nom (en)<input name="nom_en"></label><label>X<input type="number" name="cote_x" value="500"></label><label>Y<input type="number" name="cote_y" value="300"></label><label>Ordre<input type="number" name="ordre" value="{{ quartiers | length }}"></label></div>
+  <label>Description<textarea name="description" rows="2"></textarea></label><button class="bouton">Créer</button></form>
+{% endblock %}

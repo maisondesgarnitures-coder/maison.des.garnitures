@@ -1,0 +1,40 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Tableau de bord{% endblock %}
+{% block contenu %}
+<h1>Bonjour {{ utilisateur.nom or '' }}</h1>
+<div class="tuiles">
+  <a class="tuile" href="{{ url_for('admin_reservations', statut='en_attente') }}"><b>{{ en_attente | length }}</b><span>demandes en attente</span></a>
+  <div class="tuile"><b>{{ occupation }} %</b><span>occupation sur 30 jours</span></div>
+  <div class="tuile"><b>{{ prix(ca_mois) }} DT</b><span>séjours confirmés ce mois</span></div>
+  <a class="tuile" href="{{ url_for('admin_maisons') }}"><b>{{ maisons | length }}</b><span>maisons</span></a>
+  {% if utilisateur.role == 'admin' %}
+  <a class="tuile {% if avis_attente %}tuile-alerte{% endif %}" href="{{ url_for('admin_avis') }}"><b>{{ avis_attente }}</b><span>avis à relire</span></a>
+  <a class="tuile {% if demandes_proprio %}tuile-alerte{% endif %}" href="{{ url_for('admin_demandes_proprio') }}"><b>{{ demandes_proprio }}</b><span>maisons proposées</span></a>
+  {% endif %}
+</div>
+
+<section class="panneau">
+  <h2>Demandes en attente</h2>
+  {% if en_attente %}
+  <table>
+    <thead><tr><th>N°</th><th>Maison</th><th>Dates</th><th>Client</th><th>Total</th><th>Reçue</th><th></th></tr></thead>
+    <tbody>{% for r in en_attente %}<tr>
+      <td><code>{{ r.numero }}</code></td><td>{{ r.maison.titre }}</td><td>{{ r.arrivee.strftime('%d/%m') }} → {{ r.depart.strftime('%d/%m/%Y') }} ({{ r.nuits }} n.)</td>
+      <td>{{ r.nom }}<br><small>{{ r.telephone }}</small></td><td>{{ prix(r.total) }} DT</td><td><small>{{ r.cree_le.strftime('%d/%m %H:%M') }}</small></td>
+      <td><a class="bouton bouton-petit" href="{{ url_for('admin_reservation', reservation_id=r.id) }}">Traiter</a></td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="vide">Rien à traiter. Profitez de la plage.</p>{% endif %}
+</section>
+
+<section class="panneau">
+  <h2>Arrivées des 14 prochains jours</h2>
+  {% if arrivees %}
+  <table>
+    <thead><tr><th>Arrivée</th><th>Maison</th><th>Client</th><th>Nuits</th><th>Statut</th><th>Solde à l'arrivée</th></tr></thead>
+    <tbody>{% for r in arrivees %}<tr>
+      <td><b>{{ r.arrivee.strftime('%a %d/%m') }}</b> {{ r.maison.heure_arrivee }}</td><td>{{ r.maison.titre }}</td><td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}">{{ r.nom }}</a><br><small>{{ r.telephone }}</small></td>
+      <td>{{ r.nuits }}</td><td><span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></td><td>{{ prix(r.total - (r.acompte if r.statut == 'acompte' else 0)) }} DT</td></tr>{% endfor %}</tbody>
+  </table>
+  {% else %}<p class="vide">Aucune arrivée prévue.</p>{% endif %}
+</section>
+{% endblock %}

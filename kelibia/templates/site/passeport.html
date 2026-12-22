@@ -1,0 +1,25 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ t('passeport_titre') }} · {{ parametres.nom_site }}{% endblock %}
+{% block contenu %}
+<section class="page-entete passeport-entete">
+  <h1 class="page-titre">{{ t('passeport_titre') }}</h1>
+  <p class="page-sous">{{ t('passeport_intro') }}</p>
+  <nav class="onglets">
+    <a href="{{ url_for('passeport') }}" {% if not categorie %}aria-current="page"{% endif %}>{{ 'Tout' if langue == 'fr' else ('All' if langue == 'en' else 'الكل') }}</a>
+    {% for c in CATEGORIES_EXPERIENCE %}
+    <a href="{{ url_for('passeport', categorie=c) }}" {% if categorie == c %}aria-current="page"{% endif %}>{{ categorie_l(c) }}</a>
+    {% endfor %}
+  </nav>
+</section>
+<div class="passeport">
+  {% for e in experiences %}
+  <article class="page-passeport categorie-{{ e.categorie }}" id="{{ e.cle }}">
+    <span class="visa">{{ categorie_l(e.categorie) }}</span>
+    <h2>{{ e.titre_l(langue) }}</h2>
+    <p class="passeport-meta">{{ e.duree }} · {{ e.prix }}{% if e.quartier_cle in quartiers %} · <a href="{{ url_for('maisons', quartier=e.quartier_cle) }}">{{ quartiers[e.quartier_cle].nom_l(langue) }}</a>{% endif %}</p>
+    <p>{{ e.texte_l(langue) }}</p>
+    <a class="lien-maps" href="https://www.google.com/maps/search/?api=1&query={{ e.lat }},{{ e.lng }}" target="_blank" rel="noopener">Maps ↗</a>
+  </article>
+  {% endfor %}
+</div>
+{% endblock %}

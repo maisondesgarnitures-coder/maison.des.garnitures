@@ -1,0 +1,44 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ t('reservation_titre') }} · {{ m.titre_l(langue) }}{% endblock %}
+{% block contenu %}
+<section class="page-entete">
+  <p class="fil"><a href="{{ url_for('fiche', slug=m.slug) }}">← {{ m.titre_l(langue) }}</a></p>
+  <h1 class="page-titre">{{ t('reservation_titre') }}</h1>
+  <p class="page-sous">{{ t('reservation_intro') | replace('30 %', parametres.acompte_pct ~ ' %') }}</p>
+</section>
+<div class="reservation">
+  <form method="post" class="formulaire reservation-form" id="form-reservation" data-url="{{ url_for('api_devis', slug=m.slug) }}">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    <fieldset>
+      <legend>{{ t('vos_dates') }}</legend>
+      <label class="champ"><span>{{ t('arrivee') }}</span><input type="date" name="arrivee" id="f-arrivee" value="{{ arrivee or '' }}" min="{{ aujourd_hui }}" required></label>
+      <label class="champ"><span>{{ t('depart') }}</span><input type="date" name="depart" id="f-depart" value="{{ depart or '' }}" min="{{ aujourd_hui }}" required></label>
+      <label class="champ champ-court"><span>{{ t('voyageurs') }}</span><input type="number" name="voyageurs" min="1" max="{{ m.couchages }}" value="{{ voyageurs }}"></label>
+      <p class="erreur" id="devis-erreur" {% if not erreur %}hidden{% endif %}>{{ erreur or '' }}</p>
+    </fieldset>
+    <fieldset>
+      <legend>{{ t('vous') }}</legend>
+      <label class="champ"><span>{{ t('nom') }} *</span><input name="nom" required maxlength="120" value="{{ form.get('nom', '') }}" autocomplete="name"></label>
+      <label class="champ"><span>{{ t('telephone') }} *</span><input name="telephone" required maxlength="30" value="{{ form.get('telephone', '') }}" placeholder="+216 …" autocomplete="tel" inputmode="tel"></label>
+      <label class="champ"><span>{{ t('email') }}</span><input type="email" name="email" maxlength="120" value="{{ form.get('email', '') }}" autocomplete="email"></label>
+      <label class="champ champ-large"><span>{{ t('message') }}</span><textarea name="message" rows="4" maxlength="2000" placeholder="{{ t('message_aide') }}">{{ form.get('message', '') }}</textarea></label>
+    </fieldset>
+    <button class="bouton bouton-plein bouton-large" type="submit">{{ t('envoyer_demande') }}</button>
+  </form>
+  <aside class="recap palette-{{ m.palette }}">
+    <img src="{{ m.image_url() }}" alt="" width="800" height="560">
+    <h2>{{ m.titre_l(langue) }}</h2>
+    <p class="recap-quartier">{{ m.quartier.nom_l(langue) if m.quartier }} · {{ m.min_plage }} {{ t('min_plage') }}</p>
+    <h3 class="sous-titre">{{ t('recap') }}</h3>
+    <div class="devis" id="devis" {% if not devis %}hidden{% endif %}>
+      {% if devis %}
+      <p><span>{{ devis.nuits }} {{ t('nuits') }} · {{ 'moy.' if langue != 'ar' else 'معدل' }} {{ prix(devis.moyenne) }} {{ t('tnd') }}</span><b>{{ prix(devis.total) }} {{ t('tnd') }}</b></p>
+      {% if devis.remise_mois %}<p class="devis-remise"><span>{{ 'Tarif au mois appliqué' if langue == 'fr' else ('Monthly rate applied' if langue == 'en' else 'طُبّق السعر الشهري') }}</span><b>− {{ prix(devis.remise_mois) }} {{ t('tnd') }}</b></p>{% endif %}
+      <p class="devis-acompte"><span>{{ t('acompte') | replace('30 %', parametres.acompte_pct ~ ' %') }}</span><b>{{ prix(devis.acompte) }} {{ t('tnd') }}</b></p>
+      <p class="devis-solde"><span>{{ t('solde') }}</span><b>{{ prix(devis.solde) }} {{ t('tnd') }}</b></p>
+      {% endif %}
+    </div>
+    <small class="encart-note">{{ t('tout_compris') }} · {{ t('sejour_min') }} {{ m.sejour_min }} {{ t('nuits') }}</small>
+  </aside>
+</div>
+{% endblock %}

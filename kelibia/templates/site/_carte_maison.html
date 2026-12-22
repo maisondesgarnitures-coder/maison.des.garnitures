@@ -1,0 +1,30 @@
+{# Carte d'une maison : m = Maison, prix_affiche facultatif, devis facultatif #}
+{% set p = prix_affiche if prix_affiche is defined and prix_affiche else m.prix_base %}
+<article class="carte palette-{{ m.palette }}" data-slug="{{ m.slug }}">
+  <a class="carte-image" href="{{ url_for('fiche', slug=m.slug) }}{% if criteres is defined and criteres.arrivee and criteres.depart %}?arrivee={{ criteres.arrivee }}&depart={{ criteres.depart }}&voyageurs={{ criteres.voyageurs or 2 }}{% endif %}">
+    <img src="{{ m.image_url() }}" alt="{{ m.titre_l(langue) }}" loading="lazy" width="800" height="560">
+    {% if m.visitee_le %}<span class="tampon">{{ t('visitee_le') | replace('Visitée par notre équipe le', 'visitée') | replace('Visited by our team on', 'visited') | replace('زارها فريقنا في', 'تمت زيارته') }} {{ date_l(m.visitee_le) }}</span>{% endif %}
+    {% if m.vedette %}<span class="ruban">★</span>{% endif %}
+  </a>
+  <div class="carte-corps">
+    <div class="carte-ligne">
+      <span class="carte-quartier">{{ m.quartier.nom_l(langue) if m.quartier else '' }}</span>
+      <button type="button" class="coeur" data-slug="{{ m.slug }}" aria-label="{{ t('ajouter_favoris') }}" aria-pressed="false">♡</button>
+    </div>
+    <h3 class="carte-titre"><a href="{{ url_for('fiche', slug=m.slug) }}">{{ m.titre_l(langue) }}</a></h3>
+    <p class="carte-accroche">{{ m.accroche_l(langue) }}</p>
+    <p class="carte-infos">
+      <span>{{ m.chambres }} {{ t('chambres') if m.chambres > 1 else t('chambre') }}</span>
+      <span>{{ m.couchages }} {{ t('couchages') }}</span>
+      <span class="plage">{{ m.min_plage }} {{ t('min_plage') }}</span>
+    </p>
+    <div class="carte-pied">
+      <p class="carte-prix"><b>{{ prix(p) }}</b> <span>{{ t('tnd') }} {{ t('par_nuit') }}</span>
+        {% if devis is defined and devis %}<small>{{ prix(devis.total) }} {{ t('tnd') }} / {{ devis.nuits }} {{ t('nuits') }}</small>{% else %}<small>{{ t('tout_compris') }}</small>{% endif %}</p>
+      <div class="carte-actions">
+        {% if m.note_moyenne %}<span class="note" title="{{ m.nb_avis }} {{ t('avis') }}">{{ m.note_moyenne }}<small>/10</small></span>{% endif %}
+        <button type="button" class="comparer-ajout" data-slug="{{ m.slug }}" data-titre="{{ m.titre_l(langue) }}">⇄ {{ t('comparer') }}</button>
+      </div>
+    </div>
+  </div>
+</article>

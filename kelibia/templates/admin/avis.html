@@ -1,0 +1,17 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Avis{% endblock %}
+{% block contenu %}
+<h1>Avis</h1>
+<section class="panneau"><h2>Ajouter un avis reçu ailleurs (WhatsApp, livre d'or)</h2>
+<form method="post" class="ligne-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="ajouter">
+  <label>Maison<select name="maison_id">{% for m in maisons %}<option value="{{ m.id }}">{{ m.titre }}</option>{% endfor %}</select></label><label>Auteur<input name="auteur" required></label><label>Ville<input name="ville"></label><label>Période<input name="periode" placeholder="2026-08"></label><label>Note<input type="number" name="note" min="1" max="10" value="9"></label><label class="champ-large">Texte<input name="texte" required></label><button class="bouton">Publier</button></form></section>
+<table>
+  <thead><tr><th>Maison</th><th>Auteur</th><th>Note</th><th>Texte</th><th>État</th><th></th></tr></thead>
+  <tbody>{% for a in avis %}<tr class="{% if not a.approuve %}ligne-attente{% endif %}">
+    <td>{{ a.maison.titre }}</td><td>{{ a.auteur }}<br><small>{{ a.ville }} · {{ a.periode }}</small></td><td><b>{{ a.note }}</b>/10</td><td class="texte-avis">{{ a.texte }}</td>
+    <td><span class="statut {{ 'statut-confirmee' if a.approuve else 'statut-en_attente' }}">{{ 'Publié' if a.approuve else 'À relire' }}</span></td>
+    <td class="actions"><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ a.id }}">
+      {% if a.approuve %}<button name="action" value="masquer" class="bouton bouton-petit bouton-ligne">Masquer</button>{% else %}<button name="action" value="approuver" class="bouton bouton-petit">Publier</button>{% endif %}
+      <button name="action" value="supprimer" class="bouton bouton-petit bouton-danger" onclick="return confirm('Supprimer cet avis ?')">×</button></form></td></tr>{% endfor %}</tbody>
+</table>
+{% endblock %}

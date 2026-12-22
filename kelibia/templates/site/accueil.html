@@ -1,0 +1,118 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ parametres.nom_site }} · {{ t('hero_sur') }} {{ t('hero_titre') }}{% endblock %}
+{% block contenu %}
+
+<section class="hero">
+  <div class="hero-texte">
+    <p class="surtitre">{{ t('hero_sur') }}</p>
+    <h1 class="hero-titre">{{ t('hero_titre') }}<span class="hero-point">.</span></h1>
+    <p class="hero-para">{{ t('hero_texte') }}</p>
+    <form class="recherche" action="{{ url_for('maisons') }}" method="get">
+      <label class="champ">
+        <span>{{ t('chercher_ambiance') }}</span>
+        <select name="ambiance">
+          <option value="">{{ t('tous_quartiers') }}</option>
+          {% for a in AMBIANCES %}<option value="{{ a }}">{{ t('amb_' + a) }}</option>{% endfor %}
+        </select>
+      </label>
+      <label class="champ"><span>{{ t('arrivee') }}</span><input type="date" name="arrivee" min="{{ aujourd_hui }}"></label>
+      <label class="champ"><span>{{ t('depart') }}</span><input type="date" name="depart" min="{{ aujourd_hui }}"></label>
+      <label class="champ champ-court"><span>{{ t('voyageurs') }}</span><input type="number" name="voyageurs" min="1" max="14" value="2"></label>
+      <button class="bouton bouton-plein" type="submit">{{ t('chercher') }}</button>
+    </form>
+    <p class="hero-chiffres">
+      <span><b>{{ maisons | length }}</b> {{ t('resultats') }}</span>
+      <span><b>{{ t('a_partir') }} {{ prix(prix_min) }}</b> {{ t('tnd') }} {{ t('par_nuit') }}</span>
+      <span><b>0</b> {{ 'frais cachés' if langue == 'fr' else ('hidden fees' if langue == 'en' else 'رسوم خفية') }}</span>
+    </p>
+  </div>
+  <div class="hero-visuel">
+    {% if vedettes %}
+    <a href="{{ url_for('fiche', slug=vedettes[0].slug) }}" class="hero-carte-postale palette-{{ vedettes[0].palette }}">
+      <img src="{{ vedettes[0].image_url() }}" alt="{{ vedettes[0].titre_l(langue) }}" width="800" height="560">
+      <span class="hero-legende"><i>{{ vedettes[0].titre_l(langue) }}</i> · {{ vedettes[0].quartier.nom_l(langue) if vedettes[0].quartier }}</span>
+    </a>
+    {% endif %}
+  </div>
+</section>
+
+<section class="section">
+  <h2 class="section-titre">{{ t('section_ambiances') }}</h2>
+  <div class="ambiances">
+    {% for a in AMBIANCES %}
+    <a class="ambiance ambiance-{{ a }}" href="{{ url_for('maisons', ambiance=a) }}">
+      <span class="ambiance-icone" aria-hidden="true">
+        {% if a == 'pieds_eau' %}<svg viewBox="0 0 48 48"><path d="M4 34 q 6 -5 12 0 t 12 0 t 12 0 t 8 0" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M14 30 c 0 -8 4 -14 10 -14 s 10 6 10 14" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="12" r="3" fill="currentColor"/></svg>
+        {% elif a == 'fort' %}<svg viewBox="0 0 48 48"><path d="M8 40 l 0 -18 l 6 0 l 0 -6 l 6 0 l 0 6 l 8 0 l 0 -6 l 6 0 l 0 6 l 6 0 l 0 18 z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><circle cx="24" cy="10" r="3" fill="currentColor"/><path d="M4 44 l 40 0" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+        {% elif a == 'famille' %}<svg viewBox="0 0 48 48"><circle cx="16" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="32" cy="14" r="5" fill="none" stroke="currentColor" stroke-width="2.5"/><circle cx="24" cy="30" r="3.5" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M6 42 q 10 -14 20 -8 q 10 -6 20 8" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+        {% elif a == 'amis' %}<svg viewBox="0 0 48 48"><rect x="6" y="22" width="36" height="4" rx="2" fill="currentColor"/><path d="M10 26 l 0 14 M38 26 l 0 14" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><circle cx="16" cy="14" r="3" fill="currentColor"/><circle cx="24" cy="12" r="3" fill="currentColor"/><circle cx="32" cy="14" r="3" fill="currentColor"/><path d="M14 36 l 20 0" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-dasharray="3 4"/></svg>
+        {% elif a == 'long' %}<svg viewBox="0 0 48 48"><rect x="8" y="12" width="32" height="20" rx="2" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M4 38 l 40 0" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/><path d="M14 22 q 5 -5 10 0 t 10 0" fill="none" stroke="currentColor" stroke-width="2.5"/></svg>
+        {% else %}<svg viewBox="0 0 48 48"><path d="M8 42 l 0 -22 a 16 16 0 0 1 32 0 l 0 22 z" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M20 42 l 0 -12 a 4 4 0 0 1 8 0 l 0 12" fill="none" stroke="currentColor" stroke-width="2.5"/><path d="M14 26 l 4 0 M30 26 l 4 0" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>{% endif %}
+      </span>
+      <span class="ambiance-nom">{{ t('amb_' + a) }}</span>
+      <span class="ambiance-desc">{{ t('amb_' + a + '_d') }}</span>
+      <span class="ambiance-nb">{{ compteurs[a] }} {{ t('resultats') }}</span>
+    </a>
+    {% endfor %}
+  </div>
+</section>
+
+<section class="section section-cote">
+  <div class="section-entete">
+    <div><h2 class="section-titre">{{ t('section_cote') }}</h2><p class="section-texte">{{ t('section_cote_texte') }}</p></div>
+    <a class="bouton bouton-ligne" href="{{ url_for('cote') }}">{{ t('nav_cote') }} →</a>
+  </div>
+  {% include "site/_cote_svg.html" %}
+</section>
+
+<section class="section">
+  <div class="section-entete">
+    <h2 class="section-titre">{{ t('section_selection') }}</h2>
+    <a class="bouton bouton-ligne" href="{{ url_for('maisons') }}">{{ t('voir_tout') }} →</a>
+  </div>
+  <div class="grille-cartes">
+    {% for m in vedettes %}{% include "site/_carte_maison.html" %}{% endfor %}
+  </div>
+</section>
+
+<section class="section section-promesses">
+  <h2 class="section-titre">{{ t('section_promesses') }}</h2>
+  <div class="promesses">
+    {% for i in range(1, 5) %}
+    <div class="promesse"><span class="promesse-num">0{{ i }}</span><h3>{{ t('promesse_%d_t' % i) }}</h3><p>{{ t('promesse_%d' % i) }}</p></div>
+    {% endfor %}
+  </div>
+</section>
+
+{% if journee and journee.journee %}
+<section class="section section-journee palette-{{ journee.palette }}">
+  <div class="section-entete">
+    <div><h2 class="section-titre">{{ t('section_journee') }}</h2><p class="section-texte"><a href="{{ url_for('fiche', slug=journee.slug) }}">{{ journee.titre_l(langue) }}</a>, {{ journee.quartier.nom_l(langue) if journee.quartier }}</p></div>
+  </div>
+  <ol class="journee">
+    {% for heure, texte in journee.journee %}
+    <li class="journee-etape" style="--h: {{ heure[:2] | int }}"><span class="journee-heure">{{ heure }}</span><p>{{ texte }}</p></li>
+    {% endfor %}
+  </ol>
+</section>
+{% endif %}
+
+{% if avis %}
+<section class="section">
+  <h2 class="section-titre">{{ t('section_avis') }}</h2>
+  <div class="avis-grille">
+    {% for a in avis %}
+    <blockquote class="avis-carte">
+      <p>« {{ a.texte }} »</p>
+      <footer><b>{{ a.auteur }}</b>, {{ a.ville }} · <a href="{{ url_for('fiche', slug=a.maison.slug) }}">{{ a.maison.titre_l(langue) }}</a> <span class="note">{{ a.note }}<small>/10</small></span></footer>
+    </blockquote>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="section bandeau-proprio">
+  <div><h2 class="section-titre">{{ t('proprio_titre') }}</h2><p class="section-texte">{{ t('proprio_intro') }} {{ t('proprio_commission') }}.</p></div>
+  <a class="bouton bouton-plein" href="{{ url_for('proprietaires') }}">{{ t('proprio_envoyer') }}</a>
+</section>
+{% endblock %}

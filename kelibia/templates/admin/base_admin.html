@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block titre %}Administration{% endblock %} · {{ parametres.nom_site }}</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/polices.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <meta name="robots" content="noindex">
+</head>
+<body class="admin">
+<aside class="admin-nav">
+  <a class="admin-marque" href="{{ url_for('admin_tableau') }}">{{ parametres.nom_site }}<small>administration</small></a>
+  <nav>
+    <a href="{{ url_for('admin_tableau') }}" {% if request.endpoint == 'admin_tableau' %}aria-current="page"{% endif %}>Tableau de bord</a>
+    <a href="{{ url_for('admin_reservations') }}" {% if request.endpoint and request.endpoint.startswith('admin_reservation') %}aria-current="page"{% endif %}>Réservations</a>
+    <a href="{{ url_for('admin_maisons') }}" {% if request.endpoint in ('admin_maisons', 'admin_maison_form', 'admin_calendrier') %}aria-current="page"{% endif %}>Maisons</a>
+    {% if utilisateur.role == 'admin' %}
+    <a href="{{ url_for('admin_avis') }}" {% if request.endpoint == 'admin_avis' %}aria-current="page"{% endif %}>Avis</a>
+    <a href="{{ url_for('admin_experiences') }}" {% if request.endpoint == 'admin_experiences' %}aria-current="page"{% endif %}>Passeport</a>
+    <a href="{{ url_for('admin_quartiers') }}" {% if request.endpoint == 'admin_quartiers' %}aria-current="page"{% endif %}>Quartiers</a>
+    <a href="{{ url_for('admin_demandes_proprio') }}" {% if request.endpoint == 'admin_demandes_proprio' %}aria-current="page"{% endif %}>Propriétaires candidats</a>
+    <a href="{{ url_for('admin_utilisateurs') }}" {% if request.endpoint == 'admin_utilisateurs' %}aria-current="page"{% endif %}>Comptes</a>
+    {% endif %}
+    <a href="{{ url_for('admin_parametres') }}" {% if request.endpoint == 'admin_parametres' %}aria-current="page"{% endif %}>Paramètres</a>
+  </nav>
+  <div class="admin-pied">
+    <a href="{{ url_for('accueil') }}" target="_blank">Voir le site ↗</a>
+    <form method="post" action="{{ url_for('admin_deconnexion') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="lien">Déconnexion ({{ utilisateur.nom or utilisateur.email }})</button></form>
+  </div>
+</aside>
+<main class="admin-contenu">
+  {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, msg in messages %}<p class="flash flash-{{ cat }}">{{ msg }}</p>{% endfor %}{% endwith %}
+  {% block contenu %}{% endblock %}
+</main>
+<script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
+</body>
+</html>

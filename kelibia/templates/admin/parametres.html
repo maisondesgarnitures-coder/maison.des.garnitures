@@ -1,0 +1,33 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Paramètres{% endblock %}
+{% block contenu %}
+<h1>Paramètres</h1>
+{% if erreur %}<p class="flash flash-erreur">{{ erreur }}</p>{% endif %}
+<div class="deux-colonnes">
+{% if utilisateur.role == 'admin' %}
+<form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Le site</h2>
+  <label>Nom du site<input name="nom_site" value="{{ p.nom_site }}"></label>
+  <label>WhatsApp (indicatif sans +, ex. 21620000000)<input name="whatsapp" value="{{ p.whatsapp }}"></label>
+  <label>Téléphone affiché<input name="telephone" value="{{ p.telephone }}"></label>
+  <label>E-mail public<input type="email" name="email" value="{{ p.email }}"></label>
+  <label>E-mail qui reçoit les demandes (vide = e-mail public)<input type="email" name="notification_email" value="{{ p.notification_email }}"></label>
+  <label>Adresse<input name="adresse" value="{{ p.adresse }}"></label>
+  <label>Instagram (lien)<input name="instagram" value="{{ p.instagram }}"></label>
+  <label>Facebook (lien)<input name="facebook" value="{{ p.facebook }}"></label>
+  <div class="grille-champs"><label>Acompte (%)<input type="number" name="acompte_pct" min="0" max="100" value="{{ p.acompte_pct }}"></label><label>Commission affichée aux propriétaires (%)<input type="number" name="commission" min="0" max="100" value="{{ p.commission }}"></label></div>
+  <label>RIB pour l'acompte<input name="rib" value="{{ p.rib }}"></label>
+  <label>Numéro D17 / Flouci<input name="d17" value="{{ p.d17 }}"></label>
+  <label>Google Analytics (G-…)<input name="google_analytics_id" value="{{ p.google_analytics_id }}"></label>
+  <label>Pixel Meta<input name="pixel_meta_id" value="{{ p.pixel_meta_id }}"></label>
+  <button class="bouton">Enregistrer</button>
+</form>
+{% endif %}
+<form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="mot_de_passe"><h2>Mon mot de passe</h2>
+  <label>Mot de passe actuel<input type="password" name="actuel" required autocomplete="current-password"></label>
+  <label>Nouveau (8 caractères min.)<input type="password" name="nouveau" required minlength="8" autocomplete="new-password"></label>
+  <label>Confirmer<input type="password" name="confirmation" required autocomplete="new-password"></label>
+  <button class="bouton">Changer</button>
+  <p><small>Les e-mails (SMTP) se règlent dans le fichier .env du serveur, voir .env.exemple.</small></p>
+</form>
+</div>
+{% endblock %}

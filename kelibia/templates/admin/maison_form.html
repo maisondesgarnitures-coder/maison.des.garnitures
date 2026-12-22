@@ -1,0 +1,107 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}{{ m.titre if m else 'Nouvelle maison' }}{% endblock %}
+{% block contenu %}
+<div class="entete-page"><h1>{{ m.titre if m else 'Nouvelle maison' }}</h1>
+  {% if m %}<div><a class="bouton bouton-ligne" href="{{ url_for('admin_calendrier', maison_id=m.id) }}">Calendrier et tarifs</a> <a class="bouton bouton-ligne" href="{{ url_for('fiche', slug=m.slug) }}" target="_blank">Voir la fiche ↗</a></div>{% endif %}
+</div>
+<form method="post" enctype="multipart/form-data" class="formulaire-admin">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <details open class="section-form"><summary>Identité</summary>
+    <div class="grille-champs">
+      <label>Titre (français) *<input name="titre" required value="{{ m.titre if m else '' }}"></label>
+      <label>Titre (arabe)<input name="titre_ar" dir="rtl" value="{{ m.titre_ar if m else '' }}"></label>
+      <label>Titre (anglais)<input name="titre_en" value="{{ m.titre_en if m else '' }}"></label>
+      <label>Adresse web (slug)<input name="slug" value="{{ m.slug if m else '' }}" placeholder="laissez vide : déduit du titre"></label>
+      <label>Quartier<select name="quartier_id"><option value="">—</option>{% for q in quartiers %}<option value="{{ q.id }}" {% if m and m.quartier_id == q.id %}selected{% endif %}>{{ q.nom }}</option>{% endfor %}</select></label>
+      {% if utilisateurs %}<label>Compte propriétaire<select name="utilisateur_id"><option value="">— (géré par l'équipe)</option>{% for u in utilisateurs %}<option value="{{ u.id }}" {% if m and m.utilisateur_id == u.id %}selected{% endif %}>{{ u.nom or u.email }} ({{ u.role }})</option>{% endfor %}</select></label>{% endif %}
+      <label>Palette de l'illustration<select name="palette">{% for p in palettes %}<option value="{{ p }}" {% if m and m.palette == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
+      <label class="case"><input type="checkbox" name="actif" {% if not m or m.actif %}checked{% endif %}> En ligne</label>
+      {% if utilisateur.role == 'admin' %}<label class="case"><input type="checkbox" name="vedette" {% if m and m.vedette %}checked{% endif %}> Maison vedette (accueil)</label>{% endif %}
+    </div>
+    <label>Accroche (français)<input name="accroche" maxlength="300" value="{{ m.accroche if m else '' }}"></label>
+    <label>Accroche (arabe)<input name="accroche_ar" dir="rtl" maxlength="300" value="{{ m.accroche_ar if m else '' }}"></label>
+    <label>Accroche (anglais)<input name="accroche_en" maxlength="300" value="{{ m.accroche_en if m else '' }}"></label>
+    <label>Description (français) <small>un paragraphe par ligne vide</small><textarea name="description" rows="8">{{ m.description if m else '' }}</textarea></label>
+    <label>Description (arabe)<textarea name="description_ar" dir="rtl" rows="5">{{ m.description_ar if m else '' }}</textarea></label>
+    <label>Description (anglais)<textarea name="description_en" rows="5">{{ m.description_en if m else '' }}</textarea></label>
+  </details>
+
+  <details open class="section-form"><summary>Photos</summary>
+    {% if m and m.photos %}
+    <div class="photos-admin" id="photos-admin">
+      {% for p in m.photos %}
+      <figure data-id="{{ p.id }}" draggable="true">
+        <img src="{{ url_for('static', filename='img/maisons/' + p.fichier) }}" alt="">
+        <input form="form-ordre" name="legende_{{ p.id }}" value="{{ p.legende }}" placeholder="Légende">
+        <button type="submit" form="form-suppr-{{ p.id }}" class="bouton bouton-petit bouton-danger" onclick="return confirm('Supprimer cette photo ?')">×</button>
+      </figure>
+      {% endfor %}
+    </div>
+    <p><small>Glissez les photos pour changer l'ordre : la première est celle de la carte.</small> <button type="submit" form="form-ordre" class="bouton bouton-petit bouton-ligne">Enregistrer l'ordre et les légendes</button></p>
+    {% else %}<p class="vide">Pas encore de photo : la fiche affiche une illustration dessinée. Ajoutez des photos ci-dessous (JPG, PNG, WebP).</p>{% endif %}
+    <label>Ajouter des photos<input type="file" name="photos" multiple accept=".jpg,.jpeg,.png,.webp"></label>
+  </details>
+
+  <details open class="section-form"><summary>Capacité et distances</summary>
+    <div class="grille-champs grille-6">
+      <label>Chambres<input type="number" name="chambres" min="0" value="{{ m.chambres if m else 1 }}"></label>
+      <label>Couchages<input type="number" name="couchages" min="1" value="{{ m.couchages if m else 2 }}"></label>
+      <label>Salles de bain<input type="number" name="sdb" min="0" value="{{ m.sdb if m else 1 }}"></label>
+      <label>Surface m²<input type="number" name="surface" min="0" value="{{ m.surface if m else 0 }}"></label>
+      <label>Plage (min à pied)<input type="number" name="min_plage" min="0" value="{{ m.min_plage if m else 10 }}"></label>
+      <label>Port (min)<input type="number" name="min_port" min="0" value="{{ m.min_port if m else 10 }}"></label>
+      <label>Centre (min)<input type="number" name="min_centre" min="0" value="{{ m.min_centre if m else 10 }}"></label>
+      <label>Note équipe /10<input name="note_equipe" value="{{ m.note_equipe if m else 8 }}"></label>
+      <label>Visitée le<input type="date" name="visitee_le" value="{{ m.visitee_le or '' if m else '' }}"></label>
+    </div>
+  </details>
+
+  <details open class="section-form"><summary>Prix et règles</summary>
+    <div class="grille-champs grille-6">
+      <label>Prix de base / nuit (DT)<input type="number" name="prix_base" min="0" value="{{ m.prix_base if m else 100 }}"></label>
+      <label>Prix haute saison (juil.–août)<input type="number" name="prix_haute" min="0" value="{{ m.prix_haute if m else 150 }}"></label>
+      <label>Prix au mois (0 = aucun)<input type="number" name="prix_mois" min="0" value="{{ m.prix_mois if m else 0 }}"></label>
+      <label>Séjour minimum (nuits)<input type="number" name="sejour_min" min="1" value="{{ m.sejour_min if m else 2 }}"></label>
+      <label>Arrivée à partir de<input type="time" name="heure_arrivee" value="{{ m.heure_arrivee if m else '15:00' }}"></label>
+      <label>Départ avant<input type="time" name="heure_depart" value="{{ m.heure_depart if m else '11:00' }}"></label>
+    </div>
+    <p><small>Les tarifs spéciaux (Aïd, Nouvel An, remise d'hiver) se règlent dans le calendrier de la maison.</small></p>
+  </details>
+
+  <details open class="section-form"><summary>Équipements et ambiances</summary>
+    <div class="cases">{% for cle, noms in EQUIPEMENTS.items() %}<label class="case"><input type="checkbox" name="equipements" value="{{ cle }}" {% if m and cle in m.liste_equipements %}checked{% endif %}> {{ noms[0] }}</label>{% endfor %}</div>
+    <h3>Ambiances (recherche « par envie »)</h3>
+    <div class="cases">{% for a in AMBIANCES %}<label class="case"><input type="checkbox" name="ambiances" value="{{ a }}" {% if m and a in m.liste_ambiances %}checked{% endif %}> {{ t('amb_' + a) }}</label>{% endfor %}</div>
+  </details>
+
+  <details class="section-form"><summary>Carnet, journée, alentours</summary>
+    <label>Carnet du propriétaire <small>une ligne par note : Titre | Texte</small><textarea name="carnet" rows="6">{{ json_vers_lignes(m.carnet_json) if m else '' }}</textarea></label>
+    <label>Une journée ici <small>une ligne par moment : 07:30 | Texte</small><textarea name="journee" rows="6">{{ json_vers_lignes(m.journee_json) if m else '' }}</textarea></label>
+    <label>Autour de la maison <small>une ligne par lieu : Lieu | 5 min | pied ou voiture</small><textarea name="autour" rows="5">{{ json_vers_lignes(m.autour_json) if m else '' }}</textarea></label>
+  </details>
+
+  <details class="section-form"><summary>Hôte et position</summary>
+    <div class="grille-champs">
+      <label>Prénom de l'hôte<input name="proprietaire" value="{{ m.proprietaire if m else '' }}"></label>
+      <label>Hôte depuis (année)<input type="number" name="proprietaire_depuis" value="{{ m.proprietaire_depuis if m else '' }}"></label>
+      <label>WhatsApp de l'hôte (interne)<input name="proprietaire_whatsapp" value="{{ m.proprietaire_whatsapp if m else '' }}"></label>
+      <label>Délai de réponse affiché<input name="delai_reponse" value="{{ m.delai_reponse if m else 'quelques heures' }}"></label>
+      <label>Latitude<input name="lat" value="{{ m.lat if m else 36.848 }}"></label>
+      <label>Longitude<input name="lng" value="{{ m.lng if m else 11.094 }}"></label>
+      <label>Position sur la côte dessinée : X (0-1000)<input type="number" name="cote_x" min="0" max="1000" value="{{ m.cote_x if m else 500 }}"></label>
+      <label>Y (0-700)<input type="number" name="cote_y" min="0" max="700" value="{{ m.cote_y if m else 300 }}"></label>
+    </div>
+    <p><small>Repère du dessin : la terre à gauche, la mer à droite. Petit Paris vers (560, 95), Mansoura (590, 215), le port (640, 350), la vieille ville (430, 360), Hammam Jebli (560, 500). Cliquez sur la côte ci-dessous pour remplir X et Y.</small></p>
+    <div class="cote-reperage" id="cote-reperage"><svg viewBox="0 0 1000 700"><rect width="1000" height="700" fill="#cfe3ee"/><path d="M0,0 L430,0 C470,0 490,20 500,40 C520,70 580,70 592,90 C605,110 600,140 605,170 C610,200 615,220 622,240 C630,265 660,280 690,300 C705,312 712,330 708,345 C702,365 680,372 665,378 C650,384 652,396 658,402 C662,410 640,420 625,440 C610,470 600,500 585,520 C570,545 560,600 548,650 C542,680 540,700 540,700 L0,700 Z" fill="#efe6d2" stroke="#6d5a46" stroke-width="2"/>{% for q in quartiers %}<text x="{{ q.cote_x - 60 }}" y="{{ q.cote_y }}" text-anchor="end" font-size="20">{{ q.nom }}</text>{% endfor %}<circle id="repere" cx="{{ m.cote_x if m else 500 }}" cy="{{ m.cote_y if m else 300 }}" r="10" fill="#d9603b"/></svg></div>
+  </details>
+
+  <div class="barre-actions"><button type="submit" class="bouton">Enregistrer</button> <a class="bouton bouton-ligne" href="{{ url_for('admin_maisons') }}">Retour</a></div>
+</form>
+{% if m %}
+<form id="form-ordre" method="post" action="{{ url_for('admin_photos_ordre', maison_id=m.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ordre" id="ordre-photos" value="{{ m.photos | map(attribute='id') | join(',') }}"></form>
+{% for p in m.photos %}<form id="form-suppr-{{ p.id }}" method="post" action="{{ url_for('admin_photo_supprimer', maison_id=m.id, photo_id=p.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"></form>{% endfor %}
+{% if utilisateur.role == 'admin' %}
+<form method="post" action="{{ url_for('admin_maison_supprimer', maison_id=m.id) }}" class="zone-danger" onsubmit="return confirm('Supprimer définitivement cette maison, ses photos et ses réservations ?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="bouton bouton-danger">Supprimer la maison</button></form>
+{% endif %}
+{% endif %}
+{% endblock %}

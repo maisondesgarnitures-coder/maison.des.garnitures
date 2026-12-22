@@ -1,0 +1,7 @@
+.env
+.cle_secrete
+*.db
+__pycache__/
+*.pyc
+static/img/maisons/*
+!static/img/maisons/.gitkeep

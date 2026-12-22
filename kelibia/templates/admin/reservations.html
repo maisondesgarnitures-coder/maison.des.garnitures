@@ -1,0 +1,19 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Réservations{% endblock %}
+{% block contenu %}
+<div class="entete-page"><h1>Réservations</h1><div><a class="bouton" href="{{ url_for('admin_reservation_nouvelle') }}">+ Saisir une réservation</a> <a class="bouton bouton-ligne" href="{{ url_for('admin_export_csv') }}">Exporter CSV</a></div></div>
+<nav class="onglets-admin">
+  <a href="{{ url_for('admin_reservations') }}" {% if not statut %}aria-current="page"{% endif %}>Toutes</a>
+  {% for s in STATUTS %}<a href="{{ url_for('admin_reservations', statut=s) }}" {% if statut == s %}aria-current="page"{% endif %}>{{ t('statut_' + s) }} <small>{{ compteurs[s] }}</small></a>{% endfor %}
+</nav>
+<form method="get" class="ligne-form"><input type="hidden" name="statut" value="{{ statut }}"><input name="q" value="{{ recherche }}" placeholder="Nom, téléphone, numéro…"><button class="bouton bouton-ligne">Chercher</button></form>
+{% if reservations %}
+<table>
+  <thead><tr><th>N°</th><th>Maison</th><th>Dates</th><th>Client</th><th>Total / acompte</th><th>Statut</th><th>Créée</th><th></th></tr></thead>
+  <tbody>{% for r in reservations %}<tr>
+    <td><code>{{ r.numero }}</code></td><td>{{ r.maison.titre }}</td><td>{{ r.arrivee.strftime('%d/%m/%y') }} → {{ r.depart.strftime('%d/%m/%y') }}<br><small>{{ r.nuits }} nuits · {{ r.voyageurs }} pers.</small></td>
+    <td>{{ r.nom }}<br><small>{{ r.telephone }}</small></td><td>{{ prix(r.total) }} DT<br><small>{{ prix(r.acompte) }} DT</small></td><td><span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></td>
+    <td><small>{{ r.cree_le.strftime('%d/%m/%y %H:%M') }}</small></td><td><a class="bouton bouton-petit" href="{{ url_for('admin_reservation', reservation_id=r.id) }}">Ouvrir</a></td></tr>{% endfor %}</tbody>
+</table>
+{% else %}<p class="vide">Aucune réservation.</p>{% endif %}
+{% endblock %}

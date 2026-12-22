@@ -1,0 +1,44 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ t('nav_maisons') }} · {{ parametres.nom_site }}{% endblock %}
+{% block contenu %}
+<section class="page-entete">
+  <h1 class="page-titre">{% if criteres.ambiance %}{{ t('amb_' + criteres.ambiance) }}{% elif criteres.quartier %}{% for q in quartiers if q.cle == criteres.quartier %}{{ q.nom_l(langue) }}{% endfor %}{% else %}{{ t('nav_maisons') }}{% endif %}</h1>
+  <p class="page-sous">{{ resultats | length }} {{ t('resultats') if resultats | length != 1 else t('resultat') }}{% if criteres.arrivee and criteres.depart %} · {{ date_l(criteres.arrivee) }} → {{ date_l(criteres.depart) }}{% endif %}</p>
+</section>
+
+<form class="filtres" method="get" action="{{ url_for('maisons') }}" id="filtres">
+  <label class="champ"><span>{{ t('chercher_ambiance') }}</span>
+    <select name="ambiance"><option value="">—</option>{% for a in AMBIANCES %}<option value="{{ a }}" {% if a == criteres.ambiance %}selected{% endif %}>{{ t('amb_' + a) }}</option>{% endfor %}</select></label>
+  <label class="champ"><span>{{ t('quartier') }}</span>
+    <select name="quartier"><option value="">{{ t('tous_quartiers') }}</option>{% for q in quartiers %}<option value="{{ q.cle }}" {% if q.cle == criteres.quartier %}selected{% endif %}>{{ q.nom_l(langue) }}</option>{% endfor %}</select></label>
+  <label class="champ"><span>{{ t('arrivee') }}</span><input type="date" name="arrivee" value="{{ criteres.arrivee or '' }}" min="{{ aujourd_hui }}"></label>
+  <label class="champ"><span>{{ t('depart') }}</span><input type="date" name="depart" value="{{ criteres.depart or '' }}" min="{{ aujourd_hui }}"></label>
+  <label class="champ champ-court"><span>{{ t('capacite_min') }}</span><input type="number" name="voyageurs" min="1" max="14" value="{{ criteres.voyageurs or '' }}" placeholder="2"></label>
+  <label class="champ champ-court"><span>{{ t('budget_nuit') }}</span><input type="number" name="budget" min="50" step="10" value="{{ criteres.budget or '' }}" placeholder="∞"></label>
+  <label class="champ"><span>{{ t('trier') }}</span>
+    <select name="tri">{% for v in ('pertinence', 'prix_asc', 'prix_desc', 'plage', 'note') %}<option value="{{ v }}" {% if v == criteres.tri %}selected{% endif %}>{{ t('tri_' + v) }}</option>{% endfor %}</select></label>
+  <input type="hidden" name="vue" value="{{ vue }}">
+  <div class="filtres-actions">
+    <button class="bouton bouton-plein" type="submit">{{ t('filtres') }}</button>
+    <a class="bouton bouton-ligne" href="{{ url_for('maisons') }}">{{ t('effacer') }}</a>
+  </div>
+</form>
+
+<div class="bascule-vue" role="tablist">
+  <a role="tab" aria-selected="{{ 'true' if vue != 'cote' else 'false' }}" href="{{ url_for('maisons', **dict(request.args.to_dict(), vue='liste')) }}">{{ t('liste') }}</a>
+  <a role="tab" aria-selected="{{ 'true' if vue == 'cote' else 'false' }}" href="{{ url_for('maisons', **dict(request.args.to_dict(), vue='cote')) }}">{{ t('carte') }}</a>
+</div>
+
+{% if vue == 'cote' %}
+  {% set maisons = resultats | map(attribute='maison') | list %}
+  {% with classe='cote-grande' %}{% include "site/_cote_svg.html" %}{% endwith %}
+{% endif %}
+
+{% if resultats %}
+<div class="grille-cartes {% if vue == 'cote' %}grille-compacte{% endif %}">
+  {% for r in resultats %}{% with m=r.maison, prix_affiche=r.prix_affiche, devis=r.devis %}{% include "site/_carte_maison.html" %}{% endwith %}{% endfor %}
+</div>
+{% else %}
+<p class="vide">{{ t('aucun_resultat') }}</p>
+{% endif %}
+{% endblock %}

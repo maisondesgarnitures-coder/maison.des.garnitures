@@ -1,0 +1,160 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ m.titre_l(langue) }} · {{ m.quartier.nom_l(langue) if m.quartier }} · {{ parametres.nom_site }}{% endblock %}
+{% block description %}{{ m.accroche_l(langue) }}{% endblock %}
+{% block meta_partage %}
+<meta property="og:type" content="article">
+<meta property="og:title" content="{{ m.titre_l(langue) }} · {{ parametres.nom_site }}">
+<meta property="og:description" content="{{ m.accroche_l(langue) }}">
+<meta property="og:image" content="{{ request.url_root.rstrip('/') }}{{ m.image_url() }}">
+<meta property="og:url" content="{{ request.base_url }}">
+{% endblock %}
+{% block tete %}
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LodgingBusiness","name":{{ m.titre_l(langue) | tojson }},"description":{{ m.accroche_l(langue) | tojson }},"image":"{{ request.url_root.rstrip('/') }}{{ m.image_url() }}","address":{"@type":"PostalAddress","addressLocality":"Kélibia","addressCountry":"TN"},"geo":{"@type":"GeoCoordinates","latitude":{{ m.lat }},"longitude":{{ m.lng }}},"priceRange":"{{ m.prix_base }}-{{ m.prix_haute }} TND"{% if m.note_moyenne %},"aggregateRating":{"@type":"AggregateRating","ratingValue":{{ m.note_moyenne }},"bestRating":10,"reviewCount":{{ m.nb_avis }}}{% endif %}}</script>
+{% endblock %}
+{% block contenu %}
+<article class="fiche palette-{{ m.palette }}" data-slug="{{ m.slug }}" data-sejour-min="{{ m.sejour_min }}">
+
+  <header class="fiche-entete">
+    <p class="fil"><a href="{{ url_for('maisons') }}">{{ t('nav_maisons') }}</a> › {% if m.quartier %}<a href="{{ url_for('maisons', quartier=m.quartier.cle) }}">{{ m.quartier.nom_l(langue) }}</a>{% endif %}</p>
+    <div class="fiche-titre-ligne">
+      <h1 class="fiche-titre">{{ m.titre_l(langue) }}</h1>
+      <div class="fiche-outils">
+        <button type="button" class="coeur coeur-grand" data-slug="{{ m.slug }}" aria-pressed="false">♡ <span>{{ t('ajouter_favoris') }}</span></button>
+        <button type="button" class="bouton bouton-ligne bouton-petit comparer-ajout" data-slug="{{ m.slug }}" data-titre="{{ m.titre_l(langue) }}">⇄ {{ t('comparer') }}</button>
+        <button type="button" class="bouton bouton-ligne bouton-petit partager" data-titre="{{ m.titre_l(langue) }}" data-copie="{{ t('copie') }}">↗ {{ t('partager') }}</button>
+      </div>
+    </div>
+    <p class="fiche-accroche">{{ m.accroche_l(langue) }}</p>
+    <p class="fiche-meta">
+      <span>{{ m.chambres }} {{ t('chambres') if m.chambres > 1 else t('chambre') }}</span> · <span>{{ m.couchages }} {{ t('couchages') }}</span> · <span>{{ m.sdb }} {{ t('sdb') }}</span>{% if m.surface %} · <span>{{ m.surface }} m²</span>{% endif %} · <span class="plage">{{ m.min_plage }} {{ t('min_plage') }}</span>
+      {% if m.note_moyenne %} · <span class="note">{{ m.note_moyenne }}<small>/10</small> · {{ m.nb_avis }} {{ t('avis') }}</span>{% endif %}
+    </p>
+  </header>
+
+  <div class="galerie {% if m.photos | length > 1 %}galerie-multi{% endif %}">
+    {% if m.photos %}
+      {% for p in m.photos[:5] %}<a href="{{ url_for('static', filename='img/maisons/' + p.fichier) }}" class="galerie-item"><img src="{{ url_for('static', filename='img/maisons/' + p.fichier) }}" alt="{{ p.legende or m.titre_l(langue) }}" {% if loop.index > 1 %}loading="lazy"{% endif %}></a>{% endfor %}
+    {% else %}
+      <div class="galerie-item galerie-illustration"><img src="{{ m.image_url() }}" alt="{{ m.titre_l(langue) }}" width="800" height="560"><span class="galerie-note">{{ 'Illustration en attendant les photos' if langue == 'fr' else ('Illustration until photos arrive' if langue == 'en' else 'رسم توضيحي بانتظار الصور') }}</span></div>
+    {% endif %}
+    {% if m.visitee_le %}<span class="tampon tampon-grand">{{ t('visitee_le') }} {{ date_l(m.visitee_le, true) }}</span>{% endif %}
+  </div>
+
+  <div class="fiche-colonnes">
+    <div class="fiche-principal">
+
+      <section class="bloc">
+        <div class="texte-long">{% for para in m.description_l(langue).split('\n\n') %}<p>{{ para }}</p>{% endfor %}</div>
+        {% if m.liste_ambiances %}<p class="etiquettes">{% for a in m.liste_ambiances %}<a class="etiquette" href="{{ url_for('maisons', ambiance=a) }}">{{ t('amb_' + a) }}</a>{% endfor %}</p>{% endif %}
+      </section>
+
+      <section class="bloc">
+        <h2 class="bloc-titre">{{ t('equipements') }}</h2>
+        <ul class="equipements">{% for e in m.liste_equipements %}<li>{{ equipement(e) }}</li>{% endfor %}</ul>
+      </section>
+
+      {% if m.journee %}
+      <section class="bloc">
+        <h2 class="bloc-titre">{{ t('journee_ici') }}</h2>
+        <ol class="journee">{% for heure, texte in m.journee %}<li class="journee-etape" style="--h: {{ heure[:2] | int }}"><span class="journee-heure">{{ heure }}</span><p>{{ texte }}</p></li>{% endfor %}</ol>
+      </section>
+      {% endif %}
+
+      {% if m.carnet %}
+      <section class="bloc carnet">
+        <h2 class="bloc-titre">{{ t('carnet') }}</h2>
+        <p class="carnet-signature">— {{ m.proprietaire }}</p>
+        <dl class="carnet-notes">{% for titre, texte in m.carnet %}<div><dt>{{ titre }}</dt><dd>{{ texte }}</dd></div>{% endfor %}</dl>
+      </section>
+      {% endif %}
+
+      <section class="bloc" id="disponibilites">
+        <h2 class="bloc-titre">{{ t('disponibilites') }}</h2>
+        <div class="calendrier" id="calendrier" data-url="{{ url_for('api_calendrier', slug=m.slug) }}" data-arrivee="{{ arrivee or '' }}" data-depart="{{ depart or '' }}"></div>
+        <p class="legende"><span class="leg leg-libre">{{ t('legende_libre') }}</span><span class="leg leg-haute">{{ t('legende_haute') }}</span><span class="leg leg-occupe">{{ t('legende_occupe') }}</span></p>
+      </section>
+
+      <section class="bloc">
+        <h2 class="bloc-titre">{{ t('ou_est_elle') }}</h2>
+        <div class="fiche-carte">
+          {% set maisons = [m] %}{% set quartiers = [m.quartier] if m.quartier else [] %}
+          {% with classe='cote-petite', id='cote-fiche' %}{% include "site/_cote_svg.html" %}{% endwith %}
+          <div>
+            <p>{{ m.quartier.description if m.quartier }}</p>
+            <h3 class="sous-titre">{{ t('autour') }}</h3>
+            <ul class="autour">{% for lieu, duree, mode in m.autour %}<li><span>{{ lieu }}</span><b>{{ duree }}</b> <small>{{ t('a_pied') if mode == 'pied' else (t('en_voiture') if mode == 'voiture' else mode) }}</small></li>{% endfor %}</ul>
+            <a class="lien-maps" href="https://www.google.com/maps/search/?api=1&query={{ m.lat }},{{ m.lng }}" target="_blank" rel="noopener">Google Maps ↗</a>
+          </div>
+        </div>
+      </section>
+
+      {% if experiences %}
+      <section class="bloc">
+        <h2 class="bloc-titre">{{ t('nav_passeport') }}</h2>
+        <div class="experiences-mini">{% for e in experiences %}<a href="{{ url_for('passeport') }}#{{ e.cle }}" class="experience-mini"><span class="categorie categorie-{{ e.categorie }}">{{ categorie_l(e.categorie) }}</span><b>{{ e.titre_l(langue) }}</b><small>{{ e.duree }} · {{ e.prix }}</small></a>{% endfor %}</div>
+      </section>
+      {% endif %}
+
+      <section class="bloc" id="avis">
+        <h2 class="bloc-titre">{{ t('avis') }}{% if m.note_moyenne %} <span class="note">{{ m.note_moyenne }}<small>/10</small></span>{% endif %}</h2>
+        {% if m.avis_approuves %}
+        <div class="avis-liste">{% for a in m.avis_approuves %}<blockquote class="avis-carte"><p>« {{ a.texte }} »</p><footer><b>{{ a.auteur }}</b>{% if a.ville %}, {{ a.ville }}{% endif %} · {{ a.periode }} <span class="note">{{ a.note }}<small>/10</small></span></footer></blockquote>{% endfor %}</div>
+        {% else %}<p class="vide">{{ t('aucun_avis') }}</p>{% endif %}
+        <details class="deposer-avis"><summary>{{ 'Laisser un avis' if langue == 'fr' else ('Leave a review' if langue == 'en' else 'اترك تقييماً') }}</summary>
+          <form method="post" action="{{ url_for('deposer_avis', slug=m.slug) }}" class="formulaire">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <label class="champ"><span>{{ t('nom') }}</span><input name="auteur" required maxlength="120"></label>
+            <label class="champ"><span>{{ 'Ville' if langue == 'fr' else ('City' if langue == 'en' else 'المدينة') }}</span><input name="ville" maxlength="120"></label>
+            <label class="champ champ-court"><span>{{ 'Note /10' if langue != 'ar' else 'التقييم /10' }}</span><input type="number" name="note" min="1" max="10" value="9"></label>
+            <label class="champ champ-large"><span>{{ 'Votre avis' if langue == 'fr' else ('Your review' if langue == 'en' else 'تقييمك') }}</span><textarea name="texte" rows="4" required maxlength="2000"></textarea></label>
+            <button class="bouton bouton-plein" type="submit">{{ t('envoyer_demande') }}</button>
+          </form>
+        </details>
+      </section>
+
+      <section class="bloc">
+        <h2 class="bloc-titre">{{ t('regles') }}</h2>
+        <ul class="regles">
+          <li>{{ t('arrivee_a_partir') }} <b>{{ m.heure_arrivee }}</b></li>
+          <li>{{ t('depart_avant') }} <b>{{ m.heure_depart }}</b></li>
+          <li>{{ t('sejour_min') }} <b>{{ m.sejour_min }} {{ t('nuits') }}</b></li>
+          <li>{{ t('acompte') | replace('(30 %)', '') }} <b>{{ parametres.acompte_pct }} %</b></li>
+        </ul>
+      </section>
+    </div>
+
+    <aside class="fiche-lateral">
+      <div class="encart-reservation" id="encart">
+        <p class="encart-prix"><b>{{ prix(m.prix_base) }}</b> {{ t('tnd') }} <span>{{ t('par_nuit') }}</span><small>{{ t('legende_haute') }} : {{ prix(m.prix_haute) }} {{ t('tnd') }}{% if m.prix_mois %} · {{ 'mois' if langue == 'fr' else ('month' if langue == 'en' else 'شهر') }} : {{ prix(m.prix_mois) }}{% endif %}</small></p>
+        <form method="get" action="{{ url_for('reserver', slug=m.slug) }}" class="encart-form" id="form-devis" data-url="{{ url_for('api_devis', slug=m.slug) }}">
+          <label class="champ"><span>{{ t('arrivee') }}</span><input type="date" name="arrivee" id="f-arrivee" value="{{ arrivee or '' }}" min="{{ aujourd_hui }}" required></label>
+          <label class="champ"><span>{{ t('depart') }}</span><input type="date" name="depart" id="f-depart" value="{{ depart or '' }}" min="{{ aujourd_hui }}" required></label>
+          <label class="champ"><span>{{ t('voyageurs') }}</span><input type="number" name="voyageurs" min="1" max="{{ m.couchages }}" value="{{ voyageurs }}"></label>
+          <div class="devis" id="devis" {% if not devis %}hidden{% endif %}>
+            {% if devis %}
+            <p><span>{{ devis.nuits }} {{ t('nuits') }}</span><b>{{ prix(devis.total) }} {{ t('tnd') }}</b></p>
+            <p class="devis-acompte"><span>{{ t('acompte') }}</span><b>{{ prix(devis.acompte) }} {{ t('tnd') }}</b></p>
+            <p class="devis-solde"><span>{{ t('solde') }}</span><b>{{ prix(devis.solde) }} {{ t('tnd') }}</b></p>
+            {% endif %}
+          </div>
+          <p class="erreur" id="devis-erreur" {% if not erreur %}hidden{% endif %}>{{ erreur or '' }}</p>
+          <button class="bouton bouton-plein bouton-large" type="submit">{{ t('reserver') }}</button>
+          <small class="encart-note">{{ t('tout_compris') }}</small>
+        </form>
+        <a class="bouton bouton-whatsapp bouton-large" href="{{ whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>
+        <div class="hote">
+          <span class="hote-initiale">{{ m.proprietaire[:1] }}</span>
+          <div><b>{{ t('proprietaire') }} : {{ m.proprietaire }}</b><small>{{ t('repond_en') }} {{ m.delai_reponse }}{% if m.proprietaire_depuis %} · {{ 'hôte depuis' if langue == 'fr' else ('host since' if langue == 'en' else 'مضيف منذ') }} {{ m.proprietaire_depuis }}{% endif %}</small></div>
+        </div>
+      </div>
+    </aside>
+  </div>
+
+  {% if voisines %}
+  <section class="section">
+    <h2 class="section-titre">{{ t('maisons_voisines') }}</h2>
+    <div class="grille-cartes">{% for v in voisines %}{% with m=v %}{% include "site/_carte_maison.html" %}{% endwith %}{% endfor %}</div>
+  </section>
+  {% endif %}
+</article>
+{% endblock %}

@@ -1,0 +1,28 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}{{ r.numero }}{% endblock %}
+{% block contenu %}
+<div class="entete-page"><h1><code>{{ r.numero }}</code> <span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></h1><a class="bouton bouton-ligne" href="{{ url_for('admin_reservations') }}">← Réservations</a></div>
+<div class="deux-colonnes">
+  <section class="panneau">
+    <h2>{{ r.maison.titre }}</h2>
+    <dl class="fiche-dl">
+      <dt>Dates</dt><dd><b>{{ r.arrivee.strftime('%A %d/%m/%Y') }}</b> → <b>{{ r.depart.strftime('%A %d/%m/%Y') }}</b> · {{ r.nuits }} nuits · {{ r.voyageurs }} voyageurs</dd>
+      <dt>Client</dt><dd>{{ r.nom }}<br><a href="tel:{{ r.telephone }}">{{ r.telephone }}</a>{% if r.email %} · <a href="mailto:{{ r.email }}">{{ r.email }}</a>{% endif %} · langue : {{ r.langue }}</dd>
+      <dt>Montants</dt><dd>Total <b>{{ prix(r.total) }} DT</b> · acompte <b>{{ prix(r.acompte) }} DT</b> · solde à l'arrivée <b>{{ prix(r.total - r.acompte) }} DT</b></dd>
+      {% if r.message %}<dt>Message</dt><dd class="message-client">{{ r.message }}</dd>{% endif %}
+      <dt>Reçue</dt><dd>{{ r.cree_le.strftime('%d/%m/%Y à %H:%M') }} · modifiée {{ r.modifie_le.strftime('%d/%m/%Y %H:%M') }}</dd>
+    </dl>
+    <a class="bouton bouton-whatsapp" href="{{ whatsapp }}" target="_blank" rel="noopener">Répondre sur WhatsApp</a>
+    <p><small>Le message WhatsApp est pré-rempli dans la langue du client, avec le statut actuel et le RIB s'il est renseigné dans les paramètres.</small></p>
+  </section>
+  <section class="panneau">
+    <h2>Changer le statut</h2>
+    <form method="post" class="boutons-statut"><input type="hidden" name="csrf" value="{{ csrf }}">
+      {% for s in STATUTS %}<button name="action" value="{{ s }}" class="bouton {% if s == r.statut %}bouton-actif{% else %}bouton-ligne{% endif %}" {% if s == r.statut %}disabled{% endif %}>{{ t('statut_' + s) }}</button>{% endfor %}
+    </form>
+    <p><small>« Confirmée » et « Acompte reçu » bloquent les dates au calendrier. Une demande en attente ne bloque rien.</small></p>
+    <h2>Note interne</h2>
+    <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="note"><textarea name="note_interne" rows="5" placeholder="Acompte reçu par virement le…, arrive tard, allergique aux chats…">{{ r.note_interne }}</textarea><button class="bouton bouton-ligne">Enregistrer la note</button></form>
+  </section>
+</div>
+{% endblock %}

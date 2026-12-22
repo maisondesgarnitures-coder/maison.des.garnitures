@@ -1,0 +1,14 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ t('favoris_titre') }} · {{ parametres.nom_site }}{% endblock %}
+{% block contenu %}
+<section class="page-entete"><h1 class="page-titre">{{ t('favoris_titre') }}</h1></section>
+<div data-page-favoris="{{ 'charge' if charge else '' }}">
+{% if maisons %}
+<div class="grille-cartes">{% for m in maisons %}{% include "site/_carte_maison.html" %}{% endfor %}</div>
+{% elif charge %}
+<p class="vide">{{ t('favoris_vide') }}</p>
+{% else %}
+<p class="vide chargement">…</p>
+{% endif %}
+</div>
+{% endblock %}

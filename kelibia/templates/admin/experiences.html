@@ -1,0 +1,33 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Passeport Kélibia{% endblock %}
+{% block contenu %}
+<div class="entete-page"><h1>Passeport Kélibia</h1>{% if edition %}<a class="bouton bouton-ligne" href="{{ url_for('admin_experiences') }}">+ Nouvelle expérience</a>{% endif %}</div>
+<div class="deux-colonnes">
+  <section class="panneau">
+    <h2>{{ 'Modifier : ' + edition.titre if edition else 'Nouvelle expérience' }}</h2>
+    <form method="post" class="formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}">{% if edition %}<input type="hidden" name="id" value="{{ edition.id }}">{% endif %}
+      <label>Titre (fr)<input name="titre" required value="{{ edition.titre if edition else '' }}"></label>
+      <label>Titre (ar)<input name="titre_ar" dir="rtl" value="{{ edition.titre_ar if edition else '' }}"></label>
+      <label>Titre (en)<input name="titre_en" value="{{ edition.titre_en if edition else '' }}"></label>
+      <div class="grille-champs">
+        <label>Catégorie<select name="categorie">{% for c in ('mer', 'patrimoine', 'table', 'culture') %}<option value="{{ c }}" {% if edition and edition.categorie == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
+        <label>Durée<input name="duree" value="{{ edition.duree if edition else '' }}"></label>
+        <label>Prix<input name="prix" value="{{ edition.prix if edition else '' }}"></label>
+        <label>Quartier<select name="quartier_cle"><option value="">—</option>{% for q in quartiers %}<option value="{{ q.cle }}" {% if edition and edition.quartier_cle == q.cle %}selected{% endif %}>{{ q.nom }}</option>{% endfor %}</select></label>
+        <label>Latitude<input name="lat" value="{{ edition.lat if edition else 36.848 }}"></label><label>Longitude<input name="lng" value="{{ edition.lng if edition else 11.094 }}"></label>
+        <label>Ordre<input type="number" name="ordre" value="{{ edition.ordre if edition else 0 }}"></label>
+        <label class="case"><input type="checkbox" name="actif" {% if not edition or edition.actif %}checked{% endif %}> Visible</label>
+      </div>
+      <label>Texte (fr)<textarea name="texte" rows="5">{{ edition.texte if edition else '' }}</textarea></label>
+      <label>Texte (ar)<textarea name="texte_ar" dir="rtl" rows="3">{{ edition.texte_ar if edition else '' }}</textarea></label>
+      <label>Texte (en)<textarea name="texte_en" rows="3">{{ edition.texte_en if edition else '' }}</textarea></label>
+      <button class="bouton">Enregistrer</button>
+      {% if edition %}<button name="action" value="supprimer" class="bouton bouton-danger" onclick="return confirm('Supprimer ?')">Supprimer</button>{% endif %}
+    </form>
+  </section>
+  <section class="panneau">
+    <h2>Expériences</h2>
+    <table><tbody>{% for e in experiences %}<tr><td>{{ e.ordre }}</td><td><b>{{ e.titre }}</b><br><small>{{ e.categorie }} · {{ e.duree }} · {{ e.prix }}</small></td><td>{% if not e.actif %}<span class="statut statut-annulee">masquée</span>{% endif %}</td><td><a class="bouton bouton-petit bouton-ligne" href="{{ url_for('admin_experiences', id=e.id) }}">Modifier</a></td></tr>{% endfor %}</tbody></table>
+  </section>
+</div>
+{% endblock %}

@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="{{ langue }}" dir="{{ direction }}" class="moment-{{ moment }}">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>{% block titre %}{{ parametres.nom_site }}{% endblock %}</title>
+  <meta name="description" content="{% block description %}{{ t('slogan') }}{% endblock %}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/polices.css') }}">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dar.css') }}">
+  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  <link rel="canonical" href="{{ request.base_url }}">
+  <meta name="theme-color" content="{% if moment == 'nuit' %}#0f1a2b{% else %}#f6f1e7{% endif %}">
+  <meta property="og:site_name" content="{{ parametres.nom_site }}">
+  <meta property="og:locale" content="{{ LANGUES[langue].locale }}">
+  {% block meta_partage %}
+  <meta property="og:type" content="website">
+  <meta property="og:title" content="{{ self.titre() }}">
+  <meta property="og:description" content="{{ self.description() }}">
+  <meta property="og:url" content="{{ request.base_url }}">
+  {% endblock %}
+  {% if parametres.google_analytics_id %}
+  <script async src="https://www.googletagmanager.com/gtag/js?id={{ parametres.google_analytics_id }}"></script>
+  <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','{{ parametres.google_analytics_id }}');</script>
+  {% endif %}
+  {% block tete %}{% endblock %}
+</head>
+<body data-lever="{{ lever.strftime('%H:%M') }}" data-coucher="{{ coucher.strftime('%H:%M') }}" data-langue="{{ langue }}">
+<a class="saut" href="#contenu">{{ t('menu') }}</a>
+
+{# ---- L'horizon : la ligne de cote de Kelibia, le soleil a sa vraie place ---- #}
+<header class="entete">
+  <div class="horizon" aria-hidden="true">
+    <svg viewBox="0 0 1200 110" preserveAspectRatio="none" class="horizon-svg">
+      <defs>
+        <linearGradient id="hz-ciel" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stop-color="var(--ciel-haut)"/><stop offset="1" stop-color="var(--ciel-bas)"/>
+        </linearGradient>
+      </defs>
+      <rect width="1200" height="110" fill="url(#hz-ciel)"/>
+      <g class="etoiles"><circle cx="120" cy="22" r="1.2"/><circle cx="340" cy="40" r="0.9"/><circle cx="560" cy="18" r="1.1"/><circle cx="820" cy="30" r="0.8"/><circle cx="1040" cy="14" r="1.3"/><circle cx="930" cy="48" r="0.7"/><circle cx="220" cy="55" r="0.8"/><circle cx="700" cy="52" r="0.9"/></g>
+      <circle class="astre" id="astre" cx="900" cy="60" r="16"/>
+      <rect y="78" width="1200" height="32" fill="var(--mer)"/>
+      <g fill="var(--encre-horizon)">
+        <path d="M0 78 q 80 -26 170 -22 q 70 2 120 22 z"/>
+        <rect x="88" y="44" width="54" height="14"/><rect x="84" y="36" width="12" height="22"/><rect x="134" y="36" width="12" height="22"/>
+        <rect x="100" y="40" width="4" height="4"/><rect x="110" y="40" width="4" height="4"/><rect x="120" y="40" width="4" height="4"/>
+        <rect x="112" y="26" width="6" height="18"/>
+        <path d="M1040 78 l 0 -10 l 8 0 l 0 10 z M1100 78 l 0 -8 l 10 0 l 0 8 z M1120 78 l 0 -12 l 7 0 l 0 12 z"/>
+      </g>
+      <circle cx="115" cy="24" r="3" fill="var(--phare)" class="phare"/>
+      <g class="vagues" stroke="var(--ecume)" stroke-width="1.2" fill="none">
+        <path d="M300 92 q 10 -3 20 0 t 20 0 t 20 0"/><path d="M620 98 q 10 -3 20 0 t 20 0 t 20 0"/><path d="M880 90 q 10 -3 20 0 t 20 0"/><path d="M460 104 q 10 -3 20 0 t 20 0"/>
+      </g>
+    </svg>
+    <div class="horizon-heure">
+      <span class="moment-nom" id="moment-nom">{{ t('moment_' + moment) }}</span>
+      <span class="moment-heure" id="moment-heure"></span>
+      <span class="moment-soleil">☉ {{ t('lever') }} {{ lever.strftime('%H:%M') }} · {{ t('coucher') }} {{ coucher.strftime('%H:%M') }}</span>
+    </div>
+  </div>
+
+  <nav class="nav" aria-label="principale">
+    <a class="marque" href="{{ url_for('accueil') }}">
+      <span class="marque-nom">{{ t('marque') }}</span>
+      <span class="marque-sous">{{ 'Cap Bon · Tunisie' if langue != 'ar' else 'الوطن القبلي · تونس' }}</span>
+    </a>
+    <button class="nav-bouton" aria-expanded="false" aria-controls="menu" id="nav-bouton"><span></span><span></span><span></span><span class="visuel">{{ t('menu') }}</span></button>
+    <div class="nav-liens" id="menu">
+      <a href="{{ url_for('maisons') }}" {% if request.endpoint == 'maisons' %}aria-current="page"{% endif %}>{{ t('nav_maisons') }}</a>
+      <a href="{{ url_for('cote') }}" {% if request.endpoint == 'cote' %}aria-current="page"{% endif %}>{{ t('nav_cote') }}</a>
+      <a href="{{ url_for('passeport') }}" {% if request.endpoint == 'passeport' %}aria-current="page"{% endif %}>{{ t('nav_passeport') }}</a>
+      <a href="{{ url_for('proprietaires') }}" {% if request.endpoint == 'proprietaires' %}aria-current="page"{% endif %}>{{ t('nav_proprietaires') }}</a>
+      <a href="{{ url_for('favoris') }}" class="nav-favoris" {% if request.endpoint == 'favoris' %}aria-current="page"{% endif %}>♡ <span>{{ t('nav_favoris') }}</span> <b class="compteur-favoris" hidden>0</b></a>
+      <div class="langues" role="group" aria-label="{{ t('langue') }}">
+        {% for code, l in LANGUES.items() %}
+        <a href="{{ url_langue(code) }}" lang="{{ code }}" hreflang="{{ code }}" {% if code == langue %}aria-current="true"{% endif %}>{{ l.etiquette }}</a>
+        {% endfor %}
+      </div>
+    </div>
+  </nav>
+</header>
+
+<main id="contenu">
+  {% with messages = get_flashed_messages(with_categories=true) %}
+    {% if messages %}
+    <div class="flashs">{% for cat, msg in messages %}<p class="flash flash-{{ cat }}">{{ msg }}</p>{% endfor %}</div>
+    {% endif %}
+  {% endwith %}
+  {% block contenu %}{% endblock %}
+</main>
+
+<footer class="pied">
+  <div class="pied-grille">
+    <div>
+      <p class="pied-marque">{{ t('marque') }}</p>
+      <p class="pied-texte">{{ t('pied_texte') }}</p>
+    </div>
+    <div>
+      <p class="pied-titre">{{ t('contact') }}</p>
+      <p><a href="{{ 'https://wa.me/' ~ (parametres.whatsapp | replace(' ', '') | replace('+', '')) }}">WhatsApp {{ parametres.telephone }}</a></p>
+      <p><a href="mailto:{{ parametres.email }}">{{ parametres.email }}</a></p>
+      <p>{{ parametres.adresse }}</p>
+      {% if parametres.instagram %}<p><a href="{{ parametres.instagram }}">Instagram</a></p>{% endif %}
+    </div>
+    <div>
+      <p class="pied-titre">{{ t('menu') }}</p>
+      <p><a href="{{ url_for('maisons') }}">{{ t('nav_maisons') }}</a></p>
+      <p><a href="{{ url_for('cote') }}">{{ t('nav_cote') }}</a></p>
+      <p><a href="{{ url_for('passeport') }}">{{ t('nav_passeport') }}</a></p>
+      <p><a href="{{ url_for('comparer') }}">{{ t('nav_comparer') }}</a></p>
+      <p><a href="{{ url_for('suivi') }}">{{ t('suivre') }}</a></p>
+      <p><a href="{{ url_for('a_propos') }}">{{ t('a_propos') }}</a></p>
+    </div>
+  </div>
+  <p class="pied-bas">© {{ aujourd_hui.year }} {{ parametres.nom_site }} · {{ t('tous_droits') }} · <a href="{{ url_for('admin_tableau') }}">{{ t('nav_admin') }}</a></p>
+</footer>
+
+<div class="barre-comparer" id="barre-comparer" hidden>
+  <span class="barre-comparer-texte"></span>
+  <a class="bouton bouton-plein" id="lien-comparer" href="{{ url_for('comparer') }}">{{ t('comparer') }}</a>
+  <button type="button" class="bouton bouton-ligne" id="vider-comparer">{{ t('effacer') }}</button>
+</div>
+
+<script src="{{ url_for('static', filename='js/dar.js') }}" defer></script>
+{% block scripts %}{% endblock %}
+</body>
+</html>

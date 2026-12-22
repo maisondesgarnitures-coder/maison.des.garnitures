@@ -1,0 +1,20 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Comptes{% endblock %}
+{% block contenu %}
+<h1>Comptes</h1>
+<p><small>Un compte « propriétaire » ne voit que ses maisons, leurs calendriers et leurs réservations. Un compte « admin » voit tout.</small></p>
+{% if erreur %}<p class="flash flash-erreur">{{ erreur }}</p>{% endif %}
+<table><thead><tr><th>Nom</th><th>E-mail</th><th>Rôle</th><th>Maisons</th><th>État</th><th></th></tr></thead><tbody>
+{% for u in utilisateurs %}<tr>
+<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ u.id }}"><input type="hidden" name="action" value="modifier">
+<td><input name="nom" value="{{ u.nom }}"></td><td><input type="email" name="email" value="{{ u.email }}"></td>
+<td><select name="role" {% if u.id == utilisateur.id %}disabled{% endif %}><option value="admin" {% if u.role == 'admin' %}selected{% endif %}>admin</option><option value="proprietaire" {% if u.role == 'proprietaire' %}selected{% endif %}>propriétaire</option></select>{% if u.id == utilisateur.id %}<input type="hidden" name="role" value="{{ u.role }}">{% endif %}</td>
+<td><small>{{ u.maisons | map(attribute='titre') | join(', ') or '—' }}</small></td>
+<td><label class="case"><input type="checkbox" name="actif" {% if u.actif %}checked{% endif %} {% if u.id == utilisateur.id %}disabled{% endif %}> actif</label></td>
+<td class="actions"><input type="password" name="mot_de_passe" placeholder="nouveau mot de passe" autocomplete="new-password"> <button class="bouton bouton-petit">Enregistrer</button> {% if u.id != utilisateur.id %}<button name="action" value="supprimer" class="bouton bouton-petit bouton-danger" onclick="return confirm('Supprimer ce compte ?')">×</button>{% endif %}</td>
+</form></tr>{% endfor %}
+<tr class="ligne-nouvelle"><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="creer">
+<td><input name="nom" placeholder="Nom"></td><td><input type="email" name="email" placeholder="e-mail" required></td><td><select name="role"><option value="proprietaire">propriétaire</option><option value="admin">admin</option></select></td><td></td><td><input type="hidden" name="actif" value="1"></td>
+<td class="actions"><input type="password" name="mot_de_passe" placeholder="mot de passe (8 min.)" required autocomplete="new-password"> <button class="bouton bouton-petit">Créer</button></td></form></tr>
+</tbody></table>
+{% endblock %}

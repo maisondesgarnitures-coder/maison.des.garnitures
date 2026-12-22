@@ -1,0 +1,1564 @@
+# -*- coding: utf-8 -*-
+"""
+Dar Kelibia : location de maisons a Kelibia (Cap Bon, Tunisie).
+
+Un seul fichier Flask pour tout le site : la partie publique (recherche par
+envie, la cote dessinee, les fiches, les demandes de reservation, le
+passeport) et l'administration (maisons, photos, calendrier, reservations,
+avis, experiences, parametres).
+
+    python app.py                 -> demarre en local sur http://127.0.0.1:5000
+    python lancer.py              -> pareil, avec installation des dependances
+    python servir.py              -> serveur de production (waitress)
+
+Base SQLite par defaut (dar_kelibia.db a cote de ce fichier) ; PostgreSQL si
+DATABASE_URL est renseignee, comme pour la boutique.
+"""
+
+import json
+import os
+import re
+import secrets
+import smtplib
+import unicodedata
+import uuid
+from datetime import date, datetime, timedelta
+from email.message import EmailMessage
+from functools import wraps
+from urllib.parse import quote
+
+from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
+                   render_template, request, session, url_for)
+from flask_sqlalchemy import SQLAlchemy
+from sqlalchemy import func, or_
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
+
+import donnees
+import illustrations
+import soleil
+from traductions import LANGUES, LANGUE_DEFAUT, traduire
+
+BASE_DIR = os.path.abspath(os.path.dirname(__file__))
+
+
+# ---------------------------------------------------------------------------
+# Configuration
+# ---------------------------------------------------------------------------
+
+def charger_env():
+    """Lit .env s'il existe, sans ecraser les variables deja posees."""
+    chemin = os.path.join(BASE_DIR, ".env")
+    if not os.path.exists(chemin):
+        return
+    for ligne in open(chemin, encoding="utf-8"):
+        ligne = ligne.strip()
+        if not ligne or ligne.startswith("#") or "=" not in ligne:
+            continue
+        cle, valeur = ligne.split("=", 1)
+        os.environ.setdefault(cle.strip(), valeur.strip().strip('"').strip("'"))
+
+
+charger_env()
+EN_PRODUCTION = os.environ.get("MODE", "local").lower() == "production"
+
+
+def cle_de_session():
+    depuis_env = (os.environ.get("SECRET_KEY") or "").strip()
+    if len(depuis_env) >= 32:
+        return depuis_env
+    if EN_PRODUCTION:
+        raise RuntimeError("SECRET_KEY absente : genere-la avec "
+                           "python -c \"import secrets;print(secrets.token_hex(32))\"")
+    fichier = os.path.join(BASE_DIR, ".cle_secrete")
+    if os.path.exists(fichier):
+        cle = open(fichier, encoding="utf-8").read().strip()
+        if len(cle) >= 32:
+            return cle
+    cle = secrets.token_hex(32)
+    with open(fichier, "w", encoding="utf-8") as f:
+        f.write(cle)
+    return cle
+
+
+def adresse_base():
+    url = (os.environ.get("DATABASE_URL") or "").strip()
+    if not url:
+        return "sqlite:///" + os.path.join(BASE_DIR, "dar_kelibia.db")
+    if url.startswith("postgres://"):
+        url = url.replace("postgres://", "postgresql://", 1)
+    if url.startswith("postgresql://"):
+        url = url.replace("postgresql://", "postgresql+psycopg://", 1)
+    return url
+
+
+app = Flask(__name__)
+app.config["SECRET_KEY"] = cle_de_session()
+app.config["SQLALCHEMY_DATABASE_URI"] = adresse_base()
+app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
+if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql"):
+    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True, "pool_recycle": 280}
+app.config["DOSSIER_PHOTOS"] = os.path.join(BASE_DIR, "static", "img", "maisons")
+app.config["MAX_CONTENT_LENGTH"] = 40 * 1024 * 1024
+app.config["SESSION_COOKIE_HTTPONLY"] = True
+app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
+app.config["SESSION_COOKIE_SECURE"] = EN_PRODUCTION
+os.makedirs(app.config["DOSSIER_PHOTOS"], exist_ok=True)
+
+db = SQLAlchemy(app)
+
+EXTENSIONS_PHOTO = {"jpg", "jpeg", "png", "webp"}
+STATUTS = ["en_attente", "confirmee", "acompte", "refusee", "annulee", "terminee"]
+STATUTS_BLOQUANTS = ("confirmee", "acompte")
+ACOMPTE_PCT = 30
+HAUTE_SAISON = ((7, 1), (8, 31))  # du 1er juillet au 31 aout, chaque annee
+
+
+# ---------------------------------------------------------------------------
+# Modeles
+# ---------------------------------------------------------------------------
+
+class Parametres(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    nom_site = db.Column(db.String(120), default="Dar Kélibia")
+    whatsapp = db.Column(db.String(30), default="21620000000")
+    telephone = db.Column(db.String(30), default="+216 20 000 000")
+    email = db.Column(db.String(120), default="bonjour@darkelibia.tn")
+    adresse = db.Column(db.String(200), default="Avenue Habib Bourguiba, Kélibia 8090")
+    instagram = db.Column(db.String(120), default="")
+    facebook = db.Column(db.String(120), default="")
+    commission = db.Column(db.Integer, default=12)
+    acompte_pct = db.Column(db.Integer, default=ACOMPTE_PCT)
+    rib = db.Column(db.String(200), default="")
+    d17 = db.Column(db.String(60), default="")
+    notification_email = db.Column(db.String(120), default="")
+    google_analytics_id = db.Column(db.String(40), default="")
+    pixel_meta_id = db.Column(db.String(40), default="")
+
+
+class Utilisateur(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    email = db.Column(db.String(120), unique=True, nullable=False)
+    nom = db.Column(db.String(120), default="")
+    mot_de_passe = db.Column(db.String(300), nullable=False)
+    role = db.Column(db.String(20), default="admin")  # admin | proprietaire
+    actif = db.Column(db.Boolean, default=True)
+    cree_le = db.Column(db.DateTime, default=datetime.utcnow)
+
+    def verifier(self, mdp):
+        return check_password_hash(self.mot_de_passe, mdp or "")
+
+
+class Quartier(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    cle = db.Column(db.String(60), unique=True, nullable=False)
+    nom = db.Column(db.String(120), nullable=False)
+    nom_ar = db.Column(db.String(120), default="")
+    nom_en = db.Column(db.String(120), default="")
+    description = db.Column(db.Text, default="")
+    cote_x = db.Column(db.Integer, default=500)
+    cote_y = db.Column(db.Integer, default=300)
+    lat = db.Column(db.Float, default=36.848)
+    lng = db.Column(db.Float, default=11.094)
+    ordre = db.Column(db.Integer, default=0)
+
+    def nom_l(self, langue):
+        return (getattr(self, "nom_" + langue, "") or self.nom) if langue != "fr" else self.nom
+
+
+class Maison(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    slug = db.Column(db.String(120), unique=True, nullable=False)
+    titre = db.Column(db.String(160), nullable=False)
+    titre_ar = db.Column(db.String(160), default="")
+    titre_en = db.Column(db.String(160), default="")
+    accroche = db.Column(db.String(300), default="")
+    accroche_ar = db.Column(db.String(300), default="")
+    accroche_en = db.Column(db.String(300), default="")
+    description = db.Column(db.Text, default="")
+    description_ar = db.Column(db.Text, default="")
+    description_en = db.Column(db.Text, default="")
+    quartier_id = db.Column(db.Integer, db.ForeignKey("quartier.id"))
+    quartier = db.relationship("Quartier", backref="maisons")
+    utilisateur_id = db.Column(db.Integer, db.ForeignKey("utilisateur.id"))
+    utilisateur = db.relationship("Utilisateur", backref="maisons")
+    cote_x = db.Column(db.Integer, default=500)
+    cote_y = db.Column(db.Integer, default=300)
+    lat = db.Column(db.Float, default=36.848)
+    lng = db.Column(db.Float, default=11.094)
+    chambres = db.Column(db.Integer, default=1)
+    couchages = db.Column(db.Integer, default=2)
+    sdb = db.Column(db.Integer, default=1)
+    surface = db.Column(db.Integer, default=0)
+    min_plage = db.Column(db.Integer, default=10)
+    min_port = db.Column(db.Integer, default=10)
+    min_centre = db.Column(db.Integer, default=10)
+    prix_base = db.Column(db.Integer, default=100)
+    prix_haute = db.Column(db.Integer, default=150)
+    prix_mois = db.Column(db.Integer, default=0)
+    sejour_min = db.Column(db.Integer, default=2)
+    heure_arrivee = db.Column(db.String(5), default="15:00")
+    heure_depart = db.Column(db.String(5), default="11:00")
+    equipements = db.Column(db.Text, default="")  # cles separees par des virgules
+    ambiances = db.Column(db.Text, default="")
+    carnet_json = db.Column(db.Text, default="[]")
+    journee_json = db.Column(db.Text, default="[]")
+    autour_json = db.Column(db.Text, default="[]")
+    palette = db.Column(db.String(20), default="matin")
+    vedette = db.Column(db.Boolean, default=False)
+    actif = db.Column(db.Boolean, default=True)
+    visitee_le = db.Column(db.Date)
+    note_equipe = db.Column(db.Float, default=0)
+    proprietaire = db.Column(db.String(120), default="")
+    proprietaire_depuis = db.Column(db.Integer, default=0)
+    proprietaire_whatsapp = db.Column(db.String(30), default="")
+    delai_reponse = db.Column(db.String(30), default="quelques heures")
+    cree_le = db.Column(db.DateTime, default=datetime.utcnow)
+    photos = db.relationship("Photo", backref="maison", cascade="all, delete-orphan", order_by="Photo.ordre")
+    tarifs = db.relationship("Tarif", backref="maison", cascade="all, delete-orphan")
+    indisponibilites = db.relationship("Indisponibilite", backref="maison", cascade="all, delete-orphan")
+    reservations = db.relationship("Reservation", backref="maison", cascade="all, delete-orphan")
+    avis = db.relationship("Avis", backref="maison", cascade="all, delete-orphan")
+
+    # --- textes selon la langue ---
+    def _l(self, champ, langue):
+        if langue != "fr":
+            valeur = getattr(self, "%s_%s" % (champ, langue), "")
+            if valeur:
+                return valeur
+        return getattr(self, champ)
+
+    def titre_l(self, langue):
+        return self._l("titre", langue)
+
+    def accroche_l(self, langue):
+        return self._l("accroche", langue)
+
+    def description_l(self, langue):
+        return self._l("description", langue)
+
+    # --- listes ---
+    @property
+    def liste_equipements(self):
+        return [e.strip() for e in (self.equipements or "").split(",") if e.strip()]
+
+    @property
+    def liste_ambiances(self):
+        return [e.strip() for e in (self.ambiances or "").split(",") if e.strip()]
+
+    def _json(self, champ):
+        try:
+            return json.loads(getattr(self, champ) or "[]")
+        except ValueError:
+            return []
+
+    @property
+    def carnet(self):
+        return self._json("carnet_json")
+
+    @property
+    def journee(self):
+        return self._json("journee_json")
+
+    @property
+    def autour(self):
+        return self._json("autour_json")
+
+    @property
+    def photo_principale(self):
+        return self.photos[0] if self.photos else None
+
+    def image_url(self):
+        if self.photo_principale:
+            return url_for("static", filename="img/maisons/" + self.photo_principale.fichier)
+        return url_for("illustration", slug=self.slug)
+
+    @property
+    def avis_approuves(self):
+        return [a for a in self.avis if a.approuve]
+
+    @property
+    def note_moyenne(self):
+        notes = [a.note for a in self.avis_approuves]
+        return round(sum(notes) / len(notes), 1) if notes else None
+
+    @property
+    def nb_avis(self):
+        return len(self.avis_approuves)
+
+    def prix_du_jour(self, jour):
+        """Prix d'une nuit : tarif special > haute saison > base."""
+        for t in self.tarifs:
+            if t.debut <= jour <= t.fin:
+                return t.prix
+        debut = date(jour.year, *HAUTE_SAISON[0])
+        fin = date(jour.year, *HAUTE_SAISON[1])
+        if debut <= jour <= fin:
+            return self.prix_haute or self.prix_base
+        return self.prix_base
+
+    def jours_bloques(self, debut, fin):
+        """Ensemble des dates (nuits) occupees entre debut inclus et fin exclu."""
+        occupes = set()
+        for r in self.reservations:
+            if r.statut in STATUTS_BLOQUANTS and r.arrivee < fin and r.depart > debut:
+                j = max(r.arrivee, debut)
+                while j < min(r.depart, fin):
+                    occupes.add(j)
+                    j += timedelta(days=1)
+        for i in self.indisponibilites:
+            if i.debut < fin and i.fin > debut:
+                j = max(i.debut, debut)
+                while j < min(i.fin, fin):
+                    occupes.add(j)
+                    j += timedelta(days=1)
+        return occupes
+
+    def disponible(self, arrivee, depart):
+        return not self.jours_bloques(arrivee, depart)
+
+    def devis(self, arrivee, depart, acompte_pct=ACOMPTE_PCT):
+        """Total, acompte, solde, nombre de nuits et detail par nuit."""
+        nuits = (depart - arrivee).days
+        if nuits <= 0:
+            return None
+        detail = []
+        j = arrivee
+        total = 0
+        while j < depart:
+            p = self.prix_du_jour(j)
+            detail.append((j, p))
+            total += p
+            j += timedelta(days=1)
+        remise_mois = 0
+        if nuits >= 28 and self.prix_mois:
+            total_mois = int(round(self.prix_mois * nuits / 30.0))
+            if total_mois < total:
+                remise_mois = total - total_mois
+                total = total_mois
+        acompte = int(round(total * acompte_pct / 100.0))
+        return dict(nuits=nuits, total=total, acompte=acompte, solde=total - acompte,
+                    detail=detail, remise_mois=remise_mois, moyenne=int(round(total / nuits)))
+
+
+class Photo(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    maison_id = db.Column(db.Integer, db.ForeignKey("maison.id"), nullable=False)
+    fichier = db.Column(db.String(200), nullable=False)
+    legende = db.Column(db.String(200), default="")
+    ordre = db.Column(db.Integer, default=0)
+
+
+class Tarif(db.Model):
+    """Prix special sur une periode (Aid, Nouvel An, remise de novembre...)."""
+    id = db.Column(db.Integer, primary_key=True)
+    maison_id = db.Column(db.Integer, db.ForeignKey("maison.id"), nullable=False)
+    debut = db.Column(db.Date, nullable=False)
+    fin = db.Column(db.Date, nullable=False)
+    prix = db.Column(db.Integer, nullable=False)
+    libelle = db.Column(db.String(120), default="")
+
+
+class Indisponibilite(db.Model):
+    """Dates bloquees par le proprietaire (il y habite, travaux...)."""
+    id = db.Column(db.Integer, primary_key=True)
+    maison_id = db.Column(db.Integer, db.ForeignKey("maison.id"), nullable=False)
+    debut = db.Column(db.Date, nullable=False)
+    fin = db.Column(db.Date, nullable=False)  # exclu
+    motif = db.Column(db.String(120), default="")
+
+
+class Reservation(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    numero = db.Column(db.String(12), unique=True, nullable=False)
+    maison_id = db.Column(db.Integer, db.ForeignKey("maison.id"), nullable=False)
+    arrivee = db.Column(db.Date, nullable=False)
+    depart = db.Column(db.Date, nullable=False)
+    voyageurs = db.Column(db.Integer, default=2)
+    nom = db.Column(db.String(120), nullable=False)
+    telephone = db.Column(db.String(30), nullable=False)
+    email = db.Column(db.String(120), default="")
+    message = db.Column(db.Text, default="")
+    langue = db.Column(db.String(2), default="fr")
+    total = db.Column(db.Integer, default=0)
+    acompte = db.Column(db.Integer, default=0)
+    statut = db.Column(db.String(20), default="en_attente")
+    note_interne = db.Column(db.Text, default="")
+    cree_le = db.Column(db.DateTime, default=datetime.utcnow)
+    modifie_le = db.Column(db.DateTime, default=datetime.utcnow)
+
+    @property
+    def nuits(self):
+        return (self.depart - self.arrivee).days
+
+
+class Avis(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    maison_id = db.Column(db.Integer, db.ForeignKey("maison.id"), nullable=False)
+    auteur = db.Column(db.String(120), nullable=False)
+    ville = db.Column(db.String(120), default="")
+    periode = db.Column(db.String(20), default="")
+    note = db.Column(db.Integer, default=8)
+    texte = db.Column(db.Text, default="")
+    approuve = db.Column(db.Boolean, default=False)
+    cree_le = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+class Experience(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    cle = db.Column(db.String(60), unique=True, nullable=False)
+    titre = db.Column(db.String(200), nullable=False)
+    titre_ar = db.Column(db.String(200), default="")
+    titre_en = db.Column(db.String(200), default="")
+    categorie = db.Column(db.String(30), default="mer")  # mer | patrimoine | table | culture
+    duree = db.Column(db.String(40), default="")
+    prix = db.Column(db.String(60), default="")
+    texte = db.Column(db.Text, default="")
+    texte_ar = db.Column(db.Text, default="")
+    texte_en = db.Column(db.Text, default="")
+    quartier_cle = db.Column(db.String(60), default="")
+    lat = db.Column(db.Float, default=36.848)
+    lng = db.Column(db.Float, default=11.094)
+    ordre = db.Column(db.Integer, default=0)
+    actif = db.Column(db.Boolean, default=True)
+
+    def titre_l(self, langue):
+        if langue != "fr":
+            return getattr(self, "titre_" + langue, "") or self.titre
+        return self.titre
+
+    def texte_l(self, langue):
+        if langue != "fr":
+            return getattr(self, "texte_" + langue, "") or self.texte
+        return self.texte
+
+
+class DemandeProprietaire(db.Model):
+    id = db.Column(db.Integer, primary_key=True)
+    nom = db.Column(db.String(120), nullable=False)
+    telephone = db.Column(db.String(30), nullable=False)
+    email = db.Column(db.String(120), default="")
+    adresse = db.Column(db.String(200), default="")
+    message = db.Column(db.Text, default="")
+    traite = db.Column(db.Boolean, default=False)
+    cree_le = db.Column(db.DateTime, default=datetime.utcnow)
+
+
+# ---------------------------------------------------------------------------
+# Outils
+# ---------------------------------------------------------------------------
+
+def slugifier(texte):
+    texte = unicodedata.normalize("NFKD", texte or "").encode("ascii", "ignore").decode()
+    texte = re.sub(r"[^a-zA-Z0-9]+", "-", texte).strip("-").lower()
+    return texte or uuid.uuid4().hex[:8]
+
+
+def lire_date(valeur):
+    try:
+        return date.fromisoformat((valeur or "").strip())
+    except ValueError:
+        return None
+
+
+def entier(valeur, defaut=0):
+    try:
+        return int(str(valeur).strip())
+    except (TypeError, ValueError):
+        return defaut
+
+
+def parametres():
+    p = Parametres.query.first()
+    if not p:
+        p = Parametres()
+        db.session.add(p)
+        db.session.commit()
+    return p
+
+
+def numero_demande():
+    """DK-7 lettres/chiffres lisibles, sans ambiguite O/0 ni I/1."""
+    alphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+    while True:
+        n = "DK-" + "".join(secrets.choice(alphabet) for _ in range(6))
+        if not Reservation.query.filter_by(numero=n).first():
+            return n
+
+
+def lien_whatsapp(numero, texte):
+    numero = re.sub(r"\D", "", numero or "")
+    return "https://wa.me/%s?text=%s" % (numero, quote(texte))
+
+
+def envoyer_courriel(destinataire, sujet, corps):
+    """Envoi SMTP si configure, sinon on se contente de consigner."""
+    hote = os.environ.get("SMTP_HOTE")
+    utilisateur = os.environ.get("SMTP_UTILISATEUR")
+    mdp = os.environ.get("SMTP_MOTDEPASSE")
+    if not (hote and utilisateur and mdp and destinataire):
+        app.logger.info("Courriel non envoye (SMTP absent) a %s : %s", destinataire, sujet)
+        return False
+    msg = EmailMessage()
+    msg["From"] = os.environ.get("SMTP_EXPEDITEUR", utilisateur)
+    msg["To"] = destinataire
+    msg["Subject"] = sujet
+    msg.set_content(corps)
+    try:
+        with smtplib.SMTP(hote, int(os.environ.get("SMTP_PORT", "587")), timeout=15) as s:
+            s.starttls()
+            s.login(utilisateur, mdp)
+            s.send_message(msg)
+        return True
+    except Exception as e:  # pragma: no cover - depend du reseau
+        app.logger.warning("Echec courriel : %s", e)
+        return False
+
+
+def langue_courante():
+    langue = request.args.get("lang") or session.get("langue")
+    if langue not in LANGUES:
+        # Repli sur la langue du navigateur
+        meilleure = request.accept_languages.best_match(list(LANGUES.keys()))
+        langue = meilleure or LANGUE_DEFAUT
+    return langue
+
+
+@app.before_request
+def preparer():
+    g.langue = langue_courante()
+    if request.args.get("lang") in LANGUES:
+        session["langue"] = request.args.get("lang")
+    g.direction = LANGUES[g.langue]["direction"]
+    g.moment, g.lever, g.coucher = soleil.moment_du_jour()
+    g.parametres = parametres()
+    g.utilisateur = None
+    if session.get("utilisateur_id"):
+        g.utilisateur = db.session.get(Utilisateur, session["utilisateur_id"])
+        if g.utilisateur and not g.utilisateur.actif:
+            g.utilisateur = None
+    # Jeton anti-CSRF pour tous les formulaires
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_hex(16)
+    if request.method == "POST" and not request.path.startswith("/api/"):
+        if request.form.get("csrf") != session.get("csrf"):
+            abort(400, "Formulaire expiré : rechargez la page et réessayez.")
+
+
+CATEGORIES_EXPERIENCE = {
+    "mer": ("Mer", "البحر", "Sea"),
+    "patrimoine": ("Patrimoine", "التراث", "Heritage"),
+    "table": ("À table", "المائدة", "Food"),
+    "culture": ("Culture", "الثقافة", "Culture"),
+}
+
+
+@app.context_processor
+def injecter():
+    def t(cle):
+        return traduire(cle, g.langue)
+
+    def prix(valeur):
+        try:
+            return "{:,}".format(int(valeur)).replace(",", "\u202f")
+        except (TypeError, ValueError):
+            return valeur
+
+    def equipement(cle):
+        triplet = donnees.EQUIPEMENTS.get(cle)
+        if not triplet:
+            return cle
+        return triplet[{"fr": 0, "ar": 1, "en": 2}[g.langue]]
+
+    def categorie_l(cle):
+        triplet = CATEGORIES_EXPERIENCE.get(cle)
+        if not triplet:
+            return cle
+        return triplet[{"fr": 0, "ar": 1, "en": 2}[g.langue]]
+
+    def url_langue(code):
+        args = request.args.to_dict()
+        args["lang"] = code
+        return url_for(request.endpoint or "accueil", **{**(request.view_args or {}), **args})
+
+    def date_l(d, longue=False):
+        if not d:
+            return ""
+        mois = {
+            "fr": ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
+            "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+            "ar": ["جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان", "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"],
+        }[g.langue]
+        return "%d %s %d" % (d.day, mois[d.month - 1], d.year) if longue else "%d %s" % (d.day, mois[d.month - 1])
+
+    return dict(t=t, prix=prix, equipement=equipement, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
+                CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE,
+                langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
+                lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
+                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS,
+                STATUTS=STATUTS, aujourd_hui=date.today())
+
+
+# ---------------------------------------------------------------------------
+# Donnees de demarrage
+# ---------------------------------------------------------------------------
+
+def initialiser():
+    db.create_all()
+    if not Utilisateur.query.first():
+        db.session.add(Utilisateur(email="admin@darkelibia.tn", nom="Administrateur",
+                                   mot_de_passe=generate_password_hash("ChangeMoi123!")))
+    if not Quartier.query.first():
+        for i, q in enumerate(donnees.QUARTIERS):
+            db.session.add(Quartier(ordre=i, **q))
+        db.session.flush()
+    if not Experience.query.first():
+        for i, e in enumerate(donnees.EXPERIENCES):
+            e = dict(e)
+            e["quartier_cle"] = e.pop("quartier")
+            db.session.add(Experience(ordre=i, **e))
+    if not Maison.query.first():
+        quartiers = {q.cle: q for q in Quartier.query.all()}
+        for m in donnees.MAISONS:
+            m = dict(m)
+            quartier = quartiers.get(m.pop("quartier"))
+            m["carnet_json"] = json.dumps(m.pop("carnet"), ensure_ascii=False)
+            m["journee_json"] = json.dumps(m.pop("journee"), ensure_ascii=False)
+            m["autour_json"] = json.dumps(m.pop("autour"), ensure_ascii=False)
+            m["visitee_le"] = date.fromisoformat(m["visitee_le"])
+            db.session.add(Maison(quartier=quartier, **m))
+        db.session.flush()
+        maisons = {m.slug: m for m in Maison.query.all()}
+        for slug, auteur, ville, periode, note, texte in donnees.AVIS:
+            if slug in maisons:
+                db.session.add(Avis(maison=maisons[slug], auteur=auteur, ville=ville, periode=periode,
+                                    note=note, texte=texte, approuve=True))
+        # Quelques reservations pour que le calendrier ne soit pas vide
+        aujourd_hui = date.today()
+        exemples = [
+            ("dar-el-bahr", 12, 19, "confirmee", "Famille Trabelsi", "21698000001"),
+            ("dar-el-bahr", 40, 47, "acompte", "Clara Rossi", "393400000001"),
+            ("maison-du-phare", 5, 8, "acompte", "Ahmed Riahi", "21655000002"),
+            ("dar-el-qods", 20, 27, "confirmee", "Sophie Durand", "33600000003"),
+            ("villa-des-figuiers", 60, 67, "en_attente", "Houssem Tlili", "21622000004"),
+            ("dar-el-borj", 9, 12, "confirmee", "Léa Peeters", "32470000005"),
+            ("studio-horizon", 30, 60, "acompte", "Jonas Weber", "491700000006"),
+        ]
+        for slug, d1, d2, statut, nom, tel in exemples:
+            m = maisons.get(slug)
+            if not m:
+                continue
+            a, d = aujourd_hui + timedelta(days=d1), aujourd_hui + timedelta(days=d2)
+            devis = m.devis(a, d)
+            db.session.add(Reservation(numero=numero_demande(), maison=m, arrivee=a, depart=d, voyageurs=min(4, m.couchages),
+                                       nom=nom, telephone=tel, email="", statut=statut,
+                                       total=devis["total"], acompte=devis["acompte"]))
+        # Et une indisponibilite proprietaire
+        m = maisons.get("dar-zohra")
+        if m:
+            db.session.add(Indisponibilite(maison=m, debut=aujourd_hui + timedelta(days=15),
+                                           fin=aujourd_hui + timedelta(days=22), motif="Zohra reçoit sa famille"))
+    db.session.commit()
+
+
+with app.app_context():
+    initialiser()
+
+
+# ---------------------------------------------------------------------------
+# Recherche
+# ---------------------------------------------------------------------------
+
+def maisons_actives():
+    return Maison.query.filter_by(actif=True)
+
+
+def rechercher(args):
+    """Filtre et trie les maisons selon la requete. Retourne (maisons, criteres)."""
+    arrivee = lire_date(args.get("arrivee"))
+    depart = lire_date(args.get("depart"))
+    if arrivee and depart and depart <= arrivee:
+        depart = arrivee + timedelta(days=1)
+    voyageurs = entier(args.get("voyageurs"), 0)
+    budget = entier(args.get("budget"), 0)
+    ambiance = args.get("ambiance") if args.get("ambiance") in donnees.AMBIANCES else ""
+    quartier = args.get("quartier", "")
+    tri = args.get("tri", "pertinence")
+
+    requete = maisons_actives()
+    if voyageurs:
+        requete = requete.filter(Maison.couchages >= voyageurs)
+    if quartier:
+        requete = requete.join(Quartier).filter(Quartier.cle == quartier)
+    maisons = requete.all()
+
+    if ambiance:
+        maisons = [m for m in maisons if ambiance in m.liste_ambiances]
+    resultats = []
+    for m in maisons:
+        info = dict(maison=m, devis=None, prix_affiche=m.prix_base)
+        if arrivee and depart:
+            if not m.disponible(arrivee, depart):
+                continue
+            devis = m.devis(arrivee, depart)
+            if devis is None or devis["nuits"] < m.sejour_min:
+                continue
+            info["devis"] = devis
+            info["prix_affiche"] = devis["moyenne"]
+        if budget and info["prix_affiche"] > budget:
+            continue
+        resultats.append(info)
+
+    def cle_tri(info):
+        m = info["maison"]
+        if tri == "prix_asc":
+            return info["prix_affiche"]
+        if tri == "prix_desc":
+            return -info["prix_affiche"]
+        if tri == "plage":
+            return m.min_plage
+        if tri == "note":
+            return -(m.note_moyenne or 0), -(m.note_equipe or 0)
+        return (not m.vedette, -(m.note_equipe or 0))
+
+    resultats.sort(key=cle_tri)
+    criteres = dict(arrivee=arrivee, depart=depart, voyageurs=voyageurs, budget=budget,
+                    ambiance=ambiance, quartier=quartier, tri=tri)
+    return resultats, criteres
+
+
+# ---------------------------------------------------------------------------
+# Pages publiques
+# ---------------------------------------------------------------------------
+
+@app.route("/")
+def accueil():
+    vedettes = maisons_actives().filter_by(vedette=True).order_by(Maison.note_equipe.desc()).limit(4).all()
+    toutes = maisons_actives().all()
+    avis = (Avis.query.join(Maison).filter(Avis.approuve.is_(True), Maison.actif.is_(True))
+            .order_by(Avis.note.desc(), Avis.cree_le.desc()).limit(6).all())
+    quartiers = Quartier.query.order_by(Quartier.ordre).all()
+    # La maison qui illustre « une journee dans la maison » : la mieux notee par l'equipe
+    journee = max(toutes, key=lambda m: m.note_equipe or 0) if toutes else None
+    compteurs = {a: sum(1 for m in toutes if a in m.liste_ambiances) for a in donnees.AMBIANCES}
+    return render_template("site/accueil.html", vedettes=vedettes, maisons=toutes, avis=avis, compteurs=compteurs,
+                           quartiers=quartiers, journee=journee, prix_min=min([m.prix_base for m in toutes] or [0]))
+
+
+@app.route("/maisons")
+def maisons():
+    resultats, criteres = rechercher(request.args)
+    quartiers = Quartier.query.order_by(Quartier.ordre).all()
+    return render_template("site/maisons.html", resultats=resultats, criteres=criteres, quartiers=quartiers,
+                           vue=request.args.get("vue", "liste"))
+
+
+@app.route("/cote")
+def cote():
+    quartiers = Quartier.query.order_by(Quartier.ordre).all()
+    return render_template("site/cote.html", maisons=maisons_actives().all(), quartiers=quartiers,
+                           experiences=Experience.query.filter_by(actif=True).order_by(Experience.ordre).all())
+
+
+@app.route("/maison/<slug>")
+def fiche(slug):
+    m = Maison.query.filter_by(slug=slug).first_or_404()
+    if not m.actif and not g.utilisateur:
+        abort(404)
+    arrivee = lire_date(request.args.get("arrivee"))
+    depart = lire_date(request.args.get("depart"))
+    devis = None
+    erreur = None
+    if arrivee and depart and depart > arrivee:
+        if not m.disponible(arrivee, depart):
+            erreur = traduire("dates_indispo", g.langue)
+        else:
+            devis = m.devis(arrivee, depart, g.parametres.acompte_pct)
+            if devis["nuits"] < m.sejour_min:
+                erreur = traduire("sejour_trop_court", g.langue)
+                devis = None
+    voisines = [x for x in maisons_actives().filter(Maison.id != m.id).all()
+                if x.quartier_id == m.quartier_id or set(x.liste_ambiances) & set(m.liste_ambiances)][:3]
+    experiences = Experience.query.filter_by(actif=True, quartier_cle=m.quartier.cle if m.quartier else "").order_by(Experience.ordre).limit(3).all()
+    texte_wa = "%s, %s « %s » (%s)." % (
+        {"fr": "Bonjour", "ar": "مرحباً", "en": "Hello"}[g.langue],
+        {"fr": "je suis intéressé(e) par la maison", "ar": "أنا مهتم بالبيت", "en": "I'm interested in the house"}[g.langue],
+        m.titre_l(g.langue), request.url_root.rstrip("/") + url_for("fiche", slug=m.slug))
+    if arrivee and depart:
+        texte_wa += " %s %s -> %s." % ({"fr": "Dates :", "ar": "التواريخ:", "en": "Dates:"}[g.langue], arrivee.isoformat(), depart.isoformat())
+    return render_template("site/fiche.html", m=m, arrivee=arrivee, depart=depart, devis=devis, erreur=erreur,
+                           voisines=voisines, experiences=experiences, voyageurs=entier(request.args.get("voyageurs"), 2),
+                           whatsapp=lien_whatsapp(g.parametres.whatsapp, texte_wa))
+
+
+@app.route("/illustration/<slug>.svg")
+def illustration(slug):
+    m = Maison.query.filter_by(slug=slug).first_or_404()
+    svg = illustrations.scene(m.slug, m.palette, m.quartier.cle if m.quartier else "mansoura",
+                              vue_fort="vue_fort" in m.liste_equipements, jardin="jardin" in m.liste_equipements)
+    reponse = Response(svg, mimetype="image/svg+xml")
+    reponse.headers["Cache-Control"] = "public, max-age=86400"
+    return reponse
+
+
+@app.route("/illustration/quartier/<cle>.svg")
+def illustration_quartier(cle):
+    q = Quartier.query.filter_by(cle=cle).first_or_404()
+    svg = illustrations.scene("quartier-" + q.cle, {"port": "dore", "medina": "nuit", "hammam-jebli": "midi"}.get(q.cle, "matin"), q.cle, largeur=800, hauteur=420)
+    reponse = Response(svg, mimetype="image/svg+xml")
+    reponse.headers["Cache-Control"] = "public, max-age=86400"
+    return reponse
+
+
+@app.route("/reserver/<slug>", methods=["GET", "POST"])
+def reserver(slug):
+    m = Maison.query.filter_by(slug=slug, actif=True).first_or_404()
+    source = request.form if request.method == "POST" else request.args
+    arrivee = lire_date(source.get("arrivee"))
+    depart = lire_date(source.get("depart"))
+    voyageurs = entier(source.get("voyageurs"), 2)
+    devis = None
+    erreur = None
+    if arrivee and depart and depart > arrivee:
+        if arrivee < date.today():
+            erreur = traduire("dates_indispo", g.langue)
+        elif not m.disponible(arrivee, depart):
+            erreur = traduire("dates_indispo", g.langue)
+        else:
+            devis = m.devis(arrivee, depart, g.parametres.acompte_pct)
+            if devis["nuits"] < m.sejour_min:
+                erreur = traduire("sejour_trop_court", g.langue)
+                devis = None
+    if request.method == "POST":
+        nom = (request.form.get("nom") or "").strip()
+        telephone = (request.form.get("telephone") or "").strip()
+        email = (request.form.get("email") or "").strip()
+        if not (nom and telephone and devis):
+            erreur = erreur or traduire("champ_requis", g.langue)
+        else:
+            r = Reservation(numero=numero_demande(), maison=m, arrivee=arrivee, depart=depart,
+                            voyageurs=max(1, min(voyageurs, m.couchages)), nom=nom, telephone=telephone,
+                            email=email, message=(request.form.get("message") or "").strip()[:2000],
+                            langue=g.langue, total=devis["total"], acompte=devis["acompte"])
+            db.session.add(r)
+            db.session.commit()
+            session.setdefault("mes_demandes", [])
+            session["mes_demandes"] = (session["mes_demandes"] + [r.numero])[-10:]
+            corps = ("Nouvelle demande %s\nMaison : %s\nDu %s au %s (%d nuits), %d voyageurs\n%s, %s, %s\nTotal %d DT, acompte %d DT\n\n%s"
+                     % (r.numero, m.titre, r.arrivee, r.depart, r.nuits, r.voyageurs, r.nom, r.telephone, r.email, r.total, r.acompte, r.message))
+            envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Demande %s - %s" % (r.numero, m.titre), corps)
+            if r.email:
+                envoyer_courriel(r.email, "%s - %s" % (traduire("demande_envoyee", g.langue), r.numero),
+                                 "%s %s.\n%s" % (traduire("demande_envoyee_texte", g.langue), r.numero, traduire("demande_suite", g.langue)))
+            return redirect(url_for("confirmation", numero=r.numero))
+    return render_template("site/reserver.html", m=m, arrivee=arrivee, depart=depart, voyageurs=voyageurs,
+                           devis=devis, erreur=erreur, form=source)
+
+
+@app.route("/demande/<numero>")
+def confirmation(numero):
+    r = Reservation.query.filter_by(numero=numero).first_or_404()
+    if numero not in session.get("mes_demandes", []) and not g.utilisateur:
+        return redirect(url_for("suivi", numero=numero))
+    texte = "%s %s. %s %s -> %s." % ({"fr": "Bonjour, ma demande", "ar": "مرحباً، طلبي", "en": "Hello, my request"}[g.langue],
+                                      r.numero, r.maison.titre_l(g.langue), r.arrivee.isoformat(), r.depart.isoformat())
+    return render_template("site/confirmation.html", r=r, whatsapp=lien_whatsapp(g.parametres.whatsapp, texte))
+
+
+@app.route("/suivi", methods=["GET", "POST"])
+def suivi():
+    r = None
+    erreur = None
+    numero = (request.values.get("numero") or "").strip().upper()
+    if request.method == "POST":
+        telephone = re.sub(r"\D", "", request.form.get("telephone") or "")
+        r = Reservation.query.filter_by(numero=numero).first()
+        if not r or re.sub(r"\D", "", r.telephone)[-8:] != telephone[-8:] or len(telephone) < 8:
+            r = None
+            erreur = traduire("introuvable", g.langue)
+        else:
+            session["mes_demandes"] = (session.get("mes_demandes", []) + [r.numero])[-10:]
+    return render_template("site/suivi.html", r=r, erreur=erreur, numero=numero)
+
+
+@app.route("/favoris")
+def favoris():
+    slugs = [s for s in (request.args.get("m") or "").split(",") if s]
+    maisons_fav = Maison.query.filter(Maison.slug.in_(slugs), Maison.actif.is_(True)).all() if slugs else []
+    maisons_fav.sort(key=lambda m: slugs.index(m.slug))
+    return render_template("site/favoris.html", maisons=maisons_fav, charge=bool(request.args.get("m") is not None))
+
+
+@app.route("/comparer")
+def comparer():
+    slugs = [s for s in (request.args.get("m") or "").split(",") if s][:3]
+    maisons_cmp = Maison.query.filter(Maison.slug.in_(slugs), Maison.actif.is_(True)).all() if slugs else []
+    maisons_cmp.sort(key=lambda m: slugs.index(m.slug))
+    tous_equipements = sorted({e for m in maisons_cmp for e in m.liste_equipements})
+    return render_template("site/comparer.html", maisons=maisons_cmp, tous_equipements=tous_equipements,
+                           charge=bool(request.args.get("m") is not None))
+
+
+@app.route("/passeport")
+def passeport():
+    experiences = Experience.query.filter_by(actif=True).order_by(Experience.ordre).all()
+    categorie = request.args.get("categorie", "")
+    if categorie:
+        experiences = [e for e in experiences if e.categorie == categorie]
+    quartiers = {q.cle: q for q in Quartier.query.all()}
+    return render_template("site/passeport.html", experiences=experiences, categorie=categorie, quartiers=quartiers)
+
+
+@app.route("/proprietaires", methods=["GET", "POST"])
+def proprietaires():
+    envoye = False
+    if request.method == "POST":
+        nom = (request.form.get("nom") or "").strip()
+        telephone = (request.form.get("telephone") or "").strip()
+        if nom and telephone:
+            d = DemandeProprietaire(nom=nom, telephone=telephone, email=(request.form.get("email") or "").strip(),
+                                    adresse=(request.form.get("adresse") or "").strip(),
+                                    message=(request.form.get("message") or "").strip()[:2000])
+            db.session.add(d)
+            db.session.commit()
+            envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouvelle maison proposée : " + nom,
+                             "%s\n%s\n%s\n%s\n\n%s" % (d.nom, d.telephone, d.email, d.adresse, d.message))
+            envoye = True
+        else:
+            flash(traduire("champ_requis", g.langue), "erreur")
+    return render_template("site/proprietaires.html", envoye=envoye)
+
+
+@app.route("/a-propos")
+def a_propos():
+    return render_template("site/a_propos.html")
+
+
+@app.route("/robots.txt")
+def robots():
+    return Response("User-agent: *\nDisallow: /admin\nSitemap: %ssitemap.xml\n" % request.url_root, mimetype="text/plain")
+
+
+@app.route("/sitemap.xml")
+def sitemap():
+    racine = request.url_root.rstrip("/")
+    urls = [racine + url_for(e) for e in ("accueil", "maisons", "cote", "passeport", "proprietaires", "a_propos")]
+    urls += [racine + url_for("fiche", slug=m.slug) for m in maisons_actives().all()]
+    corps = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
+    corps += "".join("<url><loc>%s</loc></url>\n" % u for u in urls) + "</urlset>"
+    return Response(corps, mimetype="application/xml")
+
+
+# ---------------------------------------------------------------------------
+# API JSON (cote dessinee, calendrier, favoris)
+# ---------------------------------------------------------------------------
+
+@app.route("/api/maisons")
+def api_maisons():
+    liste = []
+    for m in maisons_actives().all():
+        liste.append(dict(slug=m.slug, titre=m.titre_l(g.langue), accroche=m.accroche_l(g.langue),
+                          x=m.cote_x, y=m.cote_y, prix=m.prix_base, couchages=m.couchages, chambres=m.chambres,
+                          min_plage=m.min_plage, quartier=m.quartier.cle if m.quartier else "",
+                          image=m.image_url(), url=url_for("fiche", slug=m.slug), note=m.note_moyenne,
+                          ambiances=m.liste_ambiances, vedette=m.vedette))
+    return jsonify(liste)
+
+
+@app.route("/api/maison/<slug>/calendrier")
+def api_calendrier(slug):
+    m = Maison.query.filter_by(slug=slug).first_or_404()
+    debut = lire_date(request.args.get("debut")) or date.today().replace(day=1)
+    nb_mois = min(entier(request.args.get("mois"), 3), 12)
+    fin = debut
+    for _ in range(nb_mois):
+        fin = (fin.replace(day=28) + timedelta(days=4)).replace(day=1)
+    bloques = m.jours_bloques(debut, fin)
+    jours = []
+    j = debut
+    while j < fin:
+        jours.append(dict(d=j.isoformat(), p=m.prix_du_jour(j), b=j in bloques or j < date.today(),
+                          h=m.prix_du_jour(j) != m.prix_base))
+        j += timedelta(days=1)
+    return jsonify(dict(jours=jours, sejour_min=m.sejour_min, acompte_pct=g.parametres.acompte_pct,
+                        prix_mois=m.prix_mois))
+
+
+@app.route("/api/maison/<slug>/devis")
+def api_devis(slug):
+    m = Maison.query.filter_by(slug=slug).first_or_404()
+    arrivee = lire_date(request.args.get("arrivee"))
+    depart = lire_date(request.args.get("depart"))
+    if not (arrivee and depart and depart > arrivee):
+        return jsonify(dict(erreur="dates")), 400
+    if not m.disponible(arrivee, depart):
+        return jsonify(dict(erreur=traduire("dates_indispo", g.langue))), 409
+    devis = m.devis(arrivee, depart, g.parametres.acompte_pct)
+    if devis["nuits"] < m.sejour_min:
+        return jsonify(dict(erreur=traduire("sejour_trop_court", g.langue))), 409
+    devis.pop("detail")
+    return jsonify(devis)
+
+
+# ---------------------------------------------------------------------------
+# Administration
+# ---------------------------------------------------------------------------
+
+def connexion_requise(f):
+    @wraps(f)
+    def enveloppe(*args, **kwargs):
+        if not g.utilisateur:
+            return redirect(url_for("admin_connexion", suivant=request.path))
+        return f(*args, **kwargs)
+    return enveloppe
+
+
+def admin_requis(f):
+    @wraps(f)
+    def enveloppe(*args, **kwargs):
+        if not g.utilisateur or g.utilisateur.role != "admin":
+            abort(403)
+        return f(*args, **kwargs)
+    return enveloppe
+
+
+def maisons_visibles():
+    """L'administrateur voit tout ; un proprietaire ne voit que ses maisons."""
+    q = Maison.query
+    if g.utilisateur.role != "admin":
+        q = q.filter_by(utilisateur_id=g.utilisateur.id)
+    return q.order_by(Maison.vedette.desc(), Maison.titre)
+
+
+def maison_visible_ou_404(maison_id):
+    m = db.session.get(Maison, maison_id) or abort(404)
+    if g.utilisateur.role != "admin" and m.utilisateur_id != g.utilisateur.id:
+        abort(403)
+    return m
+
+
+def reservations_visibles():
+    q = Reservation.query.join(Maison)
+    if g.utilisateur.role != "admin":
+        q = q.filter(Maison.utilisateur_id == g.utilisateur.id)
+    return q
+
+
+@app.route("/admin/connexion", methods=["GET", "POST"])
+def admin_connexion():
+    if g.utilisateur:
+        return redirect(url_for("admin_tableau"))
+    erreur = None
+    if request.method == "POST":
+        u = Utilisateur.query.filter(func.lower(Utilisateur.email) == (request.form.get("email") or "").strip().lower()).first()
+        if u and u.actif and u.verifier(request.form.get("mot_de_passe")):
+            session["utilisateur_id"] = u.id
+            session.permanent = True
+            suivant = request.args.get("suivant") or ""
+            return redirect(suivant if suivant.startswith("/admin") else url_for("admin_tableau"))
+        erreur = "Identifiants incorrects."
+    return render_template("admin/connexion.html", erreur=erreur)
+
+
+@app.route("/admin/deconnexion", methods=["POST"])
+def admin_deconnexion():
+    session.pop("utilisateur_id", None)
+    return redirect(url_for("accueil"))
+
+
+@app.route("/admin")
+@connexion_requise
+def admin_tableau():
+    aujourd_hui = date.today()
+    maisons = maisons_visibles().all()
+    ids = [m.id for m in maisons]
+    en_attente = reservations_visibles().filter(Reservation.statut == "en_attente").order_by(Reservation.cree_le.desc()).all()
+    arrivees = (reservations_visibles().filter(Reservation.statut.in_(STATUTS_BLOQUANTS),
+                                               Reservation.arrivee >= aujourd_hui,
+                                               Reservation.arrivee <= aujourd_hui + timedelta(days=14))
+                .order_by(Reservation.arrivee).all())
+    # Occupation des 30 prochains jours et chiffre d'affaires confirme du mois
+    fin = aujourd_hui + timedelta(days=30)
+    nuits_possibles = max(1, 30 * len(maisons))
+    nuits_prises = sum(len(m.jours_bloques(aujourd_hui, fin)) for m in maisons)
+    debut_mois = aujourd_hui.replace(day=1)
+    ca_mois = (db.session.query(func.coalesce(func.sum(Reservation.total), 0))
+               .filter(Reservation.maison_id.in_(ids) if ids else False, Reservation.statut.in_(STATUTS_BLOQUANTS),
+                       Reservation.arrivee >= debut_mois, Reservation.arrivee < (debut_mois.replace(day=28) + timedelta(days=4)).replace(day=1))
+               .scalar()) if ids else 0
+    avis_attente = Avis.query.filter_by(approuve=False).count() if g.utilisateur.role == "admin" else 0
+    demandes_proprio = DemandeProprietaire.query.filter_by(traite=False).count() if g.utilisateur.role == "admin" else 0
+    return render_template("admin/tableau.html", maisons=maisons, en_attente=en_attente, arrivees=arrivees,
+                           occupation=int(round(100.0 * nuits_prises / nuits_possibles)), ca_mois=ca_mois,
+                           avis_attente=avis_attente, demandes_proprio=demandes_proprio)
+
+
+# --- Maisons ---------------------------------------------------------------
+
+@app.route("/admin/maisons")
+@connexion_requise
+def admin_maisons():
+    return render_template("admin/maisons.html", maisons=maisons_visibles().all())
+
+
+def lignes_vers_json(texte, nb_colonnes):
+    """« Titre | texte » par ligne -> liste JSON de listes."""
+    lignes = []
+    for ligne in (texte or "").splitlines():
+        if not ligne.strip():
+            continue
+        parties = [p.strip() for p in ligne.split("|")]
+        while len(parties) < nb_colonnes:
+            parties.append("")
+        lignes.append(parties[:nb_colonnes])
+    return json.dumps(lignes, ensure_ascii=False)
+
+
+def json_vers_lignes(texte):
+    try:
+        return "\n".join(" | ".join(str(c) for c in ligne) for ligne in json.loads(texte or "[]"))
+    except ValueError:
+        return ""
+
+
+@app.route("/admin/maisons/nouvelle", methods=["GET", "POST"])
+@app.route("/admin/maisons/<int:maison_id>", methods=["GET", "POST"])
+@connexion_requise
+def admin_maison_form(maison_id=None):
+    m = maison_visible_ou_404(maison_id) if maison_id else None
+    quartiers = Quartier.query.order_by(Quartier.ordre).all()
+    utilisateurs = Utilisateur.query.order_by(Utilisateur.nom).all() if g.utilisateur.role == "admin" else []
+    if request.method == "POST":
+        f = request.form
+        if m is None:
+            m = Maison(slug=slugifier(f.get("slug") or f.get("titre")), titre=f.get("titre", "").strip() or "Sans titre")
+            if g.utilisateur.role != "admin":
+                m.utilisateur_id = g.utilisateur.id
+            db.session.add(m)
+        else:
+            nouveau_slug = slugifier(f.get("slug") or m.slug)
+            if nouveau_slug != m.slug and not Maison.query.filter_by(slug=nouveau_slug).first():
+                m.slug = nouveau_slug
+        for champ in ("titre", "titre_ar", "titre_en", "accroche", "accroche_ar", "accroche_en", "description",
+                      "description_ar", "description_en", "heure_arrivee", "heure_depart", "palette", "proprietaire",
+                      "proprietaire_whatsapp", "delai_reponse"):
+            setattr(m, champ, (f.get(champ) or "").strip())
+        for champ in ("cote_x", "cote_y", "chambres", "couchages", "sdb", "surface", "min_plage", "min_port", "min_centre",
+                      "prix_base", "prix_haute", "prix_mois", "sejour_min", "proprietaire_depuis"):
+            setattr(m, champ, entier(f.get(champ), 0))
+        try:
+            m.lat = float(f.get("lat") or 36.848)
+            m.lng = float(f.get("lng") or 11.094)
+            m.note_equipe = float((f.get("note_equipe") or "0").replace(",", "."))
+        except ValueError:
+            pass
+        m.quartier_id = entier(f.get("quartier_id"), None) or None
+        if g.utilisateur.role == "admin":
+            m.utilisateur_id = entier(f.get("utilisateur_id"), None) or None
+        m.equipements = ",".join(f.getlist("equipements"))
+        m.ambiances = ",".join(f.getlist("ambiances"))
+        m.carnet_json = lignes_vers_json(f.get("carnet"), 2)
+        m.journee_json = lignes_vers_json(f.get("journee"), 2)
+        m.autour_json = lignes_vers_json(f.get("autour"), 3)
+        m.visitee_le = lire_date(f.get("visitee_le"))
+        m.vedette = bool(f.get("vedette")) if g.utilisateur.role == "admin" else m.vedette
+        m.actif = bool(f.get("actif"))
+        if m.palette not in illustrations.PALETTES:
+            m.palette = "matin"
+        db.session.commit()
+        # Photos envoyees avec le formulaire
+        for fichier in request.files.getlist("photos"):
+            enregistrer_photo(m, fichier)
+        db.session.commit()
+        flash("Maison enregistrée.", "ok")
+        return redirect(url_for("admin_maison_form", maison_id=m.id))
+    return render_template("admin/maison_form.html", m=m, quartiers=quartiers, utilisateurs=utilisateurs,
+                           json_vers_lignes=json_vers_lignes, palettes=list(illustrations.PALETTES.keys()))
+
+
+def enregistrer_photo(m, fichier):
+    if not fichier or not fichier.filename:
+        return None
+    ext = fichier.filename.rsplit(".", 1)[-1].lower() if "." in fichier.filename else ""
+    if ext not in EXTENSIONS_PHOTO:
+        return None
+    nom = "%s-%s.%s" % (m.slug, uuid.uuid4().hex[:10], ext)
+    fichier.save(os.path.join(app.config["DOSSIER_PHOTOS"], secure_filename(nom)))
+    p = Photo(maison=m, fichier=nom, ordre=len(m.photos))
+    db.session.add(p)
+    return p
+
+
+@app.route("/admin/maisons/<int:maison_id>/photos/<int:photo_id>/supprimer", methods=["POST"])
+@connexion_requise
+def admin_photo_supprimer(maison_id, photo_id):
+    m = maison_visible_ou_404(maison_id)
+    p = db.session.get(Photo, photo_id)
+    if p and p.maison_id == m.id:
+        chemin = os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier)
+        if os.path.exists(chemin):
+            os.remove(chemin)
+        db.session.delete(p)
+        db.session.commit()
+    return redirect(url_for("admin_maison_form", maison_id=m.id))
+
+
+@app.route("/admin/maisons/<int:maison_id>/photos/ordre", methods=["POST"])
+@connexion_requise
+def admin_photos_ordre(maison_id):
+    m = maison_visible_ou_404(maison_id)
+    ordre = [entier(x) for x in (request.form.get("ordre") or "").split(",") if x]
+    for i, pid in enumerate(ordre):
+        p = db.session.get(Photo, pid)
+        if p and p.maison_id == m.id:
+            p.ordre = i
+            if request.form.get("legende_%d" % pid) is not None:
+                p.legende = request.form.get("legende_%d" % pid, "").strip()[:200]
+    db.session.commit()
+    flash("Ordre des photos enregistré.", "ok")
+    return redirect(url_for("admin_maison_form", maison_id=m.id))
+
+
+@app.route("/admin/maisons/<int:maison_id>/supprimer", methods=["POST"])
+@connexion_requise
+@admin_requis
+def admin_maison_supprimer(maison_id):
+    m = maison_visible_ou_404(maison_id)
+    for p in m.photos:
+        chemin = os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier)
+        if os.path.exists(chemin):
+            os.remove(chemin)
+    db.session.delete(m)
+    db.session.commit()
+    flash("Maison supprimée.", "ok")
+    return redirect(url_for("admin_maisons"))
+
+
+# --- Calendrier, tarifs, indisponibilites -----------------------------------
+
+@app.route("/admin/maisons/<int:maison_id>/calendrier", methods=["GET", "POST"])
+@connexion_requise
+def admin_calendrier(maison_id):
+    m = maison_visible_ou_404(maison_id)
+    if request.method == "POST":
+        action = request.form.get("action")
+        debut, fin = lire_date(request.form.get("debut")), lire_date(request.form.get("fin"))
+        if action == "tarif" and debut and fin and fin >= debut:
+            db.session.add(Tarif(maison=m, debut=debut, fin=fin, prix=entier(request.form.get("prix"), m.prix_base),
+                                 libelle=(request.form.get("libelle") or "").strip()))
+            flash("Tarif ajouté.", "ok")
+        elif action == "bloquer" and debut and fin and fin > debut:
+            db.session.add(Indisponibilite(maison=m, debut=debut, fin=fin, motif=(request.form.get("motif") or "").strip()))
+            flash("Dates bloquées.", "ok")
+        elif action == "supprimer_tarif":
+            t = db.session.get(Tarif, entier(request.form.get("id")))
+            if t and t.maison_id == m.id:
+                db.session.delete(t)
+        elif action == "supprimer_blocage":
+            i = db.session.get(Indisponibilite, entier(request.form.get("id")))
+            if i and i.maison_id == m.id:
+                db.session.delete(i)
+        db.session.commit()
+        return redirect(url_for("admin_calendrier", maison_id=m.id))
+    reservations = sorted([r for r in m.reservations if r.statut in STATUTS_BLOQUANTS + ("en_attente",) and r.depart >= date.today()],
+                          key=lambda r: r.arrivee)
+    return render_template("admin/calendrier.html", m=m, reservations=reservations,
+                           tarifs=sorted(m.tarifs, key=lambda t: t.debut), blocages=sorted(m.indisponibilites, key=lambda i: i.debut))
+
+
+# --- Reservations ------------------------------------------------------------
+
+@app.route("/admin/reservations")
+@connexion_requise
+def admin_reservations():
+    statut = request.args.get("statut", "")
+    q = reservations_visibles()
+    if statut in STATUTS:
+        q = q.filter(Reservation.statut == statut)
+    recherche = (request.args.get("q") or "").strip()
+    if recherche:
+        motif = "%" + recherche + "%"
+        q = q.filter(or_(Reservation.nom.ilike(motif), Reservation.telephone.ilike(motif), Reservation.numero.ilike(motif)))
+    reservations = q.order_by(Reservation.cree_le.desc()).limit(300).all()
+    compteurs = {s: reservations_visibles().filter(Reservation.statut == s).count() for s in STATUTS}
+    return render_template("admin/reservations.html", reservations=reservations, statut=statut, compteurs=compteurs, recherche=recherche)
+
+
+@app.route("/admin/reservations/<int:reservation_id>", methods=["GET", "POST"])
+@connexion_requise
+def admin_reservation(reservation_id):
+    r = db.session.get(Reservation, reservation_id) or abort(404)
+    maison_visible_ou_404(r.maison_id)
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action in STATUTS:
+            if action in STATUTS_BLOQUANTS and r.statut not in STATUTS_BLOQUANTS and not r.maison.disponible(r.arrivee, r.depart):
+                flash("Impossible : ces dates sont déjà prises par une autre réservation.", "erreur")
+            else:
+                r.statut = action
+                r.modifie_le = datetime.utcnow()
+                flash("Statut mis à jour.", "ok")
+        elif action == "note":
+            r.note_interne = (request.form.get("note_interne") or "").strip()
+            flash("Note enregistrée.", "ok")
+        db.session.commit()
+        return redirect(url_for("admin_reservation", reservation_id=r.id))
+    messages = {
+        "fr": "Bonjour %s, c'est %s. Votre demande %s pour « %s » du %s au %s est %s. Total %d DT, acompte %d DT.",
+        "ar": "مرحباً %s، معك %s. طلبك %s للبيت « %s » من %s إلى %s %s. المجموع %d د.ت، التسبقة %d د.ت.",
+        "en": "Hello %s, this is %s. Your request %s for “%s” from %s to %s is %s. Total %d TND, deposit %d TND.",
+    }
+    statut_txt = traduire("statut_" + r.statut, r.langue)
+    texte = messages.get(r.langue, messages["fr"]) % (r.nom, g.parametres.nom_site, r.numero, r.maison.titre_l(r.langue),
+                                                       r.arrivee.isoformat(), r.depart.isoformat(), statut_txt.lower(), r.total, r.acompte)
+    if g.parametres.rib or g.parametres.d17:
+        texte += " %s %s %s" % ({"fr": "Acompte par virement", "ar": "التسبقة عبر تحويل", "en": "Deposit by transfer"}[r.langue if r.langue in LANGUES else "fr"],
+                                 g.parametres.rib, ("/ D17 " + g.parametres.d17) if g.parametres.d17 else "")
+    return render_template("admin/reservation.html", r=r, whatsapp=lien_whatsapp(r.telephone, texte))
+
+
+@app.route("/admin/reservations/nouvelle", methods=["GET", "POST"])
+@connexion_requise
+def admin_reservation_nouvelle():
+    """Saisie d'une reservation prise par telephone ou au comptoir."""
+    maisons = maisons_visibles().all()
+    erreur = None
+    if request.method == "POST":
+        m = maison_visible_ou_404(entier(request.form.get("maison_id")))
+        arrivee, depart = lire_date(request.form.get("arrivee")), lire_date(request.form.get("depart"))
+        nom, tel = (request.form.get("nom") or "").strip(), (request.form.get("telephone") or "").strip()
+        if not (arrivee and depart and depart > arrivee and nom and tel):
+            erreur = "Dates, nom et téléphone sont obligatoires."
+        elif not m.disponible(arrivee, depart):
+            erreur = "Ces dates sont déjà prises."
+        else:
+            devis = m.devis(arrivee, depart, g.parametres.acompte_pct)
+            total = entier(request.form.get("total"), devis["total"]) or devis["total"]
+            r = Reservation(numero=numero_demande(), maison=m, arrivee=arrivee, depart=depart, nom=nom, telephone=tel,
+                            email=(request.form.get("email") or "").strip(), voyageurs=entier(request.form.get("voyageurs"), 2),
+                            statut=request.form.get("statut") if request.form.get("statut") in STATUTS else "confirmee",
+                            total=total, acompte=int(round(total * g.parametres.acompte_pct / 100.0)),
+                            note_interne=(request.form.get("note_interne") or "").strip(), langue="fr")
+            db.session.add(r)
+            db.session.commit()
+            flash("Réservation créée.", "ok")
+            return redirect(url_for("admin_reservation", reservation_id=r.id))
+    return render_template("admin/reservation_nouvelle.html", maisons=maisons, erreur=erreur)
+
+
+# --- Avis ----------------------------------------------------------------------
+
+@app.route("/admin/avis", methods=["GET", "POST"])
+@connexion_requise
+@admin_requis
+def admin_avis():
+    if request.method == "POST":
+        action = request.form.get("action")
+        if action == "ajouter":
+            m = db.session.get(Maison, entier(request.form.get("maison_id")))
+            if m and request.form.get("auteur"):
+                db.session.add(Avis(maison=m, auteur=request.form.get("auteur").strip(), ville=(request.form.get("ville") or "").strip(),
+                                    periode=(request.form.get("periode") or "").strip(), note=max(1, min(10, entier(request.form.get("note"), 8))),
+                                    texte=(request.form.get("texte") or "").strip(), approuve=True))
+        else:
+            a = db.session.get(Avis, entier(request.form.get("id")))
+            if a:
+                if action == "approuver":
+                    a.approuve = True
+                elif action == "masquer":
+                    a.approuve = False
+                elif action == "supprimer":
+                    db.session.delete(a)
+        db.session.commit()
+        return redirect(url_for("admin_avis"))
+    avis = Avis.query.order_by(Avis.approuve, Avis.cree_le.desc()).all()
+    return render_template("admin/avis.html", avis=avis, maisons=Maison.query.order_by(Maison.titre).all())
+
+
+@app.route("/maison/<slug>/avis", methods=["POST"])
+def deposer_avis(slug):
+    """Un voyageur laisse un avis ; il est publie apres relecture."""
+    m = Maison.query.filter_by(slug=slug, actif=True).first_or_404()
+    auteur = (request.form.get("auteur") or "").strip()
+    texte = (request.form.get("texte") or "").strip()
+    if auteur and texte:
+        db.session.add(Avis(maison=m, auteur=auteur[:120], ville=(request.form.get("ville") or "").strip()[:120],
+                            periode=date.today().strftime("%Y-%m"), note=max(1, min(10, entier(request.form.get("note"), 8))),
+                            texte=texte[:2000], approuve=False))
+        db.session.commit()
+        flash({"fr": "Merci ! Votre avis sera publié après relecture.", "ar": "شكراً! سيُنشر تقييمك بعد المراجعة.",
+               "en": "Thank you! Your review will appear after moderation."}[g.langue], "ok")
+    return redirect(url_for("fiche", slug=m.slug) + "#avis")
+
+
+# --- Experiences et quartiers ------------------------------------------------
+
+@app.route("/admin/experiences", methods=["GET", "POST"])
+@connexion_requise
+@admin_requis
+def admin_experiences():
+    if request.method == "POST":
+        f = request.form
+        e = db.session.get(Experience, entier(f.get("id"))) if f.get("id") else None
+        if f.get("action") == "supprimer" and e:
+            db.session.delete(e)
+        else:
+            if e is None:
+                e = Experience(cle=slugifier(f.get("cle") or f.get("titre")))
+                db.session.add(e)
+            for champ in ("titre", "titre_ar", "titre_en", "categorie", "duree", "prix", "texte", "texte_ar", "texte_en", "quartier_cle"):
+                setattr(e, champ, (f.get(champ) or "").strip())
+            e.ordre = entier(f.get("ordre"), 0)
+            e.actif = bool(f.get("actif"))
+            try:
+                e.lat, e.lng = float(f.get("lat") or 36.848), float(f.get("lng") or 11.094)
+            except ValueError:
+                pass
+        db.session.commit()
+        return redirect(url_for("admin_experiences"))
+    return render_template("admin/experiences.html", experiences=Experience.query.order_by(Experience.ordre).all(),
+                           quartiers=Quartier.query.order_by(Quartier.ordre).all(),
+                           edition=db.session.get(Experience, entier(request.args.get("id"))) if request.args.get("id") else None)
+
+
+@app.route("/admin/quartiers", methods=["GET", "POST"])
+@connexion_requise
+@admin_requis
+def admin_quartiers():
+    if request.method == "POST":
+        f = request.form
+        q = db.session.get(Quartier, entier(f.get("id"))) if f.get("id") else None
+        if q is None:
+            q = Quartier(cle=slugifier(f.get("cle") or f.get("nom")), nom=(f.get("nom") or "Quartier").strip())
+            db.session.add(q)
+        for champ in ("nom", "nom_ar", "nom_en", "description"):
+            setattr(q, champ, (f.get(champ) or "").strip())
+        q.cote_x, q.cote_y, q.ordre = entier(f.get("cote_x"), 500), entier(f.get("cote_y"), 300), entier(f.get("ordre"), 0)
+        try:
+            q.lat, q.lng = float(f.get("lat") or 36.848), float(f.get("lng") or 11.094)
+        except ValueError:
+            pass
+        db.session.commit()
+        return redirect(url_for("admin_quartiers"))
+    return render_template("admin/quartiers.html", quartiers=Quartier.query.order_by(Quartier.ordre).all(),
+                           maisons=Maison.query.all())
+
+
+# --- Demandes de proprietaires, utilisateurs, parametres --------------------
+
+@app.route("/admin/proprietaires", methods=["GET", "POST"])
+@connexion_requise
+@admin_requis
+def admin_demandes_proprio():
+    if request.method == "POST":
+        d = db.session.get(DemandeProprietaire, entier(request.form.get("id")))
+        if d:
+            d.traite = request.form.get("action") == "traiter"
+            db.session.commit()
+        return redirect(url_for("admin_demandes_proprio"))
+    return render_template("admin/demandes_proprio.html",
+                           demandes=DemandeProprietaire.query.order_by(DemandeProprietaire.traite, DemandeProprietaire.cree_le.desc()).all())
+
+
+@app.route("/admin/utilisateurs", methods=["GET", "POST"])
+@connexion_requise
+@admin_requis
+def admin_utilisateurs():
+    erreur = None
+    if request.method == "POST":
+        f = request.form
+        action = f.get("action")
+        u = db.session.get(Utilisateur, entier(f.get("id"))) if f.get("id") else None
+        if action == "supprimer" and u and u.id != g.utilisateur.id:
+            for m in u.maisons:
+                m.utilisateur_id = None
+            db.session.delete(u)
+        elif action in ("creer", "modifier"):
+            email = (f.get("email") or "").strip().lower()
+            if not email:
+                erreur = "L'e-mail est obligatoire."
+            else:
+                if u is None:
+                    if Utilisateur.query.filter(func.lower(Utilisateur.email) == email).first():
+                        erreur = "Cet e-mail existe déjà."
+                    elif len(f.get("mot_de_passe") or "") < 8:
+                        erreur = "Mot de passe : 8 caractères minimum."
+                    else:
+                        u = Utilisateur(email=email, mot_de_passe=generate_password_hash(f.get("mot_de_passe")))
+                        db.session.add(u)
+                if u and not erreur:
+                    u.email, u.nom = email, (f.get("nom") or "").strip()
+                    u.role = "proprietaire" if f.get("role") == "proprietaire" else "admin"
+                    u.actif = bool(f.get("actif")) or u.id == g.utilisateur.id
+                    if f.get("mot_de_passe") and len(f.get("mot_de_passe")) >= 8:
+                        u.mot_de_passe = generate_password_hash(f.get("mot_de_passe"))
+        if not erreur:
+            db.session.commit()
+            return redirect(url_for("admin_utilisateurs"))
+    return render_template("admin/utilisateurs.html", utilisateurs=Utilisateur.query.order_by(Utilisateur.role, Utilisateur.nom).all(), erreur=erreur)
+
+
+@app.route("/admin/parametres", methods=["GET", "POST"])
+@connexion_requise
+def admin_parametres():
+    p = g.parametres
+    erreur = None
+    if request.method == "POST":
+        if request.form.get("action") == "mot_de_passe":
+            u = g.utilisateur
+            if not u.verifier(request.form.get("actuel")):
+                erreur = "Mot de passe actuel incorrect."
+            elif len(request.form.get("nouveau") or "") < 8:
+                erreur = "Le nouveau mot de passe doit faire 8 caractères au moins."
+            elif request.form.get("nouveau") != request.form.get("confirmation"):
+                erreur = "Les deux saisies ne correspondent pas."
+            else:
+                u.mot_de_passe = generate_password_hash(request.form.get("nouveau"))
+                db.session.commit()
+                flash("Mot de passe modifié.", "ok")
+                return redirect(url_for("admin_parametres"))
+        elif g.utilisateur.role == "admin":
+            for champ in ("nom_site", "whatsapp", "telephone", "email", "adresse", "instagram", "facebook", "rib", "d17",
+                          "notification_email", "google_analytics_id", "pixel_meta_id"):
+                setattr(p, champ, (request.form.get(champ) or "").strip())
+            p.commission = max(0, min(100, entier(request.form.get("commission"), 12)))
+            p.acompte_pct = max(0, min(100, entier(request.form.get("acompte_pct"), 30)))
+            db.session.commit()
+            flash("Paramètres enregistrés.", "ok")
+            return redirect(url_for("admin_parametres"))
+    return render_template("admin/parametres.html", p=p, erreur=erreur)
+
+
+@app.route("/admin/export/reservations.csv")
+@connexion_requise
+def admin_export_csv():
+    import csv
+    import io
+    tampon = io.StringIO()
+    w = csv.writer(tampon, delimiter=";")
+    w.writerow(["Numéro", "Maison", "Arrivée", "Départ", "Nuits", "Voyageurs", "Nom", "Téléphone", "E-mail", "Total DT", "Acompte DT", "Statut", "Créée le"])
+    for r in reservations_visibles().order_by(Reservation.arrivee.desc()).all():
+        w.writerow([r.numero, r.maison.titre, r.arrivee, r.depart, r.nuits, r.voyageurs, r.nom, r.telephone, r.email,
+                    r.total, r.acompte, r.statut, r.cree_le.strftime("%Y-%m-%d %H:%M")])
+    return Response("\ufeff" + tampon.getvalue(), mimetype="text/csv",
+                    headers={"Content-Disposition": "attachment; filename=reservations.csv"})
+
+
+@app.errorhandler(404)
+def page_introuvable(_):
+    return render_template("site/erreur.html", code=404), 404
+
+
+@app.errorhandler(403)
+def interdit(_):
+    return render_template("site/erreur.html", code=403), 403
+
+
+@app.errorhandler(400)
+def mauvaise_requete(e):
+    return render_template("site/erreur.html", code=400, detail=getattr(e, "description", "")), 400
+
+
+if __name__ == "__main__":
+    port = int(os.environ.get("PORT", "5000"))
+    app.run(host="127.0.0.1", port=port, debug=not EN_PRODUCTION)

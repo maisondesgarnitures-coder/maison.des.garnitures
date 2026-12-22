@@ -1,0 +1,28 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Calendrier · {{ m.titre }}{% endblock %}
+{% block contenu %}
+<div class="entete-page"><h1>{{ m.titre }} — calendrier</h1><a class="bouton bouton-ligne" href="{{ url_for('admin_maison_form', maison_id=m.id) }}">← Fiche</a></div>
+<div class="calendrier-admin" id="calendrier" data-url="{{ url_for('api_calendrier', slug=m.slug) }}" data-mois="6"></div>
+<p class="legende"><span class="leg leg-libre">libre</span><span class="leg leg-haute">haute saison / tarif spécial</span><span class="leg leg-occupe">réservé ou bloqué</span></p>
+
+<div class="deux-colonnes">
+  <section class="panneau">
+    <h2>Tarifs spéciaux</h2>
+    <p><small>Prix par nuit sur une période : il remplace le prix de base et celui de la haute saison. Du début à la fin incluse.</small></p>
+    <form method="post" class="ligne-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="tarif">
+      <label>Du<input type="date" name="debut" required></label><label>Au<input type="date" name="fin" required></label><label>Prix DT<input type="number" name="prix" min="0" required></label><label>Libellé<input name="libelle" placeholder="Aïd, Nouvel An…"></label><button class="bouton">Ajouter</button></form>
+    {% if tarifs %}<table><tbody>{% for t_ in tarifs %}<tr><td>{{ t_.debut.strftime('%d/%m/%Y') }} → {{ t_.fin.strftime('%d/%m/%Y') }}</td><td><b>{{ t_.prix }} DT</b></td><td>{{ t_.libelle }}</td><td><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="supprimer_tarif"><input type="hidden" name="id" value="{{ t_.id }}"><button class="bouton bouton-petit bouton-danger">×</button></form></td></tr>{% endfor %}</tbody></table>{% endif %}
+  </section>
+  <section class="panneau">
+    <h2>Dates bloquées</h2>
+    <p><small>Le propriétaire y habite, des travaux… Du début inclus à la fin exclue (jour de « départ »).</small></p>
+    <form method="post" class="ligne-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="bloquer">
+      <label>Du<input type="date" name="debut" required></label><label>Jusqu'au<input type="date" name="fin" required></label><label>Motif<input name="motif"></label><button class="bouton">Bloquer</button></form>
+    {% if blocages %}<table><tbody>{% for b in blocages %}<tr><td>{{ b.debut.strftime('%d/%m/%Y') }} → {{ b.fin.strftime('%d/%m/%Y') }}</td><td>{{ b.motif }}</td><td><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="supprimer_blocage"><input type="hidden" name="id" value="{{ b.id }}"><button class="bouton bouton-petit bouton-danger">×</button></form></td></tr>{% endfor %}</tbody></table>{% endif %}
+  </section>
+</div>
+<section class="panneau">
+  <h2>Réservations à venir</h2>
+  {% if reservations %}<table><thead><tr><th>N°</th><th>Dates</th><th>Client</th><th>Total</th><th>Statut</th></tr></thead><tbody>{% for r in reservations %}<tr><td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}"><code>{{ r.numero }}</code></a></td><td>{{ r.arrivee.strftime('%d/%m/%Y') }} → {{ r.depart.strftime('%d/%m/%Y') }}</td><td>{{ r.nom }}</td><td>{{ prix(r.total) }} DT</td><td><span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></td></tr>{% endfor %}</tbody></table>{% else %}<p class="vide">Aucune.</p>{% endif %}
+</section>
+{% endblock %}

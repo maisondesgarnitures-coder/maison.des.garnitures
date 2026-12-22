@@ -1,0 +1,9 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Maisons proposées{% endblock %}
+{% block contenu %}
+<h1>Maisons proposées par des propriétaires</h1>
+{% if demandes %}<table><thead><tr><th>Reçue</th><th>Propriétaire</th><th>Maison</th><th>Message</th><th></th></tr></thead><tbody>
+{% for d in demandes %}<tr class="{% if d.traite %}ligne-grise{% endif %}"><td><small>{{ d.cree_le.strftime('%d/%m/%Y') }}</small></td><td><b>{{ d.nom }}</b><br><a href="tel:{{ d.telephone }}">{{ d.telephone }}</a>{% if d.email %}<br><a href="mailto:{{ d.email }}">{{ d.email }}</a>{% endif %}</td><td>{{ d.adresse }}</td><td class="texte-avis">{{ d.message }}</td>
+<td><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ d.id }}">{% if d.traite %}<button name="action" value="rouvrir" class="bouton bouton-petit bouton-ligne">Rouvrir</button>{% else %}<a class="bouton bouton-petit bouton-whatsapp" href="https://wa.me/{{ d.telephone | replace(' ', '') | replace('+', '') }}" target="_blank">WhatsApp</a> <button name="action" value="traiter" class="bouton bouton-petit">Traitée</button>{% endif %}</form></td></tr>{% endfor %}</tbody></table>
+{% else %}<p class="vide">Aucune proposition pour l'instant.</p>{% endif %}
+{% endblock %}

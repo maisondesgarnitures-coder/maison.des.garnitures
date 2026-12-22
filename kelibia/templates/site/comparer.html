@@ -1,0 +1,29 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ t('comparer_titre') }} · {{ parametres.nom_site }}{% endblock %}
+{% block contenu %}
+<section class="page-entete"><h1 class="page-titre">{{ t('comparer_titre') }}</h1></section>
+<div data-page-comparer="{{ 'charge' if charge else '' }}">
+{% if maisons %}
+<div class="tableau-defilant">
+<table class="comparatif">
+  <thead><tr><th></th>{% for m in maisons %}<th><a href="{{ url_for('fiche', slug=m.slug) }}"><img src="{{ m.image_url() }}" alt="" width="800" height="560"><b>{{ m.titre_l(langue) }}</b></a><small>{{ m.quartier.nom_l(langue) if m.quartier }}</small></th>{% endfor %}</tr></thead>
+  <tbody>
+    <tr><th>{{ t('a_partir') }}</th>{% for m in maisons %}<td><b>{{ prix(m.prix_base) }}</b> {{ t('tnd') }} {{ t('par_nuit') }}<br><small>{{ t('legende_haute') }} : {{ prix(m.prix_haute) }}</small></td>{% endfor %}</tr>
+    <tr><th>{{ t('chambres') }}</th>{% for m in maisons %}<td>{{ m.chambres }}</td>{% endfor %}</tr>
+    <tr><th>{{ t('couchages') }}</th>{% for m in maisons %}<td>{{ m.couchages }}</td>{% endfor %}</tr>
+    <tr><th>{{ t('sdb') }}</th>{% for m in maisons %}<td>{{ m.sdb }}</td>{% endfor %}</tr>
+    <tr><th>{{ t('min_plage') }}</th>{% for m in maisons %}<td>{{ m.min_plage }} min</td>{% endfor %}</tr>
+    <tr><th>{{ t('sejour_min') }}</th>{% for m in maisons %}<td>{{ m.sejour_min }} {{ t('nuits') }}</td>{% endfor %}</tr>
+    <tr><th>{{ t('avis') }}</th>{% for m in maisons %}<td>{% if m.note_moyenne %}{{ m.note_moyenne }}/10 ({{ m.nb_avis }}){% else %}—{% endif %}</td>{% endfor %}</tr>
+    {% for e in tous_equipements %}<tr><th>{{ equipement(e) }}</th>{% for m in maisons %}<td class="{{ 'oui' if e in m.liste_equipements else 'non' }}">{{ '✓' if e in m.liste_equipements else '—' }}</td>{% endfor %}</tr>{% endfor %}
+    <tr><th></th>{% for m in maisons %}<td><a class="bouton bouton-plein bouton-petit" href="{{ url_for('fiche', slug=m.slug) }}">{{ t('voir') }}</a> <button type="button" class="bouton bouton-ligne bouton-petit comparer-retrait" data-slug="{{ m.slug }}">×</button></td>{% endfor %}</tr>
+  </tbody>
+</table>
+</div>
+{% elif charge %}
+<p class="vide">{{ t('comparer_vide') }}</p>
+{% else %}
+<p class="vide chargement">…</p>
+{% endif %}
+</div>
+{% endblock %}
