@@ -47,5 +47,23 @@
   {% for r in arrivees %}<tr><td><b>{{ date_l(r.arrivee, True) }}</b></td><td>{{ r.maison.titre_l(langue) }}</td><td>{{ r.nom }} · {{ r.voyageurs }} {{ t('voyageurs') | lower }}</td><td>{{ r.nuits }} {{ t('nuits') }}</td><td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}">{{ t('voir') }} →</a></td></tr>{% endfor %}
 </table>
 {% endif %}
-<p class="hote-pied"><a href="{{ url_for('admin_parametres') }}">{{ t('hote_mon_compte') }}</a></p>
+<h2 class="section-titre">{{ t('hote_argent') }}</h2>
+<div class="hote-argent">
+  <div class="hote-chiffre {% if argent.a_recevoir %}est-du{% endif %}"><b>{{ prix(argent.a_recevoir) }} {{ t('tnd') }}</b><span>{{ t('hote_a_recevoir') }}</span></div>
+  <div class="hote-chiffre"><b>{{ prix(argent.a_venir) }} {{ t('tnd') }}</b><span>{{ t('hote_apres_arrivee') }}</span></div>
+  <div class="hote-chiffre"><b>{{ prix(argent.recu) }} {{ t('tnd') }}</b><span>{{ t('hote_recu') }}</span></div>
+</div>
+<p class="hote-explication">{{ t('hote_argent_explication') | format(parametres.commission) }}</p>
+{% if sejours %}
+<table class="hote-table">
+  <thead><tr><th>{{ t('hote_sejour') }}</th><th>{{ t('total_court') }}</th><th>{{ t('hote_encaisse') }}</th><th>{{ t('hote_commission') }}</th><th>{{ t('hote_votre_part') }}</th><th></th></tr></thead>
+  {% for r in sejours %}<tr>
+    <td><b>{{ r.maison.titre_l(langue) }}</b><br><small>{{ date_l(r.arrivee, True) }} → {{ date_l(r.depart, True) }} · {{ r.nom }}</small></td>
+    <td>{{ prix(r.total) }}</td><td>{{ prix(r.encaisse) }}{% if r.solde_arrivee %}<br><small>+ {{ prix(r.solde_arrivee) }} {{ t('hote_sur_place') }}</small>{% endif %}</td>
+    <td>{{ prix(r.commission_montant) }}</td><td><b>{{ prix(r.du_proprietaire) }}</b></td>
+    <td>{% if r.versement_le %}<span class="pastille pastille-publiee">{{ t('hote_verse') }} {{ date_l(r.versement_le.date(), True) }}</span>{% elif r.versement_etat == 'a_verser' %}<span class="pastille pastille-en_validation">{{ t('hote_en_cours') }}</span>{% else %}<span class="pastille pastille-brouillon">{{ t('hote_apres_arrivee_court') }}</span>{% endif %}</td>
+  </tr>{% endfor %}
+</table>
+{% endif %}
+<p class="hote-pied"><a href="{{ url_for('admin_versements') }}">{{ t('hote_tous_versements') }}</a> · <a href="{{ url_for('admin_parametres') }}">{{ t('hote_mon_compte') }}</a></p>
 {% endblock %}

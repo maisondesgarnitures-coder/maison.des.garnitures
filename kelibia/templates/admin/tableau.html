@@ -7,6 +7,7 @@
   <div class="tuile"><b>{{ occupation }} %</b><span>occupation sur 30 jours</span></div>
   <div class="tuile"><b>{{ prix(ca_mois) }} DT</b><span>séjours confirmés ce mois</span></div>
   <a class="tuile" href="{{ url_for('admin_maisons') }}"><b>{{ maisons | length }}</b><span>maisons</span></a>
+  <a class="tuile {% if a_verser %}tuile-alerte{% endif %}" href="{{ url_for('admin_versements') }}"><b>{{ prix(a_verser) }} DT</b><span>{{ 'à verser aux propriétaires' if utilisateur.role == 'admin' else 'à recevoir du site' }}</span></a>
   {% if utilisateur.role == 'admin' %}
   <a class="tuile {% if avis_attente %}tuile-alerte{% endif %}" href="{{ url_for('admin_avis') }}"><b>{{ avis_attente }}</b><span>avis à relire</span></a>
   <a class="tuile {% if annonces_attente %}tuile-alerte{% endif %}" href="{{ url_for('admin_annonces') }}"><b>{{ annonces_attente }}</b><span>annonces à valider</span></a>

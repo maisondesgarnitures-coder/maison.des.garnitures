@@ -17,6 +17,7 @@
     {% if utilisateur.role == 'proprietaire' %}<a href="{{ url_for('hote_espace') }}">Mon espace hôte</a>{% endif %}
     <a href="{{ url_for('admin_reservations') }}" {% if request.endpoint and request.endpoint.startswith('admin_reservation') %}aria-current="page"{% endif %}>Réservations</a>
     <a href="{{ url_for('admin_maisons') }}" {% if request.endpoint in ('admin_maisons', 'admin_maison_form', 'admin_calendrier') %}aria-current="page"{% endif %}>Maisons</a>
+    <a href="{{ url_for('admin_versements') }}" {% if request.endpoint and request.endpoint.startswith('admin_versement') %}aria-current="page"{% endif %}>Versements</a>
     {% if utilisateur.role == 'admin' %}
     <a href="{{ url_for('admin_avis') }}" {% if request.endpoint == 'admin_avis' %}aria-current="page"{% endif %}>Avis</a>
     <a href="{{ url_for('admin_experiences') }}" {% if request.endpoint == 'admin_experiences' %}aria-current="page"{% endif %}>Passeport</a>

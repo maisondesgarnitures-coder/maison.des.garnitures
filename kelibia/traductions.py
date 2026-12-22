@@ -450,6 +450,24 @@ TEXTES = {
     "mail_suivi": ("Suivre ma demande :", "تتبع طلبي:", "Track my request:"),
     "voyageur_s": ("voyageur(s)", "مسافر", "guest(s)"),
 
+    # --- Espace hote : l'argent ---
+    "hote_argent": ("Vos revenus", "إيراداتك", "Your earnings"),
+    "hote_a_recevoir": ("à recevoir maintenant", "للاستلام الآن", "due to you now"),
+    "hote_apres_arrivee": ("après les prochaines arrivées", "بعد الوصولات القادمة", "after upcoming arrivals"),
+    "hote_apres_arrivee_court": ("après l'arrivée", "بعد الوصول", "after check-in"),
+    "hote_recu": ("déjà reçus", "تم استلامها", "already received"),
+    "hote_argent_explication": ("Le client paie le site. Le lendemain de son arrivée, le site garde sa commission de %d %% et vous verse le reste par virement ou D17. Le solde que le client règle sur place vous revient directement.",
+                                "يدفع العميل للموقع. في اليوم التالي لوصوله، يحتفظ الموقع بعمولته %d %% ويحوّل لك الباقي عبر تحويل بنكي أو D17. الباقي الذي يدفعه العميل في المكان يعود إليك مباشرة.",
+                                "The guest pays the site. The day after check-in, the site keeps its %d %% commission and transfers you the rest by bank transfer or D17. The balance the guest pays on site goes straight to you."),
+    "hote_sejour": ("Séjour", "الإقامة", "Stay"),
+    "hote_encaisse": ("Encaissé par le site", "حصّله الموقع", "Collected by the site"),
+    "hote_commission": ("Commission", "العمولة", "Commission"),
+    "hote_votre_part": ("Votre part", "نصيبك", "Your share"),
+    "hote_sur_place": ("sur place", "في المكان", "on site"),
+    "hote_verse": ("Versé le", "حُوّل في", "Paid on"),
+    "hote_en_cours": ("Versement en cours", "التحويل جارٍ", "Payout in progress"),
+    "hote_tous_versements": ("Tous mes versements", "كل تحويلاتي", "All my payouts"),
+
     # --- Pied de page ---
     "pied_texte": ("Dar Kélibia est une petite équipe de Kélibia. Pas une plateforme : une sélection.",
                    "دار قليبية فريق صغير من قليبية. ليست منصة بل اختيار.",

@@ -121,3 +121,11 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 .vignette-grande { width: 220px; aspect-ratio: 10 / 7; object-fit: cover; border-radius: 8px; }
 .decision { margin-top: 10px; display: grid; gap: 8px; } .decision textarea { width: 100%; }
 @media (max-width: 760px) { .annonce-admin { grid-template-columns: 1fr; } .vignette-grande { width: 100%; } }
+
+/* Versements */
+.explication { color: var(--encre-2); max-width: 820px; margin: 0 0 18px; }
+.total-groupe { font-family: var(--sans); font-size: 14px; color: var(--terre); margin-left: 10px; font-weight: 600; }
+.negatif { color: var(--terre); }
+.verser summary { list-style: none; display: inline-block; cursor: pointer; } .verser summary::-webkit-details-marker { display: none; }
+.verser form { margin-top: 8px; display: grid; gap: 6px; min-width: 190px; } .verser label { font-size: 12px; margin: 0; } .verser input { width: 100%; }
+.en-ligne { display: inline; }

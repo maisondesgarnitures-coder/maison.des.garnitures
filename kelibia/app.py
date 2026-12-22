@@ -407,6 +407,11 @@ class Reservation(db.Model):
     paiement_reference = db.Column(db.String(120), default="")
     preuve = db.Column(db.String(200), default="")
     confirmee_le = db.Column(db.DateTime, nullable=True)
+    commission_pct = db.Column(db.Integer, nullable=True)        # figee a la creation, sinon celle des parametres
+    versement_montant = db.Column(db.Integer, nullable=True)     # ce qui a ete reverse au proprietaire
+    versement_le = db.Column(db.DateTime, nullable=True)
+    versement_reference = db.Column(db.String(120), default="")
+    versement_note = db.Column(db.Text, default="")
     cree_le = db.Column(db.DateTime, default=datetime.utcnow)
     modifie_le = db.Column(db.DateTime, default=datetime.utcnow)
 
@@ -431,6 +436,36 @@ class Reservation(db.Model):
     def etape(self):
         """1 demande envoyee, 2 confirmee, 3 paiement recu, 4 sejour termine ; 0 si refusee/annulee."""
         return {"en_attente": 1, "confirmee": 2, "acompte": 3, "terminee": 4}.get(self.statut, 0)
+
+    # --- L'argent : ce que la plateforme encaisse, garde et reverse au proprietaire ---
+    @property
+    def taux_commission(self):
+        if self.commission_pct is not None:
+            return self.commission_pct
+        return g.parametres.commission if getattr(g, "parametres", None) else 12
+
+    @property
+    def encaisse(self):
+        """Ce que le client a reellement verse a la plateforme (acompte ou totalite)."""
+        return self.a_payer if self.statut in ("acompte", "terminee") else 0
+
+    @property
+    def commission_montant(self):
+        return int(round(self.total * self.taux_commission / 100.0))
+
+    @property
+    def du_proprietaire(self):
+        """Encaisse moins la commission. Negatif : le proprietaire, qui a touche le solde sur place, doit la difference."""
+        return self.encaisse - self.commission_montant
+
+    @property
+    def versement_etat(self):
+        """verse | a_verser (le client est arrive, l'argent est la) | a_venir | rien (refusee, annulee, en attente)."""
+        if self.versement_le:
+            return "verse"
+        if self.statut not in ("acompte", "terminee"):
+            return "rien" if self.statut in ("refusee", "annulee", "en_attente") else "a_venir"
+        return "a_verser" if self.arrivee < date.today() else "a_venir"
 
 
 class Avis(db.Model):
@@ -691,7 +726,9 @@ def migrer():
         "parametres": {"annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48"},
         "reservation": {"paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
-                        "preuve": "VARCHAR(200) DEFAULT ''", "confirmee_le": "TIMESTAMP"},
+                        "preuve": "VARCHAR(200) DEFAULT ''", "confirmee_le": "TIMESTAMP",
+                        "commission_pct": "INTEGER", "versement_montant": "INTEGER", "versement_le": "TIMESTAMP",
+                        "versement_reference": "VARCHAR(120) DEFAULT ''", "versement_note": "TEXT DEFAULT ''"},
     }
     with db.engine.begin() as cnx:
         for table, colonnes in manquantes.items():
@@ -943,7 +980,8 @@ def reserver(slug):
                             email=email, message=(request.form.get("message") or "").strip()[:2000],
                             langue=g.langue, total=devis["total"], acompte=devis["acompte"],
                             paiement_choix="total" if request.form.get("paiement_choix") == "total" else "acompte",
-                            mode_paiement="d17" if request.form.get("mode_paiement") == "d17" else "virement")
+                            mode_paiement="d17" if request.form.get("mode_paiement") == "d17" else "virement",
+                            commission_pct=g.parametres.commission)
             db.session.add(r)
             db.session.commit()
             session.setdefault("mes_demandes", [])
@@ -1143,7 +1181,12 @@ def hote_espace():
     arrivees = (Reservation.query.filter(Reservation.maison_id.in_(ids), Reservation.statut.in_(STATUTS_BLOQUANTS),
                                          Reservation.arrivee >= date.today()).order_by(Reservation.arrivee).limit(5).all()
                 if ids else [])
-    return render_template("site/hote_espace.html", annonces=annonces, demandes=demandes, arrivees=arrivees,
+    sejours = (Reservation.query.filter(Reservation.maison_id.in_(ids), Reservation.statut.in_(("acompte", "terminee")))
+               .order_by(Reservation.arrivee.desc()).limit(12).all() if ids else [])
+    argent = {"a_recevoir": sum(r.du_proprietaire for r in sejours if r.versement_etat == "a_verser"),
+              "recu": sum(r.versement_montant or 0 for r in sejours if r.versement_le),
+              "a_venir": sum(r.du_proprietaire for r in sejours if r.versement_etat == "a_venir")}
+    return render_template("site/hote_espace.html", annonces=annonces, demandes=demandes, arrivees=arrivees, sejours=sejours, argent=argent,
                            manques_annonce=manques_annonce, etape_suivante_incomplete=etape_suivante_incomplete)
 
 
@@ -1545,7 +1588,9 @@ def admin_tableau():
     avis_attente = Avis.query.filter_by(approuve=False).count() if g.utilisateur.role == "admin" else 0
     demandes_proprio = DemandeProprietaire.query.filter_by(traite=False).count() if g.utilisateur.role == "admin" else 0
     annonces_attente = Maison.query.filter_by(statut="en_validation").count() if g.utilisateur.role == "admin" else 0
-    return render_template("admin/tableau.html", maisons=maisons, en_attente=en_attente, arrivees=arrivees,
+    a_verser = sum(r.du_proprietaire for r in reservations_visibles().filter(Reservation.statut.in_(("acompte", "terminee")), Reservation.versement_le.is_(None)).all()
+                   if r.versement_etat == "a_verser")
+    return render_template("admin/tableau.html", maisons=maisons, en_attente=en_attente, arrivees=arrivees, a_verser=a_verser,
                            occupation=int(round(100.0 * nuits_prises / nuits_possibles)), ca_mois=ca_mois,
                            avis_attente=avis_attente, demandes_proprio=demandes_proprio, annonces_attente=annonces_attente)
 
@@ -1834,7 +1879,7 @@ def admin_reservation_nouvelle():
             r = Reservation(numero=numero_demande(), maison=m, arrivee=arrivee, depart=depart, nom=nom, telephone=tel,
                             email=(request.form.get("email") or "").strip(), voyageurs=entier(request.form.get("voyageurs"), 2),
                             statut=request.form.get("statut") if request.form.get("statut") in STATUTS else "confirmee",
-                            total=total, acompte=int(round(total * g.parametres.acompte_pct / 100.0)),
+                            total=total, acompte=int(round(total * g.parametres.acompte_pct / 100.0)), commission_pct=g.parametres.commission,
                             note_interne=(request.form.get("note_interne") or "").strip(), langue="fr")
             db.session.add(r)
             db.session.commit()
@@ -2057,6 +2102,119 @@ def admin_parametres():
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))
     return render_template("admin/parametres.html", p=p, erreur=erreur)
+
+
+def cle_proprietaire(m):
+    """Un proprietaire = un compte hote s'il y en a un, sinon le nom saisi sur la maison."""
+    if m.utilisateur_id:
+        return "u%d" % m.utilisateur_id
+    return "n:" + (m.proprietaire or "?")
+
+
+def nom_proprietaire(m):
+    if m.utilisateur_id and m.utilisateur:
+        return m.utilisateur.nom or m.utilisateur.email
+    return m.proprietaire or "Propriétaire non renseigné"
+
+
+@app.route("/admin/versements")
+@connexion_requise
+def admin_versements():
+    """Ce que la plateforme doit reverser aux proprietaires, sejour par sejour, et par proprietaire."""
+    vue = request.args.get("vue", "a_verser")
+    if vue not in ("a_verser", "verse", "a_venir", "proprietaires"):
+        vue = "a_verser"
+    toutes = (reservations_visibles().filter(Reservation.statut.in_(("confirmee", "acompte", "terminee")))
+              .order_by(Reservation.arrivee.desc()).all())
+    par_etat = {"a_verser": [], "verse": [], "a_venir": []}
+    for r in toutes:
+        e = r.versement_etat
+        if e in par_etat:
+            par_etat[e].append(r)
+    par_etat["a_verser"].sort(key=lambda r: r.arrivee)
+    par_etat["a_venir"].sort(key=lambda r: r.arrivee)
+    par_etat["verse"].sort(key=lambda r: r.versement_le, reverse=True)
+    debut_mois = date.today().replace(day=1)
+    totaux = {
+        "a_verser": sum(r.du_proprietaire for r in par_etat["a_verser"]),
+        "verse_mois": sum(r.versement_montant or 0 for r in par_etat["verse"] if r.versement_le and r.versement_le.date() >= debut_mois),
+        "commission_mois": sum(r.commission_montant for r in toutes if r.encaisse and r.arrivee >= debut_mois),
+        "a_venir": sum(r.du_proprietaire for r in par_etat["a_venir"] if r.encaisse),
+    }
+    groupes = {}
+    for r in par_etat["a_verser"]:
+        cle = cle_proprietaire(r.maison)
+        grp = groupes.setdefault(cle, {"cle": cle, "nom": nom_proprietaire(r.maison), "whatsapp": r.maison.proprietaire_whatsapp,
+                                       "telephone": r.maison.utilisateur.telephone if r.maison.utilisateur_id and r.maison.utilisateur else "",
+                                       "lignes": [], "total": 0})
+        grp["lignes"].append(r)
+        grp["total"] += r.du_proprietaire
+    groupes = sorted(groupes.values(), key=lambda x: -x["total"])
+    return render_template("admin/versements.html", vue=vue, lignes=par_etat.get(vue, []), compteurs={k: len(v) for k, v in par_etat.items()},
+                           totaux=totaux, groupes=groupes, aujourd_hui=date.today())
+
+
+@app.route("/admin/versements/<int:reservation_id>", methods=["POST"])
+@admin_requis
+def admin_versement(reservation_id):
+    r = db.session.get(Reservation, reservation_id) or abort(404)
+    action = request.form.get("action")
+    if action == "annuler":
+        r.versement_montant = None
+        r.versement_le = None
+        r.versement_reference = ""
+        flash("Versement annulé, le séjour repasse dans « à verser ».", "ok")
+    else:
+        if r.commission_pct is None:
+            r.commission_pct = g.parametres.commission
+        r.versement_montant = entier(request.form.get("montant"), r.du_proprietaire)
+        quand = lire_date(request.form.get("date")) or date.today()
+        r.versement_le = datetime.combine(quand, datetime.min.time())
+        r.versement_reference = (request.form.get("reference") or "").strip()[:120]
+        r.versement_note = (request.form.get("note") or "").strip()[:2000]
+        flash("Versement enregistré pour %s." % r.numero, "ok")
+    r.modifie_le = datetime.utcnow()
+    db.session.commit()
+    return redirect(request.form.get("retour") or url_for("admin_versements"))
+
+
+@app.route("/admin/versements/proprietaire", methods=["POST"])
+@admin_requis
+def admin_versement_groupe():
+    """Un seul virement pour tous les sejours a verser d'un proprietaire."""
+    cle = request.form.get("cle") or ""
+    reference = (request.form.get("reference") or "").strip()[:120]
+    quand = lire_date(request.form.get("date")) or date.today()
+    n = 0
+    for r in Reservation.query.filter(Reservation.statut.in_(("acompte", "terminee")), Reservation.versement_le.is_(None)).all():
+        if cle_proprietaire(r.maison) == cle and r.versement_etat == "a_verser":
+            if r.commission_pct is None:
+                r.commission_pct = g.parametres.commission
+            r.versement_montant = r.du_proprietaire
+            r.versement_le = datetime.combine(quand, datetime.min.time())
+            r.versement_reference = reference
+            r.modifie_le = datetime.utcnow()
+            n += 1
+    db.session.commit()
+    flash("%d séjour(s) marqué(s) versés." % n, "ok")
+    return redirect(url_for("admin_versements", vue="verse"))
+
+
+@app.route("/admin/versements/releve.csv")
+@connexion_requise
+def admin_versements_csv():
+    import csv
+    import io
+    tampon = io.StringIO()
+    w = csv.writer(tampon, delimiter=";")
+    w.writerow(["Numéro", "Maison", "Propriétaire", "Arrivée", "Départ", "Total DT", "Encaissé DT", "Commission %", "Commission DT",
+                "Dû au propriétaire DT", "Versé DT", "Versé le", "Référence"])
+    for r in reservations_visibles().filter(Reservation.statut.in_(("acompte", "terminee"))).order_by(Reservation.arrivee).all():
+        w.writerow([r.numero, r.maison.titre, nom_proprietaire(r.maison), r.arrivee, r.depart, r.total, r.encaisse, r.taux_commission,
+                    r.commission_montant, r.du_proprietaire, r.versement_montant or "", r.versement_le.date() if r.versement_le else "",
+                    r.versement_reference])
+    return Response("\ufeff" + tampon.getvalue(), mimetype="text/csv; charset=utf-8",
+                    headers={"Content-Disposition": "attachment; filename=versements.csv"})
 
 
 @app.route("/admin/export/reservations.csv")

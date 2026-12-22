@@ -1,0 +1,67 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Versements aux propriétaires{% endblock %}
+{% block contenu %}
+<div class="entete-page"><h1>Versements aux propriétaires</h1><a class="bouton bouton-ligne" href="{{ url_for('admin_versements_csv') }}">Relevé CSV</a></div>
+<p class="explication">Tout paiement d'un client arrive sur le compte du site. Après l'arrivée du client, vous gardez la commission et reversez le reste au propriétaire. Un séjour devient « à verser » le lendemain de l'arrivée, quand le paiement est marqué reçu.</p>
+<div class="tuiles">
+  <div class="tuile {% if totaux.a_verser > 0 %}tuile-alerte{% endif %}"><b>{{ prix(totaux.a_verser) }} DT</b><span>à verser maintenant · {{ compteurs.a_verser }} séjour(s)</span></div>
+  <div class="tuile"><b>{{ prix(totaux.a_venir) }} DT</b><span>à verser après les arrivées à venir</span></div>
+  <div class="tuile"><b>{{ prix(totaux.verse_mois) }} DT</b><span>versés ce mois</span></div>
+  <div class="tuile"><b>{{ prix(totaux.commission_mois) }} DT</b><span>votre commission ce mois</span></div>
+</div>
+<nav class="onglets-admin">
+  <a href="{{ url_for('admin_versements', vue='a_verser') }}" {% if vue == 'a_verser' %}aria-current="page"{% endif %}>À verser <small>{{ compteurs.a_verser }}</small></a>
+  {% if utilisateur.role == 'admin' %}<a href="{{ url_for('admin_versements', vue='proprietaires') }}" {% if vue == 'proprietaires' %}aria-current="page"{% endif %}>Par propriétaire <small>{{ groupes | length }}</small></a>{% endif %}
+  <a href="{{ url_for('admin_versements', vue='a_venir') }}" {% if vue == 'a_venir' %}aria-current="page"{% endif %}>À venir <small>{{ compteurs.a_venir }}</small></a>
+  <a href="{{ url_for('admin_versements', vue='verse') }}" {% if vue == 'verse' %}aria-current="page"{% endif %}>Versés <small>{{ compteurs.verse }}</small></a>
+</nav>
+
+{% if vue == 'proprietaires' %}
+  {% if groupes %}
+  {% for grp in groupes %}
+  <section class="panneau">
+    <div class="entete-page"><h2>{{ grp.nom }} <small class="total-groupe">{{ prix(grp.total) }} DT à verser</small></h2>
+      {% if grp.whatsapp or grp.telephone %}<small>{{ grp.whatsapp or grp.telephone }}</small>{% endif %}</div>
+    <table>
+      <thead><tr><th>N°</th><th>Maison</th><th>Séjour</th><th>Total</th><th>Encaissé</th><th>Commission</th><th>Dû</th></tr></thead>
+      <tbody>{% for r in grp.lignes %}<tr>
+        <td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}"><code>{{ r.numero }}</code></a></td><td>{{ r.maison.titre }}</td>
+        <td>{{ r.arrivee.strftime('%d/%m') }} → {{ r.depart.strftime('%d/%m/%Y') }}</td><td>{{ prix(r.total) }} DT</td><td>{{ prix(r.encaisse) }} DT</td>
+        <td>{{ r.taux_commission }} % · {{ prix(r.commission_montant) }} DT</td><td><b>{{ prix(r.du_proprietaire) }} DT</b></td></tr>{% endfor %}</tbody>
+    </table>
+    <form method="post" action="{{ url_for('admin_versement_groupe') }}" class="ligne-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="cle" value="{{ grp.cle }}">
+      <label>Date du virement<input type="date" name="date" value="{{ aujourd_hui }}"></label>
+      <label class="champ-large">Référence (virement, D17, espèces…)<input name="reference" placeholder="Virement du {{ aujourd_hui.strftime('%d/%m') }}"></label>
+      <button class="bouton">Marquer les {{ grp.lignes | length }} séjour(s) versés · {{ prix(grp.total) }} DT</button>
+    </form>
+  </section>
+  {% endfor %}
+  {% else %}<p class="vide">Rien à verser pour le moment.</p>{% endif %}
+
+{% elif lignes %}
+<table>
+  <thead><tr><th>N°</th><th>Maison · propriétaire</th><th>Séjour</th><th>Total</th><th>Encaissé</th><th>Commission</th><th>Dû au propriétaire</th><th>{{ 'Versé' if vue == 'verse' else '' }}</th></tr></thead>
+  <tbody>{% for r in lignes %}<tr>
+    <td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}"><code>{{ r.numero }}</code></a><br><small>{{ r.nom }}</small></td>
+    <td>{{ r.maison.titre }}<br><small>{{ r.maison.proprietaire or (r.maison.utilisateur.nom if r.maison.utilisateur) or '' }}</small></td>
+    <td>{{ r.arrivee.strftime('%d/%m') }} → {{ r.depart.strftime('%d/%m/%Y') }}<br><small>{{ r.nuits }} nuits</small></td>
+    <td>{{ prix(r.total) }} DT<br><small>{{ 'tout payé' if r.paiement_choix == 'total' else 'acompte' }}{% if r.solde_arrivee %} · {{ prix(r.solde_arrivee) }} DT sur place{% endif %}</small></td>
+    <td>{% if r.encaisse %}{{ prix(r.encaisse) }} DT{% else %}<small>pas encore reçu</small>{% endif %}</td>
+    <td>{{ r.taux_commission }} %<br><small>{{ prix(r.commission_montant) }} DT</small></td>
+    <td>{% if r.du_proprietaire >= 0 %}<b>{{ prix(r.du_proprietaire) }} DT</b>{% else %}<b class="negatif">{{ prix(-r.du_proprietaire) }} DT</b><br><small>à recevoir du propriétaire</small>{% endif %}</td>
+    <td>
+      {% if vue == 'verse' %}{{ prix(r.versement_montant or 0) }} DT<br><small>{{ r.versement_le.strftime('%d/%m/%Y') }}{% if r.versement_reference %} · {{ r.versement_reference }}{% endif %}</small>
+        {% if utilisateur.role == 'admin' %}<form method="post" action="{{ url_for('admin_versement', reservation_id=r.id) }}" class="en-ligne"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="annuler"><input type="hidden" name="retour" value="{{ url_for('admin_versements', vue='verse') }}"><button class="lien-discret" type="submit">annuler</button></form>{% endif %}
+      {% elif vue == 'a_verser' and utilisateur.role == 'admin' %}
+        <details class="verser"><summary class="bouton bouton-petit">Verser</summary>
+          <form method="post" action="{{ url_for('admin_versement', reservation_id=r.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+            <label>Montant versé (DT)<input type="number" name="montant" value="{{ r.du_proprietaire }}"></label>
+            <label>Date<input type="date" name="date" value="{{ aujourd_hui }}"></label>
+            <label>Référence<input name="reference" placeholder="Virement, D17, espèces…"></label>
+            <button class="bouton bouton-petit">Enregistrer</button>
+          </form></details>
+      {% elif vue == 'a_venir' %}<small>{% if r.statut == 'confirmee' %}paiement attendu{% else %}arrivée le {{ r.arrivee.strftime('%d/%m') }}{% endif %}</small>{% endif %}
+    </td></tr>{% endfor %}</tbody>
+</table>
+{% else %}<p class="vide">{% if vue == 'a_verser' %}Rien à verser pour le moment.{% elif vue == 'verse' %}Aucun versement enregistré.{% else %}Aucun séjour à venir avec un paiement.{% endif %}</p>{% endif %}
+{% endblock %}

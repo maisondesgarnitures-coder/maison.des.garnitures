@@ -12,6 +12,11 @@
       <dt>Paiement</dt><dd>Souhaite payer <b>{{ 'la totalité' if r.paiement_choix == 'total' else "l'acompte" }}</b> ({{ prix(r.a_payer) }} DT) par <b>{{ 'D17 / Flouci' if r.mode_paiement == 'd17' else 'virement bancaire' }}</b>
         {% if r.statut == 'confirmee' %}<br>À régler avant le {{ r.limite_paiement(parametres.delai_paiement_h).strftime('%d/%m/%Y %H:%M') }}{% endif %}
         {% if r.paiement_declare_le %}<br><span class="statut statut-acompte">Le client déclare avoir payé</span> le {{ r.paiement_declare_le.strftime('%d/%m/%Y à %H:%M') }}{% if r.paiement_reference %} · réf. <code>{{ r.paiement_reference }}</code>{% endif %}{% if r.preuve %} · <a href="{{ url_for('admin_preuve', reservation_id=r.id) }}" target="_blank" rel="noopener">voir le reçu</a>{% endif %}{% endif %}</dd>
+      <dt>Propriétaire</dt><dd>Commission {{ r.taux_commission }} % = <b>{{ prix(r.commission_montant) }} DT</b>
+        {% if r.versement_le %}· versé <b>{{ prix(r.versement_montant or 0) }} DT</b> le {{ r.versement_le.strftime('%d/%m/%Y') }}{% if r.versement_reference %} ({{ r.versement_reference }}){% endif %}
+        {% elif r.versement_etat == 'a_verser' %}· <b>{{ prix(r.du_proprietaire) }} DT</b> à verser maintenant → <a href="{{ url_for('admin_versements') }}">Versements</a>
+        {% elif r.encaisse %}· {{ prix(r.du_proprietaire) }} DT à verser après l'arrivée
+        {% else %}· à verser après l'arrivée, une fois le paiement reçu{% endif %}</dd>
       {% if r.message %}<dt>Message</dt><dd class="message-client">{{ r.message }}</dd>{% endif %}
       <dt>Reçue</dt><dd>{{ r.cree_le.strftime('%d/%m/%Y à %H:%M') }} · modifiée {{ r.modifie_le.strftime('%d/%m/%Y %H:%M') }}</dd>
     </dl>
