@@ -96,6 +96,16 @@ EQUIPEMENTS = {
     "tv": ("Télévision", "تلفاز", "TV"),
     "ventilo": ("Ventilateurs", "مراوح", "Fans"),
     "four_pain": ("Four à pain traditionnel", "فرن تقليدي", "Traditional bread oven"),
+    "lave_vaisselle": ("Lave-vaisselle", "غسالة صحون", "Dishwasher"),
+    "chauffage": ("Chauffage", "تدفئة", "Heating"),
+    "cafe": ("Machine à café", "آلة قهوة", "Coffee machine"),
+    "seche_cheveux": ("Sèche-cheveux", "مجفف شعر", "Hair dryer"),
+    "fer": ("Fer à repasser", "مكواة", "Iron"),
+    "micro_ondes": ("Micro-ondes", "ميكروويف", "Microwave"),
+    "congelateur": ("Congélateur", "مجمّد", "Freezer"),
+    "plain_pied": ("Accès de plain-pied", "دخول دون درج", "Step-free access"),
+    "coffre": ("Coffre-fort", "خزنة", "Safe"),
+    "douche_ext": ("Douche extérieure", "دش خارجي", "Outdoor shower"),
 }
 
 # Les ambiances (recherche « par envie »). Les cles correspondent aux
