@@ -593,7 +593,22 @@ def lien_whatsapp(numero, texte):
 
 
 def envoyer_courriel(destinataire, sujet, corps):
-    """Envoi SMTP si configure, sinon on se contente de consigner."""
+    """Envoi par le service e-mail de l'hebergeur (AMPLE_EMAIL_*) ou par SMTP ; sinon on se contente de consigner."""
+    if not destinataire:
+        return False
+    url_ample, jeton_ample = os.environ.get("AMPLE_EMAIL_URL"), os.environ.get("AMPLE_EMAIL_TOKEN")
+    if url_ample and jeton_ample:
+        charge = json.dumps({"to": [destinataire], "subject": sujet, "text": corps,
+                             "from": os.environ.get("AMPLE_EMAIL_FROM") or None,
+                             "idempotency_key": "dk-" + hashlib.sha256((destinataire + sujet + corps).encode()).hexdigest()[:32]}).encode()
+        req = Request(url_ample, data=charge, method="POST",
+                      headers={"Authorization": "Bearer " + jeton_ample, "Content-Type": "application/json"})
+        try:
+            with urlopen(req, timeout=15) as rep:
+                return 200 <= rep.status < 300
+        except Exception as e:  # pragma: no cover - depend du reseau
+            app.logger.warning("Echec courriel (service hebergeur) : %s", e)
+            return False
     hote = os.environ.get("SMTP_HOTE")
     utilisateur = os.environ.get("SMTP_UTILISATEUR")
     mdp = os.environ.get("SMTP_MOTDEPASSE")
@@ -727,7 +742,14 @@ def injecter():
         }[g.langue]
         return "%d %s %d" % (d.day, mois[d.month - 1], d.year) if longue else "%d %s" % (d.day, mois[d.month - 1])
 
-    return dict(t=t, prix=prix, equipement=equipement, type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
+    def wa_hote(r):
+        """Lien WhatsApp vers le proprietaire avec le message Accepter / Refuser de cette demande."""
+        m = r.maison
+        numero = m.proprietaire_whatsapp or (m.utilisateur.telephone if m.utilisateur_id and m.utilisateur else "") or ""
+        numero = re.sub(r"\D", "", numero)
+        return lien_whatsapp(numero, message_hote(r)) if numero else ""
+
+    return dict(wa_hote=wa_hote, t=t, prix=prix, equipement=equipement, type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,

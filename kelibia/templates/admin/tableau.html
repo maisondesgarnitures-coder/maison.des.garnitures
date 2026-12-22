@@ -23,8 +23,9 @@
     <tbody>{% for r in en_attente %}<tr>
       <td><code>{{ r.numero }}</code></td><td>{{ r.maison.titre }}</td><td>{{ r.arrivee.strftime('%d/%m') }} → {{ r.depart.strftime('%d/%m/%Y') }} ({{ r.nuits }} n.)</td>
       <td>{{ r.nom }}<br><small>{{ r.telephone }}</small></td><td>{{ prix(r.total) }} DT</td><td><small>{{ r.cree_le.strftime('%d/%m %H:%M') }}</small></td>
-      <td><a class="bouton bouton-petit" href="{{ url_for('admin_reservation', reservation_id=r.id) }}">Traiter</a></td></tr>{% endfor %}</tbody>
+      <td class="actions-cellule">{% set wa = wa_hote(r) %}{% if wa %}<a class="bouton bouton-petit bouton-whatsapp" href="{{ wa }}" target="_blank" rel="noopener" title="Envoyer au propriétaire les liens Accepter / Refuser">WhatsApp hôte</a>{% endif %}<a class="bouton bouton-petit" href="{{ url_for('admin_reservation', reservation_id=r.id) }}">Traiter</a></td></tr>{% endfor %}</tbody>
   </table>
+  <p class="explication">Pour chaque demande, le propriétaire doit confirmer que la maison est bien libre (il reçoit peut-être des réservations par téléphone ou Facebook). Le bouton <b>WhatsApp hôte</b> lui envoie le résumé et deux liens : Accepter ou Refuser. Dès qu'il clique, le client est prévenu.</p>
   {% else %}<p class="vide">Rien à traiter. Profitez de la plage.</p>{% endif %}
 </section>
 

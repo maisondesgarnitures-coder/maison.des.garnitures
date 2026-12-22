@@ -135,3 +135,6 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 .etapes-ical { margin: 10px 0 0; padding-left: 18px; color: var(--encre-2); font-size: 14px; line-height: 1.6; }
 .sync-ok { color: var(--olive); } .sync-erreur { color: var(--terre); }
 .message-hote { white-space: pre-wrap; background: var(--papier-2, #f5f3ee); border-radius: 8px; padding: 12px; font-size: 13.5px; }
+
+.actions-cellule { white-space: nowrap; } .actions-cellule .bouton + .bouton { margin-left: 6px; }
+.bouton-whatsapp.bouton-petit { background: #25d366; color: #fff; border-color: #25d366; }
