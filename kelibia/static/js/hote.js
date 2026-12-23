@@ -73,6 +73,19 @@
     if (moins) moins.addEventListener("click", function () { input.stepDown(); input.dispatchEvent(new Event("change")); });
     if (plus) plus.addEventListener("click", function () { input.stepUp(); input.dispatchEvent(new Event("change")); });
   });
+  // Les lignes « Chambre n » du tableau des lits suivent le nombre de chambres
+  var tableLits = $("#lits-hote"), champChambres = $("input[name=chambres]");
+  if (tableLits && champChambres) {
+    function majLits() {
+      var n = parseInt(champChambres.value, 10) || 0;
+      $$(".lit-ligne[data-n]", tableLits).forEach(function (tr) {
+        var i = parseInt(tr.getAttribute("data-n"), 10);
+        if (i > 0) tr.hidden = i > n;
+      });
+    }
+    champChambres.addEventListener("change", majLits);
+    champChambres.addEventListener("input", majLits);
+  }
 
   /* --- Etape « photos » : apercu avant envoi, glisser-deposer ------------ */
   var depot = $("#depot"), entree = $("#photos-input");

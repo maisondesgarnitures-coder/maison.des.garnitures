@@ -71,13 +71,35 @@
       {% endfor %}
       <div class="compteur"><span>{{ t('hote_surface') }}</span><div><input type="number" name="surface" min="0" max="5000" value="{{ m.surface or '' }}" placeholder="—"></div></div>
     </div>
+    <h2 class="sous-titre">{{ t('hote_lits_t') }}</h2>
+    <p class="aide">{{ t('hote_lits_aide') }}</p>
+    <table class="lits-hote" id="lits-hote" data-chambres="{{ m.chambres }}">
+      <thead><tr><th></th><th>{{ t('lit_grands') | capitalize }}</th><th>{{ t('lit_simples') | capitalize }}</th><th>{{ t('lit_canapes') | capitalize }}</th></tr></thead>
+      <tbody>
+      {% for i in range(1, 21) %}{% set l = lits_par_piece.get(i, ['', 0, 0, 0]) %}
+      <tr class="lit-ligne" data-n="{{ i }}" {% if i > m.chambres %}hidden{% endif %}><th>{{ t('piece_chambre') | format(i) }}</th>
+        <td><input type="number" name="lit_grand_{{ i }}" min="0" max="10" value="{{ l[1] or '' }}" placeholder="0"></td><td><input type="number" name="lit_simple_{{ i }}" min="0" max="10" value="{{ l[2] or '' }}" placeholder="0"></td><td><input type="number" name="lit_canape_{{ i }}" min="0" max="10" value="{{ l[3] or '' }}" placeholder="0"></td></tr>
+      {% endfor %}
+      {% set l = lits_par_piece.get(0, ['', 0, 0, 0]) %}
+      <tr class="lit-ligne" data-n="0"><th>{{ t('salon') }}</th>
+        <td><input type="number" name="lit_grand_0" min="0" max="10" value="{{ l[1] or '' }}" placeholder="0"></td><td><input type="number" name="lit_simple_0" min="0" max="10" value="{{ l[2] or '' }}" placeholder="0"></td><td><input type="number" name="lit_canape_0" min="0" max="10" value="{{ l[3] or '' }}" placeholder="0"></td></tr>
+      </tbody>
+    </table>
+    <h2 class="sous-titre">{{ t('hote_regles_t') }}</h2>
+    <p class="aide">{{ t('hote_regles_aide') }}</p>
+    <div class="choix-grille choix-grille-serree">
+      {% for r in REGLES_MAISON %}<label class="choix choix-ligne"><input type="checkbox" name="regle_{{ r }}" {% if m.regles[r] %}checked{% endif %}><b>{{ t('regle_' + r) }}</b></label>{% endfor %}
+    </div>
 
     {# --------------------------------------------------- 4. equipements #}
     {% elif etape == 'equipements' %}
     {% set liste = m.liste_equipements %}
+    {% for groupe, cles in GROUPES_EQUIPEMENTS %}
+    <h3 class="equip-groupe-titre">{{ t('grp_' + groupe) }}</h3>
     <div class="choix-grille choix-grille-serree">
-      {% for cle in EQUIPEMENTS %}<label class="choix choix-ligne"><input type="checkbox" name="equipements" value="{{ cle }}" {% if cle in liste %}checked{% endif %}><b>{{ equipement(cle) }}</b></label>{% endfor %}
+      {% for cle in cles %}<label class="choix choix-ligne"><input type="checkbox" name="equipements" value="{{ cle }}" {% if cle in liste %}checked{% endif %}><b>{{ equipement(cle) }}</b></label>{% endfor %}
     </div>
+    {% endfor %}
     <h2 class="sous-titre">{{ t('hote_ambiances_t') }}</h2>
     {% set amb = m.liste_ambiances %}
     <div class="choix-grille choix-grille-serree">
@@ -130,6 +152,10 @@
       <label class="champ"><span>{{ t('hote_depart_h') }}</span><input type="time" name="heure_depart" value="{{ m.heure_depart }}"></label>
       <label class="champ"><span>{{ t('whatsapp_num') }}</span><input name="proprietaire_whatsapp" maxlength="30" value="{{ m.proprietaire_whatsapp }}" inputmode="tel"></label>
       <label class="champ"><span>{{ t('hote_delai') }}</span><select name="delai_reponse">{% for d in ('quelques minutes', 'quelques heures', 'dans la journée') %}<option {% if m.delai_reponse == d %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></label>
+    </div>
+    <h2 class="sous-titre">{{ t('langues_parlees') }}</h2>
+    <div class="choix-grille choix-grille-serree">
+      {% for code, nom in LANGUES_HOTE.items() %}<label class="choix choix-ligne"><input type="checkbox" name="langues" value="{{ code }}" {% if code in m.liste_langues %}checked{% endif %}><b>{{ nom }}</b></label>{% endfor %}
     </div>
     <p class="aide">{{ t('hote_commission_note') | format(parametres.commission) }}</p>
 

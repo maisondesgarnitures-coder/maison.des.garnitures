@@ -9,7 +9,8 @@
 <meta property="og:url" content="{{ racine_site() }}{{ request.path }}">
 {% endblock %}
 {% block tete %}
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"LodgingBusiness","name":{{ m.titre_l(langue) | tojson }},"description":{{ m.accroche_l(langue) | tojson }},"image":"{{ racine_site() }}{{ m.image_url() }}","address":{"@type":"PostalAddress","addressLocality":{{ (m.destination.nom if m.destination else 'Tunisie') | tojson }},"addressCountry":"TN"},"geo":{"@type":"GeoCoordinates","latitude":{{ m.lat }},"longitude":{{ m.lng }}},"priceRange":"{{ m.prix_base }}-{{ m.prix_haute }} TND"{% if m.note_moyenne %},"aggregateRating":{"@type":"AggregateRating","ratingValue":{{ m.note_moyenne }},"bestRating":10,"reviewCount":{{ m.nb_avis }}}{% endif %}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LodgingBusiness","name":{{ m.titre_l(langue) | tojson }},"description":{{ m.accroche_l(langue) | tojson }},"image":"{{ racine_site() }}{{ m.image_url() }}","address":{"@type":"PostalAddress","addressLocality":{{ (m.destination.nom if m.destination else 'Tunisie') | tojson }},"addressCountry":"TN"},"geo":{"@type":"GeoCoordinates","latitude":{{ m.lat }},"longitude":{{ m.lng }}},"priceRange":"{{ m.prix_base }}-{{ m.prix_haute }} TND","numberOfRooms":{{ m.chambres }},"amenityFeature":[{% for e in m.liste_equipements %}{"@type":"LocationFeatureSpecification","name":{{ equipement(e) | tojson }},"value":true}{% if not loop.last %},{% endif %}{% endfor %}]{% if m.note_moyenne %},"aggregateRating":{"@type":"AggregateRating","ratingValue":{{ m.note_moyenne }},"bestRating":10,"reviewCount":{{ m.nb_avis }}}{% endif %}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{% for q, r in faq %}{"@type":"Question","name":{{ q | tojson }},"acceptedAnswer":{"@type":"Answer","text":{{ r | tojson }}}}{% if not loop.last %},{% endif %}{% endfor %}]}</script>
 {% endblock %}
 {% block contenu %}
 <article class="fiche palette-{{ m.palette }}" data-slug="{{ m.slug }}" data-sejour-min="{{ m.sejour_min }}">
@@ -26,7 +27,7 @@
     </div>
     <p class="fiche-accroche">{{ m.accroche_l(langue) }}</p>
     <p class="fiche-meta">
-      <span class="fiche-type"><a href="{{ url_for('maisons', destination=m.destination.cle if m.destination else none, type=m.type_logement) }}">{{ type_l(m.type_logement) }}</a></span> · <span>{{ m.chambres }} {{ t('chambres') if m.chambres > 1 else t('chambre') }}</span> · <span>{{ m.couchages }} {{ t('couchages') }}</span> · <span>{{ m.sdb }} {{ t('sdb') }}</span>{% if m.surface %} · <span>{{ m.surface }} m²</span>{% endif %} · <span class="plage">{{ m.min_plage }} {{ t('min_plage') }}</span>
+      <span class="fiche-type"><a href="{{ url_for('maisons', destination=m.destination.cle if m.destination else none, type=m.type_logement) }}">{{ type_l(m.type_logement) }}</a></span> · <span>{{ m.chambres }} {{ t('chambres') if m.chambres > 1 else t('chambre') }}</span> · <span>{{ m.couchages }} {{ t('couchages') }}</span>{% if m.nb_lits %} · <span>{{ m.nb_lits }} {{ t('lits') if m.nb_lits > 1 else t('lit') }}</span>{% endif %} · <span>{{ m.sdb }} {{ t('sdb') }}</span>{% if m.surface %} · <span>{{ m.surface }} m²</span>{% endif %} · <span class="plage">{{ m.min_plage }} {{ t('min_plage') }}</span>
       {% if m.note_moyenne %} · <span class="note">{{ m.note_moyenne }}<small>/10</small> · {{ m.nb_avis }} {{ t('avis') }}</span>{% endif %}
     </p>
   </header>
@@ -43,14 +44,40 @@
   <div class="fiche-colonnes">
     <div class="fiche-principal">
 
+      <section class="bloc points-forts" aria-label="{{ t('points_forts') }}">
+        {% for cle, titre, detail in points_forts %}<div class="point-fort"><span class="pf-ico pf-ico-{{ cle }}" aria-hidden="true"></span><div><b>{{ titre }}</b>{% if detail %}<small>{{ detail }}</small>{% endif %}</div></div>{% endfor %}
+      </section>
+
       <section class="bloc">
         <div class="texte-long">{% for para in m.description_l(langue).split('\n\n') %}<p>{{ para }}</p>{% endfor %}</div>
         {% if m.liste_ambiances %}<p class="etiquettes">{% for a in m.liste_ambiances %}<a class="etiquette" href="{{ url_for('maisons', ambiance=a) }}">{{ t('amb_' + a) }}</a>{% endfor %}</p>{% endif %}
       </section>
 
+      {% if m.visitee_le and m.verifications %}
+      <section class="bloc verif-bloc">
+        <h2 class="bloc-titre">✓ {{ t('verif_titre') | format(parametres.nom_site) }}</h2>
+        <p>{{ t('verif_texte') | format(date_l(m.visitee_le, true)) }}</p>
+        <ul class="verif-liste">{% for v in VERIFICATIONS %}{% if v in m.verifications %}<li>{{ t('verif_' + v) }}</li>{% endif %}{% endfor %}</ul>
+        <p class="verif-pourquoi">{{ t('verif_pourquoi') }}</p>
+      </section>
+      {% endif %}
+
+      {% if m.lits %}
+      <section class="bloc">
+        <h2 class="bloc-titre">{{ t('lits_titre') }}</h2>
+        <div class="lits">{% for l in m.lits %}<div class="lit-piece"><span class="lit-ico" aria-hidden="true"></span><b>{{ piece_l(l[0]) }}</b><small>{{ lits_l(l) }}</small></div>{% endfor %}</div>
+      </section>
+      {% endif %}
+
       <section class="bloc">
         <h2 class="bloc-titre">{{ t('equipements') }}</h2>
-        <ul class="equipements">{% for e in m.liste_equipements %}<li>{{ equipement(e) }}</li>{% endfor %}</ul>
+        {% set presents = m.liste_equipements %}
+        {% for groupe, cles in GROUPES_EQUIPEMENTS %}{% set ici = cles | select('in', presents) | list %}{% if ici %}
+        <div class="equip-groupe"><h3 class="equip-groupe-titre">{{ t('grp_' + groupe) }}</h3>
+          <ul class="equipements">{% for e in ici %}<li>{{ equipement(e) }}</li>{% endfor %}</ul></div>
+        {% endif %}{% endfor %}
+        {% set absents = EQUIPEMENTS_ATTENDUS | reject('in', presents) | list %}
+        {% if absents %}<ul class="equipements equip-absents" aria-label="{{ t('non_dispo') }}">{% for e in absents %}<li><s>{{ equipement(e) }}</s> <small>{{ t('non_dispo') | lower }}</small></li>{% endfor %}</ul>{% endif %}
       </section>
 
       {% if m.journee %}
@@ -99,15 +126,21 @@
       <section class="bloc" id="avis">
         <h2 class="bloc-titre">{{ t('avis') }}{% if m.note_moyenne %} <span class="note">{{ m.note_moyenne }}<small>/10</small></span>{% endif %}</h2>
         {% if m.avis_approuves %}
-        <div class="avis-liste">{% for a in m.avis_approuves %}<blockquote class="avis-carte"><p>« {{ a.texte }} »</p><footer><b>{{ a.auteur }}</b>{% if a.ville %}, {{ a.ville }}{% endif %} · {{ a.periode }} <span class="note">{{ a.note }}<small>/10</small></span></footer></blockquote>{% endfor %}</div>
+        {% set moyennes = m.notes_criteres %}
+        {% if moyennes %}<dl class="avis-criteres">{% for c in CRITERES_AVIS %}{% if c in moyennes %}<div><dt>{{ t('crit_' + c) }}</dt><dd><i style="--v: {{ moyennes[c] * 10 }}%"></i><b>{{ moyennes[c] }}</b></dd></div>{% endif %}{% endfor %}</dl>{% endif %}
+        <div class="avis-liste">{% for a in m.avis_approuves %}<blockquote class="avis-carte"><p>« {{ a.texte }} »</p><footer><b>{{ a.auteur }}</b>{% if a.ville %}, {{ a.ville }}{% endif %} · {{ a.periode }} <span class="note">{{ a.note }}<small>/10</small></span>{% if a.verifie %}<span class="avis-verifie">✓ {{ t('avis_verifie') }}</span>{% endif %}</footer></blockquote>{% endfor %}</div>
         {% else %}<p class="vide">{{ t('aucun_avis') }}</p>{% endif %}
-        <details class="deposer-avis"><summary>{{ 'Laisser un avis' if langue == 'fr' else ('Leave a review' if langue == 'en' else 'اترك تقييماً') }}</summary>
+        <details class="deposer-avis"><summary>{{ t('laisser_avis') }}</summary>
           <form method="post" action="{{ url_for('deposer_avis', slug=m.slug) }}" class="formulaire">
             <input type="hidden" name="csrf" value="{{ csrf }}">
             <label class="champ"><span>{{ t('nom') }}</span><input name="auteur" required maxlength="120"></label>
-            <label class="champ"><span>{{ 'Ville' if langue == 'fr' else ('City' if langue == 'en' else 'المدينة') }}</span><input name="ville" maxlength="120"></label>
-            <label class="champ champ-court"><span>{{ 'Note /10' if langue != 'ar' else 'التقييم /10' }}</span><input type="number" name="note" min="1" max="10" value="9"></label>
-            <label class="champ champ-large"><span>{{ 'Votre avis' if langue == 'fr' else ('Your review' if langue == 'en' else 'تقييمك') }}</span><textarea name="texte" rows="4" required maxlength="2000"></textarea></label>
+            <label class="champ"><span>{{ t('ville') }}</span><input name="ville" maxlength="120"></label>
+            <label class="champ champ-court"><span>{{ t('note_sur_10') }}</span><input type="number" name="note" min="1" max="10" value="9"></label>
+            <fieldset class="champ champ-large avis-detail"><legend>{{ t('avis_detail') }}</legend>
+              {% for c in CRITERES_AVIS %}<label><span>{{ t('crit_' + c) }}</span><input type="number" name="note_{{ c }}" min="1" max="10" placeholder="/10"></label>{% endfor %}
+            </fieldset>
+            <label class="champ champ-large"><span>{{ t('votre_avis') }}</span><textarea name="texte" rows="4" required maxlength="2000"></textarea></label>
+            <label class="champ"><span>{{ t('avis_numero') }}</span><input name="numero" maxlength="20" placeholder="DK-…"><small>{{ t('avis_numero_aide') }}</small></label>
             <button class="bouton bouton-plein" type="submit">{{ t('envoyer_demande') }}</button>
           </form>
         </details>
@@ -121,6 +154,13 @@
           <li>{{ t('sejour_min') }} <b>{{ m.sejour_min }} {{ t('nuits') }}</b></li>
           <li>{{ t('acompte') | replace('(30 %)', '') }} <b>{{ parametres.acompte_pct }} %</b></li>
         </ul>
+        <ul class="regles regles-oui-non">{% for r in REGLES_MAISON %}<li class="{{ 'oui' if m.regles[r] else 'non' }}">{{ t('regle_' + r) if m.regles[r] else t('regle_non_' + r) }}</li>{% endfor %}</ul>
+        <p class="regles-annulation">✓ {{ t('annulation_gratuite') | format(parametres.annulation_jours) }}</p>
+      </section>
+
+      <section class="bloc faq">
+        <h2 class="bloc-titre">{{ t('faq_titre') }}</h2>
+        {% for q, r in faq %}<details class="faq-item"><summary>{{ q }}</summary><p>{{ r }}</p></details>{% endfor %}
       </section>
     </div>
 
@@ -159,8 +199,19 @@
         <a class="bouton bouton-whatsapp bouton-large" href="{{ whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>
         <div class="hote">
           <span class="hote-initiale">{{ m.proprietaire[:1] }}</span>
-          <div><b>{{ t('proprietaire') }} : {{ m.proprietaire }}</b><small>{{ t('repond_en') }} {{ m.delai_reponse }}{% if m.proprietaire_depuis %} · {{ 'hôte depuis' if langue == 'fr' else ('host since' if langue == 'en' else 'مضيف منذ') }} {{ m.proprietaire_depuis }}{% endif %}</small></div>
+          <div><b>{{ t('proprietaire') }} : {{ m.proprietaire }}</b><small>{{ t('repond_en') }} {{ m.delai_reponse }}{% if m.proprietaire_depuis %} · {{ 'hôte depuis' if langue == 'fr' else ('host since' if langue == 'en' else 'مضيف منذ') }} {{ m.proprietaire_depuis }}{% endif %}</small>{% if m.liste_langues %}<small>{{ t('langues_parlees') }} : {% for c in m.liste_langues %}{{ LANGUES_HOTE[c] }}{% if not loop.last %}, {% endif %}{% endfor %}</small>{% endif %}</div>
         </div>
+      </div>
+      <div class="pourquoi">
+        <h3 class="sous-titre">{{ t('pourquoi_ici') }}</h3>
+        <ul>
+          <li>{{ t('pq_prix') }}</li>
+          <li>{{ t('pq_acompte') | format(parametres.acompte_pct) }}</li>
+          <li>{{ t('pq_paiement') }}</li>
+          <li>{{ t('pq_whatsapp') }}</li>
+          <li>{{ t('pq_annulation') | format(parametres.annulation_jours) }}</li>
+          {% if m.visitee_le and m.verifications %}<li>{{ t('pq_verifiee') }}</li>{% endif %}
+        </ul>
       </div>
     </aside>
   </div>

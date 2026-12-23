@@ -56,6 +56,11 @@
       <label>Note équipe /10<input name="note_equipe" value="{{ m.note_equipe if m else 8 }}"></label>
       <label>Visitée le<input type="date" name="visitee_le" value="{{ m.visitee_le or '' if m else '' }}"></label>
     </div>
+    <label>Lits par pièce <small>une ligne par pièce : Chambre 1 | grands lits | lits simples | canapés-lits (ex. « Chambre 1 | 1 | 0 | 0 », « Salon | 0 | 0 | 1 »)</small><textarea name="lits" rows="4">{{ json_vers_lignes(m.lits_json) if m else 'Chambre 1 | 1 | 0 | 0' }}</textarea></label>
+    {% if utilisateur.role == 'admin' %}
+    <h3>Vérification sur place <small>ce que l'équipe a contrôlé lors de la visite ; affiché sur la fiche avec la date de visite</small></h3>
+    <div class="cases">{% for v in VERIFICATIONS %}<label class="case"><input type="checkbox" name="verifications" value="{{ v }}" {% if m and v in m.verifications %}checked{% endif %}> {{ t('verif_' + v) }}</label>{% endfor %}</div>
+    {% endif %}
   </details>
 
   <details open class="section-form"><summary>Prix et règles</summary>
@@ -68,10 +73,13 @@
       <label>Départ avant<input type="time" name="heure_depart" value="{{ m.heure_depart if m else '11:00' }}"></label>
     </div>
     <p><small>Les tarifs spéciaux (Aïd, Nouvel An, remise d'hiver) se règlent dans le calendrier de la maison.</small></p>
+    <h3>Règles de la maison <small>coché = autorisé</small></h3>
+    <div class="cases">{% for r in REGLES_MAISON %}<label class="case"><input type="checkbox" name="regle_{{ r }}" {% if (m and m.regles[r]) or (not m and r == 'enfants') %}checked{% endif %}> {{ t('regle_' + r) }}</label>{% endfor %}</div>
   </details>
 
   <details open class="section-form"><summary>Équipements et ambiances</summary>
-    <div class="cases">{% for cle, noms in EQUIPEMENTS.items() %}<label class="case"><input type="checkbox" name="equipements" value="{{ cle }}" {% if m and cle in m.liste_equipements %}checked{% endif %}> {{ noms[0] }}</label>{% endfor %}</div>
+    {% for groupe, cles in GROUPES_EQUIPEMENTS %}<h4 class="groupe-titre">{{ t('grp_' + groupe) }}</h4>
+    <div class="cases">{% for cle in cles %}<label class="case"><input type="checkbox" name="equipements" value="{{ cle }}" {% if m and cle in m.liste_equipements %}checked{% endif %}> {{ EQUIPEMENTS[cle][0] }}</label>{% endfor %}</div>{% endfor %}
     <h3>Ambiances (recherche « par envie »)</h3>
     <div class="cases">{% for a in AMBIANCES %}<label class="case"><input type="checkbox" name="ambiances" value="{{ a }}" {% if m and a in m.liste_ambiances %}checked{% endif %}> {{ t('amb_' + a) }}</label>{% endfor %}</div>
   </details>
@@ -88,6 +96,7 @@
       <label>Hôte depuis (année)<input type="number" name="proprietaire_depuis" value="{{ m.proprietaire_depuis if m else '' }}"></label>
       <label>WhatsApp de l'hôte (interne)<input name="proprietaire_whatsapp" value="{{ m.proprietaire_whatsapp if m else '' }}"></label>
       <label>Délai de réponse affiché<input name="delai_reponse" value="{{ m.delai_reponse if m else 'quelques heures' }}"></label>
+      <div class="cases">{% for code, nom in LANGUES_HOTE.items() %}<label class="case"><input type="checkbox" name="langues" value="{{ code }}" {% if m and code in m.liste_langues %}checked{% endif %}> {{ nom }}</label>{% endfor %}</div>
       <label>Latitude<input name="lat" value="{{ m.lat if m else 36.848 }}"></label>
       <label>Longitude<input name="lng" value="{{ m.lng if m else 11.094 }}"></label>
       <label>Position sur la côte dessinée : X (0-1000)<input type="number" name="cote_x" min="0" max="1000" value="{{ m.cote_x if m else 500 }}"></label>

@@ -177,7 +177,26 @@ EQUIPEMENTS = {
     "coffre": ("Coffre-fort", "خزنة", "Safe"),
     "douche_ext": ("Douche extérieure", "دش خارجي", "Outdoor shower"),
     "ascenseur": ("Ascenseur", "مصعد", "Lift"),
+    "moustiquaires": ("Moustiquaires", "ناموسيات", "Mosquito nets"),
+    "citerne": ("Réserve d'eau (citerne)", "خزان ماء احتياطي", "Water tank (backup supply)"),
+    "gardien": ("Gardien ou résidence gardée", "حارس أو إقامة محروسة", "Guard or gated residence"),
+    "detecteur_fumee": ("Détecteur de fumée", "كاشف دخان", "Smoke detector"),
+    "extincteur": ("Extincteur", "طفاية حريق", "Fire extinguisher"),
+    "premiers_secours": ("Trousse de premiers secours", "حقيبة إسعافات أولية", "First-aid kit"),
 }
+
+# Les equipements par famille, dans l'ordre d'affichage de la fiche (cles de traduction grp_*).
+GROUPES_EQUIPEMENTS = [
+    ("essentiels", ["wifi", "clim", "chauffage", "ventilo", "chauffe_eau", "tv", "citerne"]),
+    ("cuisine", ["cuisine", "lave_vaisselle", "cafe", "micro_ondes", "congelateur", "four_pain", "bbq"]),
+    ("confort", ["lave_linge", "seche_cheveux", "fer", "bureau", "coffre", "moustiquaires"]),
+    ("exterieur", ["terrasse", "toit", "jardin", "piscine", "douche_ext", "vue_mer", "vue_fort", "velo"]),
+    ("famille", ["bebe", "animaux"]),
+    ("acces", ["parking", "plain_pied", "ascenseur"]),
+    ("securite", ["gardien", "detecteur_fumee", "extincteur", "premiers_secours"]),
+]
+# Les essentiels dont l'absence est dite franchement sur la fiche (comme « Indisponible » chez Airbnb)
+EQUIPEMENTS_ATTENDUS = ["wifi", "clim", "lave_linge", "parking"]
 
 # Les ambiances (recherche « par envie »). Les cles correspondent aux
 # traductions amb_* et au champ Maison.ambiances (liste separee par virgules).

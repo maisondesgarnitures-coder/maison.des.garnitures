@@ -138,3 +138,5 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 
 .actions-cellule { white-space: nowrap; } .actions-cellule .bouton + .bouton { margin-left: 6px; }
 .bouton-whatsapp.bouton-petit { background: #25d366; color: #fff; border-color: #25d366; }
+
+.groupe-titre { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: #777; }

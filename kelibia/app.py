@@ -130,6 +130,14 @@ TYPES_LOGEMENT = {
     "studio": ("Studio", "استوديو", "Studio"),
 }
 ETAPES_ANNONCE = ["type", "lieu", "capacite", "equipements", "photos", "texte", "prix", "verif"]
+# Regles de la maison (cles de traduction regle_*) : True = autorise
+REGLES_MAISON = ["enfants", "bebe", "animaux", "fumeurs", "fetes"]
+REGLES_DEFAUT = {"enfants": True, "bebe": False, "animaux": False, "fumeurs": False, "fetes": False}
+# Ce que l'equipe controle lors de sa visite (cles de traduction verif_*)
+VERIFICATIONS = ["photos", "proprete", "eau", "clim", "wifi", "literie", "securite", "acces"]
+LANGUES_HOTE = {"fr": "Français", "ar": "العربية", "en": "English", "it": "Italiano", "de": "Deutsch"}
+# Notes detaillees d'un avis (cles de traduction crit_*)
+CRITERES_AVIS = ["proprete", "emplacement", "communication", "qualite_prix"]
 
 
 # ---------------------------------------------------------------------------
@@ -331,6 +339,10 @@ class Maison(db.Model):
     statut = db.Column(db.String(20), default="publiee")  # voir STATUTS_ANNONCE
     note_admin = db.Column(db.Text, default="")
     ical_jeton = db.Column(db.String(40), default="")  # secret du lien d'export iCal
+    lits_json = db.Column(db.Text, default="[]")  # [[piece, grands lits, lits simples, canapes-lits], ...]
+    regles_json = db.Column(db.Text, default="{}")  # {"animaux": true, ...} voir REGLES_MAISON
+    langues = db.Column(db.String(80), default="")  # codes separes par des virgules, voir LANGUES_HOTE
+    verification_json = db.Column(db.Text, default="[]")  # cles de VERIFICATIONS controlees par l'equipe
 
     def jeton_ical(self):
         if not self.ical_jeton:
@@ -387,6 +399,53 @@ class Maison(db.Model):
     @property
     def autour(self):
         return self._json("autour_json")
+
+    @property
+    def lits(self):
+        """Pieces avec des lits : [piece, grands lits, lits simples, canapes-lits] (entiers)."""
+        pieces = []
+        for ligne in self._json("lits_json"):
+            try:
+                piece = str(ligne[0]).strip()
+                nombres = [max(0, int(float(x or 0))) for x in list(ligne[1:4]) + [0, 0, 0]][:3]
+            except (ValueError, TypeError, IndexError):
+                continue
+            if piece and sum(nombres):
+                pieces.append([piece] + nombres)
+        return pieces
+
+    @property
+    def nb_lits(self):
+        return sum(l[1] + l[2] + l[3] for l in self.lits)
+
+    @property
+    def regles(self):
+        regles = dict(REGLES_DEFAUT)
+        try:
+            lues = json.loads(self.regles_json or "{}")
+        except ValueError:
+            lues = {}
+        if isinstance(lues, dict):
+            regles.update({k: bool(v) for k, v in lues.items() if k in REGLES_DEFAUT})
+        return regles
+
+    @property
+    def verifications(self):
+        return [v for v in self._json("verification_json") if v in VERIFICATIONS]
+
+    @property
+    def liste_langues(self):
+        return [c.strip() for c in (self.langues or "").split(",") if c.strip() in LANGUES_HOTE]
+
+    @property
+    def notes_criteres(self):
+        """Moyenne par critere (proprete, emplacement...) sur les avis publies qui l'ont notee."""
+        moyennes = {}
+        for c in CRITERES_AVIS:
+            notes = [getattr(a, "note_" + c) for a in self.avis_approuves if getattr(a, "note_" + c)]
+            if notes:
+                moyennes[c] = round(sum(notes) / float(len(notes)), 1)
+        return moyennes
 
     @property
     def photo_principale(self):
@@ -597,9 +656,19 @@ class Avis(db.Model):
     ville = db.Column(db.String(120), default="")
     periode = db.Column(db.String(20), default="")
     note = db.Column(db.Integer, default=8)
+    note_proprete = db.Column(db.Integer)
+    note_emplacement = db.Column(db.Integer)
+    note_communication = db.Column(db.Integer)
+    note_qualite_prix = db.Column(db.Integer)
     texte = db.Column(db.Text, default="")
     approuve = db.Column(db.Boolean, default=False)
+    verifie = db.Column(db.Boolean, default=False)  # rattache a un sejour reellement effectue
+    reservation_id = db.Column(db.Integer)
     cree_le = db.Column(db.DateTime, default=datetime.utcnow)
+
+    @property
+    def criteres(self):
+        return [(c, getattr(self, "note_" + c)) for c in CRITERES_AVIS if getattr(self, "note_" + c)]
 
 
 class Experience(db.Model):
@@ -807,22 +876,35 @@ def quartier_carte(q):
     return {"cle": q.cle, "nom": q.nom_l(g.langue), "lat": q.lat, "lng": q.lng, "url": url_for("maisons", quartier=q.cle)}
 
 
+def prix(valeur):
+    try:
+        return "{:,}".format(int(valeur)).replace(",", "\u202f")
+    except (TypeError, ValueError):
+        return valeur
+
+
+def equipement(cle, langue=None):
+    triplet = donnees.EQUIPEMENTS.get(cle)
+    if not triplet:
+        return cle
+    return triplet[{"fr": 0, "ar": 1, "en": 2}[langue or g.langue]]
+
+
+def date_l(d, longue=False, langue=None):
+    if not d:
+        return ""
+    mois = {
+        "fr": ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
+        "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+        "ar": ["جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان", "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"],
+    }[langue or g.langue]
+    return "%d %s %d" % (d.day, mois[d.month - 1], d.year) if longue else "%d %s" % (d.day, mois[d.month - 1])
+
+
 @app.context_processor
 def injecter():
     def t(cle):
         return traduire(cle, g.langue)
-
-    def prix(valeur):
-        try:
-            return "{:,}".format(int(valeur)).replace(",", "\u202f")
-        except (TypeError, ValueError):
-            return valeur
-
-    def equipement(cle):
-        triplet = donnees.EQUIPEMENTS.get(cle)
-        if not triplet:
-            return cle
-        return triplet[{"fr": 0, "ar": 1, "en": 2}[g.langue]]
 
     def type_l(cle):
         triplet = TYPES_LOGEMENT.get(cle)
@@ -838,16 +920,6 @@ def injecter():
         args = request.args.to_dict()
         args["lang"] = code
         return url_for(request.endpoint or "accueil", **{**(request.view_args or {}), **args})
-
-    def date_l(d, longue=False):
-        if not d:
-            return ""
-        mois = {
-            "fr": ["janv.", "févr.", "mars", "avr.", "mai", "juin", "juil.", "août", "sept.", "oct.", "nov.", "déc."],
-            "en": ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
-            "ar": ["جانفي", "فيفري", "مارس", "أفريل", "ماي", "جوان", "جويلية", "أوت", "سبتمبر", "أكتوبر", "نوفمبر", "ديسمبر"],
-        }[g.langue]
-        return "%d %s %d" % (d.day, mois[d.month - 1], d.year) if longue else "%d %s" % (d.day, mois[d.month - 1])
 
     def wa_hote(r):
         """Lien WhatsApp vers le proprietaire avec le message Accepter / Refuser de cette demande."""
@@ -878,7 +950,70 @@ def injecter():
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
                 csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS,
                 STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE,
+                GROUPES_EQUIPEMENTS=donnees.GROUPES_EQUIPEMENTS, EQUIPEMENTS_ATTENDUS=donnees.EQUIPEMENTS_ATTENDUS, REGLES_MAISON=REGLES_MAISON, VERIFICATIONS=VERIFICATIONS,
+                LANGUES_HOTE=LANGUES_HOTE, CRITERES_AVIS=CRITERES_AVIS, piece_l=piece_l, lits_l=lits_l,
                 aujourd_hui=date.today())
+
+
+def piece_l(piece, langue=None):
+    """« Chambre 2 » / « Salon » -> libelle dans la langue courante."""
+    langue = langue or g.langue
+    texte = (piece or "").strip()
+    m = re.match(r"^(chambre|bedroom|غرفة)\s*(\d+)?$", texte, re.I)
+    if m:
+        n = m.group(2)
+        return (traduire("piece_chambre", langue) % int(n)) if n else traduire("chambre", langue).capitalize()
+    if texte.lower() in ("salon", "living room", "الصالون", "sejour", "séjour"):
+        return traduire("salon", langue)
+    return texte
+
+
+def lits_l(ligne, langue=None):
+    """[piece, grands, simples, canapes] -> « 1 grand lit · 2 lits simples »."""
+    langue = langue or g.langue
+    morceaux = []
+    for n, cle in zip(ligne[1:4], ("lit_grand", "lit_simple", "lit_canape")):
+        if n:
+            morceaux.append("%d %s" % (n, traduire(cle + ("s" if n > 1 else ""), langue)))
+    return " · ".join(morceaux)
+
+
+def points_forts(m):
+    """Les 4 arguments mis en avant en haut de la fiche (comme les « highlights » des grands sites)."""
+    lg = g.langue
+    forts = [("maison", traduire("pf_entier", lg), "%d %s · %d %s · %d %s" % (
+        m.chambres, traduire("chambres" if m.chambres > 1 else "chambre", lg),
+        m.nb_lits or m.couchages, traduire("lits" if (m.nb_lits or m.couchages) > 1 else "lit", lg),
+        m.sdb, traduire("sdb", lg)))]
+    if m.visitee_le and m.verifications:
+        forts.append(("verif", traduire("pf_verifiee", lg), traduire("visitee_le", lg) + " " + date_l(m.visitee_le, True)))
+    if m.min_plage <= 15:
+        forts.append(("plage", traduire("pf_plage", lg) % m.min_plage, traduire("pf_plage_d", lg)))
+    equipements = m.liste_equipements
+    for cle, detail in (("piscine", "pf_piscine_d"), ("vue_mer", "pf_vue_mer_d"), ("jardin", "pf_jardin_d"),
+                        ("toit", "pf_toit_d"), ("terrasse", "pf_terrasse_d"), ("clim", "pf_clim_d")):
+        if cle in equipements and len(forts) < 4:
+            forts.append((cle, equipement(cle, lg), traduire(detail, lg)))
+    if m.note_moyenne and len(forts) < 4:
+        forts.append(("note", traduire("pf_note", lg) % (m.note_moyenne, m.nb_avis), ""))
+    return forts[:4]
+
+
+def faq_maison(m):
+    """Questions-reponses construites a partir des donnees de la maison (affichage + JSON-LD FAQPage)."""
+    lg, p = g.langue, g.parametres
+    oui, non = traduire("faq_r_oui", lg), traduire("faq_r_non", lg)
+    faq = [
+        (traduire("faq_q_personnes", lg) % m.titre_l(lg), traduire("faq_r_personnes", lg) % (m.couchages, m.chambres, m.nb_lits or m.couchages)),
+        (traduire("faq_q_plage", lg), traduire("faq_r_plage", lg) % (m.min_plage, m.min_centre)),
+        (traduire("faq_q_horaires", lg), traduire("faq_r_horaires", lg) % (m.heure_arrivee, m.heure_depart, m.sejour_min)),
+        (traduire("faq_q_prix", lg), traduire("faq_r_prix", lg) % (prix(m.prix_base), prix(m.prix_haute or m.prix_base))),
+        (traduire("faq_q_paiement", lg), traduire("faq_r_paiement", lg) % p.acompte_pct),
+        (traduire("faq_q_annulation", lg), traduire("annulation_gratuite", lg) % p.annulation_jours + "."),
+        (traduire("faq_q_animaux", lg), oui if m.regles["animaux"] else non),
+        (traduire("faq_q_enfants", lg), oui if m.regles["enfants"] else non),
+    ]
+    return faq
 
 
 # ---------------------------------------------------------------------------
@@ -892,7 +1027,11 @@ def migrer():
     manquantes = {
         "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''"},
         "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
-                   "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER"},
+                   "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
+                   "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "langues": "VARCHAR(80) DEFAULT ''",
+                   "verification_json": "TEXT DEFAULT '[]'"},
+        "avis": {"note_proprete": "INTEGER", "note_emplacement": "INTEGER", "note_communication": "INTEGER",
+                 "note_qualite_prix": "INTEGER", "verifie": "BOOLEAN DEFAULT 0", "reservation_id": "INTEGER"},
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
@@ -944,6 +1083,16 @@ def initialiser():
             m["journee_json"] = json.dumps(m.pop("journee"), ensure_ascii=False)
             m["autour_json"] = json.dumps(m.pop("autour"), ensure_ascii=False)
             m["visitee_le"] = date.fromisoformat(m["visitee_le"])
+            if "lits" not in m:  # un grand lit par chambre, un canape-lit au salon s'il reste des couchages
+                lits = [["Chambre %d" % i, 1, 0, 0] for i in range(1, m.get("chambres", 1) + 1)]
+                if m.get("couchages", 2) > 2 * m.get("chambres", 1):
+                    lits.append(["Salon", 0, 0, 1])
+                m["lits"] = lits
+            m["lits_json"] = json.dumps(m.pop("lits"), ensure_ascii=False)
+            m.setdefault("regles_json", json.dumps({"enfants": True, "bebe": "bebe" in m.get("equipements", ""),
+                                                    "animaux": "animaux" in m.get("equipements", ""), "fumeurs": False, "fetes": False}))
+            m.setdefault("langues", "fr,ar,en")
+            m.setdefault("verification_json", json.dumps(VERIFICATIONS[:6]))
             db.session.add(Maison(quartier=quartier, **m))
         db.session.flush()
         maisons = {m.slug: m for m in Maison.query.all()}
@@ -1170,7 +1319,7 @@ def fiche(slug):
         texte_wa += " %s %s -> %s." % ({"fr": "Dates :", "ar": "التواريخ:", "en": "Dates:"}[g.langue], arrivee.isoformat(), depart.isoformat())
     return render_template("site/fiche.html", m=m, arrivee=arrivee, depart=depart, devis=devis, erreur=erreur,
                            voisines=voisines, experiences=experiences, voyageurs=entier(request.args.get("voyageurs"), 2),
-                           whatsapp=lien_whatsapp(g.parametres.whatsapp, texte_wa))
+                           whatsapp=lien_whatsapp(g.parametres.whatsapp, texte_wa), points_forts=points_forts(m), faq=faq_maison(m))
 
 
 @app.route("/illustration/<slug>.svg")
@@ -1753,6 +1902,15 @@ def hote_etape(maison_id, etape):
             m.couchages = max(1, min(40, entier(f.get("couchages"), 2)))
             m.sdb = max(0, min(10, entier(f.get("sdb"), 1)))
             m.surface = max(0, min(5000, entier(f.get("surface"), 0)))
+            lits = []
+            for i in range(0, 21):  # 0 = le salon, 1.. = les chambres
+                if i > m.chambres:
+                    break
+                nombres = [max(0, min(10, entier(f.get("lit_%s_%d" % (genre, i)), 0))) for genre in ("grand", "simple", "canape")]
+                if sum(nombres):
+                    lits.append(["Salon" if i == 0 else "Chambre %d" % i] + nombres)
+            m.lits_json = json.dumps(lits, ensure_ascii=False)
+            m.regles_json = json.dumps({k: bool(f.get("regle_" + k)) for k in REGLES_MAISON})
         elif etape == "equipements":
             m.equipements = ",".join(c for c in f.getlist("equipements") if c in donnees.EQUIPEMENTS)
             m.ambiances = ",".join(c for c in f.getlist("ambiances") if c in donnees.AMBIANCES)
@@ -1786,6 +1944,7 @@ def hote_etape(maison_id, etape):
                     setattr(m, champ, v)
             m.proprietaire_whatsapp = (f.get("proprietaire_whatsapp") or "").strip()[:30]
             m.delai_reponse = (f.get("delai_reponse") or "quelques heures").strip()[:30]
+            m.langues = ",".join(c for c in f.getlist("langues") if c in LANGUES_HOTE)
         elif etape == "verif":
             if manques_annonce(m):
                 flash(traduire("hote_incomplet", g.langue), "erreur")
@@ -1808,7 +1967,11 @@ def hote_etape(maison_id, etape):
         if f.get("rester") == "1":
             suivante = etape
         return redirect(url_for("hote_etape", maison_id=m.id, etape=suivante))
-    return render_template("site/hote_etape.html", m=m, etape=etape, index=index, quartiers=quartiers,
+    lits_par_piece = {}
+    for l in m.lits:
+        chiffres = re.sub(r"\D", "", l[0])
+        lits_par_piece[int(chiffres) if chiffres else 0] = l
+    return render_template("site/hote_etape.html", m=m, etape=etape, index=index, quartiers=quartiers, lits_par_piece=lits_par_piece,
                            manques=manques_annonce(m), precedente=ETAPES_ANNONCE[index - 1] if index else None)
 
 
@@ -2128,7 +2291,12 @@ def admin_maison_form(maison_id=None):
         m.carnet_json = lignes_vers_json(f.get("carnet"), 2)
         m.journee_json = lignes_vers_json(f.get("journee"), 2)
         m.autour_json = lignes_vers_json(f.get("autour"), 3)
+        m.lits_json = lignes_vers_json(f.get("lits"), 4)
+        m.regles_json = json.dumps({k: bool(f.get("regle_" + k)) for k in REGLES_MAISON})
+        m.langues = ",".join(c for c in f.getlist("langues") if c in LANGUES_HOTE)
         m.visitee_le = lire_date(f.get("visitee_le"))
+        if g.utilisateur.role == "admin":
+            m.verification_json = json.dumps([v for v in f.getlist("verifications") if v in VERIFICATIONS])
         m.vedette = bool(f.get("vedette")) if g.utilisateur.role == "admin" else m.vedette
         if g.utilisateur.role == "admin":
             m.actif = bool(f.get("actif"))
@@ -2395,7 +2563,7 @@ def admin_avis():
             if m and request.form.get("auteur"):
                 db.session.add(Avis(maison=m, auteur=request.form.get("auteur").strip(), ville=(request.form.get("ville") or "").strip(),
                                     periode=(request.form.get("periode") or "").strip(), note=max(1, min(10, entier(request.form.get("note"), 8))),
-                                    texte=(request.form.get("texte") or "").strip(), approuve=True))
+                                    texte=(request.form.get("texte") or "").strip(), approuve=True, verifie=bool(request.form.get("verifie"))))
         else:
             a = db.session.get(Avis, entier(request.form.get("id")))
             if a:
@@ -2418,9 +2586,22 @@ def deposer_avis(slug):
     auteur = (request.form.get("auteur") or "").strip()
     texte = (request.form.get("texte") or "").strip()
     if auteur and texte:
-        db.session.add(Avis(maison=m, auteur=auteur[:120], ville=(request.form.get("ville") or "").strip()[:120],
-                            periode=date.today().strftime("%Y-%m"), note=max(1, min(10, entier(request.form.get("note"), 8))),
-                            texte=texte[:2000], approuve=False))
+        # Un numero de demande qui correspond a un sejour deja effectue dans cette maison => « sejour verifie »
+        sejour = None
+        numero = (request.form.get("numero") or "").strip().upper()
+        if numero:
+            r = Reservation.query.filter_by(numero=numero, maison_id=m.id).first()
+            if r and r.statut in ("confirmee", "acompte", "terminee") and r.depart <= date.today() and not Avis.query.filter_by(reservation_id=r.id).first():
+                sejour = r
+        a = Avis(maison_id=m.id, auteur=auteur[:120], ville=(request.form.get("ville") or "").strip()[:120],
+                 periode=sejour.depart.strftime("%Y-%m") if sejour else date.today().strftime("%Y-%m"),
+                 note=max(1, min(10, entier(request.form.get("note"), 8))), texte=texte[:2000], approuve=False,
+                 verifie=sejour is not None, reservation_id=sejour.id if sejour else None)
+        for c in CRITERES_AVIS:
+            n = entier(request.form.get("note_" + c), 0)
+            if 1 <= n <= 10:
+                setattr(a, "note_" + c, n)
+        db.session.add(a)
         db.session.commit()
         flash({"fr": "Merci ! Votre avis sera publié après relecture.", "ar": "شكراً! سيُنشر تقييمك بعد المراجعة.",
                "en": "Thank you! Your review will appear after moderation."}[g.langue], "ok")
