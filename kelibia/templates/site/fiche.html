@@ -5,11 +5,11 @@
 <meta property="og:type" content="article">
 <meta property="og:title" content="{{ m.titre_l(langue) }} · {{ parametres.nom_site }}">
 <meta property="og:description" content="{{ m.accroche_l(langue) }}">
-<meta property="og:image" content="{{ request.url_root.rstrip('/') }}{{ m.image_url() }}">
-<meta property="og:url" content="{{ request.base_url }}">
+<meta property="og:image" content="{{ racine_site() }}{{ m.image_url() }}">
+<meta property="og:url" content="{{ racine_site() }}{{ request.path }}">
 {% endblock %}
 {% block tete %}
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"LodgingBusiness","name":{{ m.titre_l(langue) | tojson }},"description":{{ m.accroche_l(langue) | tojson }},"image":"{{ request.url_root.rstrip('/') }}{{ m.image_url() }}","address":{"@type":"PostalAddress","addressLocality":"Kélibia","addressCountry":"TN"},"geo":{"@type":"GeoCoordinates","latitude":{{ m.lat }},"longitude":{{ m.lng }}},"priceRange":"{{ m.prix_base }}-{{ m.prix_haute }} TND"{% if m.note_moyenne %},"aggregateRating":{"@type":"AggregateRating","ratingValue":{{ m.note_moyenne }},"bestRating":10,"reviewCount":{{ m.nb_avis }}}{% endif %}}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"LodgingBusiness","name":{{ m.titre_l(langue) | tojson }},"description":{{ m.accroche_l(langue) | tojson }},"image":"{{ racine_site() }}{{ m.image_url() }}","address":{"@type":"PostalAddress","addressLocality":{{ (m.destination.nom if m.destination else 'Tunisie') | tojson }},"addressCountry":"TN"},"geo":{"@type":"GeoCoordinates","latitude":{{ m.lat }},"longitude":{{ m.lng }}},"priceRange":"{{ m.prix_base }}-{{ m.prix_haute }} TND"{% if m.note_moyenne %},"aggregateRating":{"@type":"AggregateRating","ratingValue":{{ m.note_moyenne }},"bestRating":10,"reviewCount":{{ m.nb_avis }}}{% endif %}}</script>
 {% endblock %}
 {% block contenu %}
 <article class="fiche palette-{{ m.palette }}" data-slug="{{ m.slug }}" data-sejour-min="{{ m.sejour_min }}">

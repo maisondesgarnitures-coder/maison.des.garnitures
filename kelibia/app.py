@@ -34,6 +34,7 @@ from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
                    render_template, request, session, url_for, send_from_directory)
 from flask_sqlalchemy import SQLAlchemy
 from sqlalchemy import func, or_
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
@@ -96,6 +97,7 @@ def adresse_base():
 
 
 app = Flask(__name__)
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)  # derriere le proxy d'hebergement
 app.config["SECRET_KEY"] = cle_de_session()
 app.config["SQLALCHEMY_DATABASE_URI"] = adresse_base()
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
@@ -150,6 +152,7 @@ class Parametres(db.Model):
     pixel_meta_id = db.Column(db.String(40), default="")
     sous_titre = db.Column(db.String(120), default="Maisons de vacances · Tunisie")
     sous_titre_ar = db.Column(db.String(120), default="بيوت عطل · تونس")
+    url_site = db.Column(db.String(200), default="")  # adresse publique (https://dartounes.tn), pour les liens envoyes
     annulation_jours = db.Column(db.Integer, default=7)   # annulation gratuite jusqu'a N jours avant l'arrivee
     delai_paiement_h = db.Column(db.Integer, default=48)  # heures pour regler apres confirmation
 
@@ -865,7 +868,7 @@ def injecter():
         return (carte.get(champ + "_" + g.langue) or carte.get(champ, "")) if g.langue != "fr" else carte.get(champ, "")
 
     destinations = destinations_actives()
-    return dict(wa_hote=wa_hote, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations,
+    return dict(wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations,
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
                 t=t, prix=prix, equipement=equipement, type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
@@ -891,7 +894,7 @@ def migrer():
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
-        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48"},
+        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48"},
         "reservation": {"paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
                         "preuve": "VARCHAR(200) DEFAULT ''", "confirmee_le": "TIMESTAMP",
@@ -1157,7 +1160,7 @@ def fiche(slug):
     texte_wa = "%s, %s « %s » (%s)." % (
         {"fr": "Bonjour", "ar": "مرحباً", "en": "Hello"}[g.langue],
         {"fr": "je suis intéressé(e) par la maison", "ar": "أنا مهتم بالبيت", "en": "I'm interested in the house"}[g.langue],
-        m.titre_l(g.langue), request.url_root.rstrip("/") + url_for("fiche", slug=m.slug))
+        m.titre_l(g.langue), racine_site() + url_for("fiche", slug=m.slug))
     if arrivee and depart:
         texte_wa += " %s %s -> %s." % ({"fr": "Dates :", "ar": "التواريخ:", "en": "Dates:"}[g.langue], arrivee.isoformat(), depart.isoformat())
     return render_template("site/fiche.html", m=m, arrivee=arrivee, depart=depart, devis=devis, erreur=erreur,
@@ -1435,8 +1438,21 @@ def jeton_decision(r):
     return hmac.new(app.config["SECRET_KEY"].encode(), message.encode(), hashlib.sha256).hexdigest()[:32]
 
 
+def racine_site():
+    """L'adresse publique du site, pour les liens envoyes par courriel, WhatsApp ou iCal.
+    Derriere un proxy, l'adresse vue par Flask peut etre interne : on prefere
+    l'adresse reglee dans Parametres, puis la variable SITE_URL, puis la requete."""
+    try:
+        p = Parametres.query.first()
+        if p and p.url_site:
+            return p.url_site.strip().rstrip("/")
+    except Exception:
+        pass
+    return (os.environ.get("SITE_URL") or request.url_root).strip().rstrip("/")
+
+
 def liens_decision(r):
-    base = request.url_root.rstrip("/")
+    base = racine_site()
     return {d: base + url_for("hote_decision", numero=r.numero, jeton=jeton_decision(r), decision=d) for d in ("accepter", "refuser")}
 
 
@@ -1775,7 +1791,7 @@ def hote_etape(maison_id, etape):
             envoyer_courriel(g.parametres.notification_email or g.parametres.email,
                              "Annonce à valider : " + m.titre,
                              "%s (%s)\n%s\n%s" % (m.titre, g.utilisateur.nom, g.utilisateur.telephone,
-                                                  request.url_root.rstrip("/") + url_for("admin_maison_form", maison_id=m.id)))
+                                                  racine_site() + url_for("admin_maison_form", maison_id=m.id)))
             flash(traduire("hote_envoyee", g.langue), "ok")
             return redirect(url_for("hote_espace"))
         # Une annonce deja publiee que l'on modifie repasse par la validation
@@ -1856,12 +1872,12 @@ def a_propos():
 
 @app.route("/robots.txt")
 def robots():
-    return Response("User-agent: *\nDisallow: /admin\nSitemap: %ssitemap.xml\n" % request.url_root, mimetype="text/plain")
+    return Response("User-agent: *\nDisallow: /admin\nSitemap: %s/sitemap.xml\n" % racine_site(), mimetype="text/plain")
 
 
 @app.route("/sitemap.xml")
 def sitemap():
-    racine = request.url_root.rstrip("/")
+    racine = racine_site()
     urls = [racine + url_for(e) for e in ("accueil", "maisons", "proprietaires", "a_propos")]
     for d in destinations_actives():
         urls += [racine + url_for("destination_page", cle=d.cle), racine + url_for("cote_destination", cle=d.cle),
@@ -2234,7 +2250,7 @@ def admin_calendrier(maison_id):
         return redirect(url_for("admin_calendrier", maison_id=m.id))
     reservations = sorted([r for r in m.reservations if r.statut in STATUTS_BLOQUANTS + ("en_attente",) and r.depart >= date.today()],
                           key=lambda r: r.arrivee)
-    lien_export = request.url_root.rstrip("/") + url_for("ical_export", slug=m.slug, jeton=m.jeton_ical())
+    lien_export = racine_site() + url_for("ical_export", slug=m.slug, jeton=m.jeton_ical())
     return render_template("admin/calendrier.html", m=m, reservations=reservations, lien_export=lien_export,
                            externes=sorted(m.calendriers_externes, key=lambda c: c.id), aujourd_hui=date.today(),
                            tarifs=sorted(m.tarifs, key=lambda t: t.debut), blocages=sorted(m.indisponibilites, key=lambda i: i.debut))
@@ -2263,7 +2279,7 @@ def prevenir_client(r):
     if not r.email:
         return
     lg = r.langue if r.langue in LANGUES else "fr"
-    lien = request.url_root.rstrip("/") + url_for("suivi", numero=r.numero)
+    lien = racine_site() + url_for("suivi", numero=r.numero)
     sujet = "%s %s - %s" % (traduire("statut_" + r.statut, lg), r.numero, r.maison.titre_l(lg))
     lignes = [traduire("mail_bonjour", lg) % r.nom, "", "%s : %s" % (r.maison.titre_l(lg), traduire("statut_" + r.statut, lg)),
               "%s -> %s" % (r.arrivee.isoformat(), r.depart.isoformat())]
@@ -2568,10 +2584,10 @@ def admin_annonces():
                 if action == "publier":
                     envoyer_courriel(m.utilisateur.email, "Votre annonce est en ligne : " + m.titre,
                                      "Bonne nouvelle, votre maison est publiée :\n%s\n\n%s" % (
-                                         request.url_root.rstrip("/") + url_for("fiche", slug=m.slug), m.note_admin))
+                                         racine_site() + url_for("fiche", slug=m.slug), m.note_admin))
                 else:
                     envoyer_courriel(m.utilisateur.email, "Votre annonce demande quelques retouches : " + m.titre,
-                                     "%s\n\nModifiez-la ici : %s" % (m.note_admin, request.url_root.rstrip("/") + url_for("hote_espace")))
+                                     "%s\n\nModifiez-la ici : %s" % (m.note_admin, racine_site() + url_for("hote_espace")))
         return redirect(url_for("admin_annonces"))
     annonces = Maison.query.filter(Maison.statut != "publiee").order_by(
         (Maison.statut == "en_validation").desc(), Maison.cree_le.desc()).all()
@@ -2636,7 +2652,7 @@ def admin_parametres():
                 flash("Mot de passe modifié.", "ok")
                 return redirect(url_for("admin_parametres"))
         elif g.utilisateur.role == "admin":
-            for champ in ("nom_site", "sous_titre", "sous_titre_ar", "whatsapp", "telephone", "email", "adresse", "instagram", "facebook", "rib", "d17",
+            for champ in ("nom_site", "sous_titre", "sous_titre_ar", "url_site", "whatsapp", "telephone", "email", "adresse", "instagram", "facebook", "rib", "d17",
                           "notification_email", "google_analytics_id", "pixel_meta_id"):
                 setattr(p, champ, (request.form.get(champ) or "").strip())
             p.commission = max(0, min(100, entier(request.form.get("commission"), 12)))
