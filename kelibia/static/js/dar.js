@@ -1,4 +1,4 @@
-/* Dar Kelibia : le JavaScript du site public. Sans dependance. */
+/* Le JavaScript du site public. Sans dependance. */
 (function () {
   "use strict";
   var langue = document.body.dataset.langue || "fr";
@@ -8,15 +8,15 @@
     ar: { nuits: "ليالٍ", nuit: "ليلة", tnd: "د.ت", acompte: "التسبقة", solde: "الباقي عند الوصول", moy: "معدل", compare: "بيت/بيوت للمقارنة", max: "3 بيوت كحد أقصى", jours: ["ن", "ث", "ر", "خ", "ج", "س", "ح"], remise: "السعر الشهري" }
   }[langue] || {};
   var MOMENTS = {
-    fr: { aube: "Aube sur Kélibia", matin: "Matin à Kélibia", midi: "Plein soleil à Kélibia", dore: "Heure dorée à Kélibia", nuit: "Nuit sur Kélibia" },
-    en: { aube: "Dawn over Kelibia", matin: "Morning in Kelibia", midi: "High noon in Kelibia", dore: "Golden hour in Kelibia", nuit: "Night over Kelibia" },
-    ar: { aube: "الفجر في قليبية", matin: "الصباح في قليبية", midi: "الظهيرة في قليبية", dore: "الساعة الذهبية في قليبية", nuit: "الليل في قليبية" }
+    fr: { aube: "Aube sur la côte", matin: "Matin sur la côte", midi: "Plein soleil", dore: "Heure dorée", nuit: "Nuit sur la côte" },
+    en: { aube: "Dawn over the coast", matin: "Morning on the coast", midi: "High noon", dore: "Golden hour", nuit: "Night over the coast" },
+    ar: { aube: "الفجر على الساحل", matin: "الصباح على الساحل", midi: "الظهيرة", dore: "الساعة الذهبية", nuit: "الليل على الساحل" }
   }[langue];
   function prix(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f"); }
   function $(s, r) { return (r || document).querySelector(s); }
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
 
-  /* --- Horloge solaire : l'heure de Kelibia, la palette qui suit -------- */
+  /* --- Horloge solaire : l'heure de Tunisie, la palette qui suit -------- */
   function minutes(hm) { var p = hm.split(":"); return parseInt(p[0], 10) * 60 + parseInt(p[1], 10); }
   function heureKelibia() {
     try {

@@ -1,0 +1,2 @@
+{# Fil d'Ariane d'une page de destination : Tunisie › Kélibia #}
+<p class="fil"><a href="{{ url_for('accueil') }}">{{ t('hero_titre') }}</a> › <a href="{{ url_for('destination_page', cle=d.cle) }}">{{ d.nom_l(langue) }}</a>{% if plusieurs_destinations %} <span class="fil-autres">{% for autre in destinations if autre.id != d.id %}<a href="{{ url_for(request.endpoint, cle=autre.cle) }}">{{ autre.nom_l(langue) }}</a>{% endfor %}</span>{% endif %}</p>

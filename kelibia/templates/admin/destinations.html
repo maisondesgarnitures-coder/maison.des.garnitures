@@ -1,0 +1,80 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Destinations{% endblock %}
+{% block contenu %}
+<div class="entete-page"><h1>Destinations</h1>{% if edition %}<a class="bouton bouton-ligne" href="{{ url_for('admin_destinations') }}">+ Nouvelle destination</a>{% endif %}</div>
+<p class="explication">Le site s'ouvre ville par ville. Une destination <b>ouverte</b> a sa page publique, sa carte, son passeport, et les propriétaires peuvent y créer des annonces. Une destination <b>annoncée</b> apparaît sur l'accueil avec la mention « Bientôt ». Ajoutez une ville, ses quartiers (onglet Quartiers), une photo, et ouvrez-la quand les premières maisons sont prêtes.</p>
+<div class="deux-colonnes">
+  <section class="panneau">
+    <h2>{{ 'Modifier : ' + edition.nom if edition else 'Nouvelle destination' }}</h2>
+    <form method="post" class="formulaire-admin" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">{% if edition %}<input type="hidden" name="id" value="{{ edition.id }}">{% endif %}
+      {% set e = edition %}
+      <div class="grille-champs">
+        <label>Nom (fr) *<input name="nom" required value="{{ e.nom if e else '' }}"></label>
+        <label>Nom (ar)<input name="nom_ar" dir="rtl" value="{{ e.nom_ar if e else '' }}"></label>
+        <label>Nom (en)<input name="nom_en" value="{{ e.nom_en if e else '' }}"></label>
+        {% if not e %}<label>Adresse web<input name="cle" placeholder="déduite du nom : hammamet"></label>{% else %}<label>Adresse web<input value="/{{ e.cle }}" readonly></label>{% endif %}
+        <label>Région (fr)<input name="region" value="{{ e.region if e else '' }}" placeholder="Cap Bon, Sahel…"></label>
+        <label>Région (ar)<input name="region_ar" dir="rtl" value="{{ e.region_ar if e else '' }}"></label>
+        <label>Région (en)<input name="region_en" value="{{ e.region_en if e else '' }}"></label>
+        <label>Ordre<input type="number" name="ordre" value="{{ e.ordre if e else 99 }}"></label>
+      </div>
+      <label>Accroche (fr) <small>une phrase, sur la carte et en titre de la page</small><input name="accroche" value="{{ e.accroche if e else '' }}"></label>
+      <label>Accroche (ar)<input name="accroche_ar" dir="rtl" value="{{ e.accroche_ar if e else '' }}"></label>
+      <label>Accroche (en)<input name="accroche_en" value="{{ e.accroche_en if e else '' }}"></label>
+      <label>Texte de présentation (fr)<textarea name="texte" rows="3">{{ e.texte if e else '' }}</textarea></label>
+      <label>Texte (ar)<textarea name="texte_ar" dir="rtl" rows="2">{{ e.texte_ar if e else '' }}</textarea></label>
+      <label>Texte (en)<textarea name="texte_en" rows="2">{{ e.texte_en if e else '' }}</textarea></label>
+      <h3>Carte</h3>
+      <div class="grille-champs">
+        <label>Latitude du centre<input name="lat" value="{{ e.lat if e else '' }}" placeholder="36.848"></label>
+        <label>Longitude du centre<input name="lng" value="{{ e.lng if e else '' }}" placeholder="11.094"></label>
+        <label>Zoom (9 à 17)<input type="number" name="zoom" min="9" max="17" value="{{ e.zoom if e else 13 }}"></label>
+        <label>Rayon accepté (km) <small>une maison doit être à moins de cette distance du centre</small><input type="number" name="rayon_km" min="3" max="80" value="{{ e.rayon_km if e else 15 }}"></label>
+        <label>Monument repère (nom)<input name="repere_nom" value="{{ e.repere_nom if e else '' }}" placeholder="Le Fort, le Ribat…"></label>
+        <label>Repère : latitude<input name="repere_lat" value="{{ e.repere_lat if e and e.repere_lat else '' }}"></label>
+        <label>Repère : longitude<input name="repere_lng" value="{{ e.repere_lng if e and e.repere_lng else '' }}"></label>
+      </div>
+      <h3>Photos de la bannière</h3>
+      <p><small>Jour obligatoire pour une destination ouverte ; soir et nuit facultatives (le site change de photo avec le soleil). Format paysage, 1800 px de large environ.</small></p>
+      <div class="grille-champs">
+        {% for champ, libelle in (('photo', 'Jour'), ('photo_soir', 'Soir'), ('photo_nuit', 'Nuit')) %}
+        <label>{{ libelle }}{% if e and e[champ] %} <small>actuelle : {{ e[champ] }}</small>{% endif %}<input type="file" name="{{ champ }}" accept=".jpg,.jpeg,.png,.webp"><input type="hidden" name="{{ champ }}_chemin" value="{{ e[champ] if e else '' }}"></label>
+        {% endfor %}
+      </div>
+      <label>Légende de la photo (fr)<input name="legende" value="{{ e.legende if e else '' }}"></label>
+      <div class="grille-champs"><label>Légende (ar)<input name="legende_ar" dir="rtl" value="{{ e.legende_ar if e else '' }}"></label><label>Légende (en)<input name="legende_en" value="{{ e.legende_en if e else '' }}"></label></div>
+      <h3>« L'été ici » : jusqu'à trois cartes sur la page de la destination</h3>
+      {% set vitrine = e.liste_vitrine if e else [] %}
+      {% for i in range(1, 4) %}{% set c = vitrine[i - 1] if vitrine | length >= i else {} %}
+      <details class="section-form" {% if c %}open{% endif %}><summary>Carte {{ i }}{% if c %} : {{ c.titre }}{% endif %}</summary>
+        <div class="grille-champs">
+          <label>Titre (fr)<input name="v{{ i }}_titre" value="{{ c.titre or '' }}"></label><label>Titre (ar)<input name="v{{ i }}_titre_ar" dir="rtl" value="{{ c.titre_ar or '' }}"></label><label>Titre (en)<input name="v{{ i }}_titre_en" value="{{ c.titre_en or '' }}"></label>
+          <label>Texte (fr)<input name="v{{ i }}_texte" value="{{ c.texte or '' }}"></label><label>Texte (ar)<input name="v{{ i }}_texte_ar" dir="rtl" value="{{ c.texte_ar or '' }}"></label><label>Texte (en)<input name="v{{ i }}_texte_en" value="{{ c.texte_en or '' }}"></label>
+          <label>Lien (fr)<input name="v{{ i }}_lien" value="{{ c.lien or '' }}"></label><label>Lien (ar)<input name="v{{ i }}_lien_ar" dir="rtl" value="{{ c.lien_ar or '' }}"></label><label>Lien (en)<input name="v{{ i }}_lien_en" value="{{ c.lien_en or '' }}"></label>
+          <label>Photo (chemin sous static/img)<input name="v{{ i }}_photo" value="{{ c.photo or '' }}" placeholder="kelibia/plage.jpg"></label>
+          <label>Où mène la carte<select name="v{{ i }}_cible">{% for cible in cibles %}<option value="{{ cible }}" {% if c.cible == cible %}selected{% endif %}>{{ cible or 'les maisons de la destination' }}</option>{% endfor %}</select></label>
+        </div>
+      </details>
+      {% endfor %}
+      <p>
+        <label class="case"><input type="checkbox" name="active" {% if e and e.active %}checked{% endif %}> Ouverte (page publique et annonces)</label>
+        <label class="case"><input type="checkbox" name="bientot" {% if not e or e.bientot %}checked{% endif %}> Annoncée « Bientôt » sur l'accueil tant qu'elle n'est pas ouverte</label>
+      </p>
+      <button class="bouton">Enregistrer</button>
+      {% if e %}<a class="bouton bouton-ligne" href="{{ url_for('destination_page', cle=e.cle) }}" target="_blank">Voir la page ↗</a>{% endif %}
+    </form>
+    {% if e %}<form method="post" onsubmit="return confirm('Supprimer cette destination ?')" class="en-ligne"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ e.id }}"><input type="hidden" name="action" value="supprimer"><button class="bouton bouton-petit bouton-danger">Supprimer</button></form>{% endif %}
+  </section>
+  <section class="panneau">
+    <h2>Toutes les destinations</h2>
+    <table><thead><tr><th>Ordre</th><th>Destination</th><th>Région</th><th>État</th><th>Maisons</th><th>Quartiers</th><th></th></tr></thead><tbody>
+      {% for dd in destinations_toutes %}<tr>
+        <td>{{ dd.ordre }}</td><td><b>{{ dd.nom }}</b><br><small>/{{ dd.cle }}</small></td><td>{{ dd.region }}</td>
+        <td>{% if dd.active %}<span class="statut statut-confirmee">ouverte</span>{% elif dd.bientot %}<span class="statut statut-en_attente">bientôt</span>{% else %}<span class="statut statut-annulee">cachée</span>{% endif %}</td>
+        <td>{{ dd.nb_maisons }}</td><td>{{ dd.quartiers | length }}</td>
+        <td><a class="bouton bouton-petit" href="{{ url_for('admin_destinations', id=dd.id) }}">Modifier</a></td>
+      </tr>{% endfor %}
+    </tbody></table>
+  </section>
+</div>
+{% endblock %}

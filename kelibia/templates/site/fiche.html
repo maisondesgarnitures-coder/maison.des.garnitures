@@ -15,7 +15,7 @@
 <article class="fiche palette-{{ m.palette }}" data-slug="{{ m.slug }}" data-sejour-min="{{ m.sejour_min }}">
 
   <header class="fiche-entete">
-    <p class="fil"><a href="{{ url_for('maisons') }}">{{ t('nav_maisons') }}</a> › {% if m.quartier %}<a href="{{ url_for('maisons', quartier=m.quartier.cle) }}">{{ m.quartier.nom_l(langue) }}</a>{% endif %}</p>
+    <p class="fil">{% if m.destination %}<a href="{{ url_for('destination_page', cle=m.destination.cle) }}">{{ m.destination.nom_l(langue) }}</a> › {% endif %}<a href="{{ url_for('maisons', destination=m.destination.cle if m.destination else none) }}">{{ t('nav_maisons') }}</a>{% if m.quartier %} › <a href="{{ url_for('maisons', destination=m.destination.cle if m.destination else none, quartier=m.quartier.cle) }}">{{ m.quartier.nom_l(langue) }}</a>{% endif %}</p>
     <div class="fiche-titre-ligne">
       <h1 class="fiche-titre">{{ m.titre_l(langue) }}</h1>
       <div class="fiche-outils">

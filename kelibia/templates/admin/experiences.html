@@ -1,7 +1,7 @@
 {% extends "admin/base_admin.html" %}
-{% block titre %}Passeport Kélibia{% endblock %}
+{% block titre %}Passeport{% endblock %}
 {% block contenu %}
-<div class="entete-page"><h1>Passeport Kélibia</h1>{% if edition %}<a class="bouton bouton-ligne" href="{{ url_for('admin_experiences') }}">+ Nouvelle expérience</a>{% endif %}</div>
+<div class="entete-page"><h1>Passeport</h1>{% if edition %}<a class="bouton bouton-ligne" href="{{ url_for('admin_experiences') }}">+ Nouvelle expérience</a>{% endif %}</div>
 <div class="deux-colonnes">
   <section class="panneau">
     <h2>{{ 'Modifier : ' + edition.titre if edition else 'Nouvelle expérience' }}</h2>
@@ -13,7 +13,8 @@
         <label>Catégorie<select name="categorie">{% for c in ('mer', 'patrimoine', 'table', 'culture') %}<option value="{{ c }}" {% if edition and edition.categorie == c %}selected{% endif %}>{{ c }}</option>{% endfor %}</select></label>
         <label>Durée<input name="duree" value="{{ edition.duree if edition else '' }}"></label>
         <label>Prix<input name="prix" value="{{ edition.prix if edition else '' }}"></label>
-        <label>Quartier<select name="quartier_cle"><option value="">—</option>{% for q in quartiers %}<option value="{{ q.cle }}" {% if edition and edition.quartier_cle == q.cle %}selected{% endif %}>{{ q.nom }}</option>{% endfor %}</select></label>
+        <label>Destination<select name="destination_id">{% for dd in destinations_toutes %}<option value="{{ dd.id }}" {% if (edition and edition.destination_id == dd.id) or (not edition and loop.first) %}selected{% endif %}>{{ dd.nom }}</option>{% endfor %}</select></label>
+        <label>Quartier<select name="quartier_cle"><option value="">—</option>{% for q in quartiers %}<option value="{{ q.cle }}" {% if edition and edition.quartier_cle == q.cle %}selected{% endif %}>{{ q.destination.nom ~ ' · ' if q.destination }}{{ q.nom }}</option>{% endfor %}</select></label>
         <label>Latitude<input name="lat" value="{{ edition.lat if edition else 36.848 }}"></label><label>Longitude<input name="lng" value="{{ edition.lng if edition else 11.094 }}"></label>
         <label>Ordre<input type="number" name="ordre" value="{{ edition.ordre if edition else 0 }}"></label>
         <label class="case"><input type="checkbox" name="actif" {% if not edition or edition.actif %}checked{% endif %}> Visible</label>

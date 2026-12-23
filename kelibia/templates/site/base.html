@@ -43,14 +43,16 @@
 
   <nav class="nav" aria-label="principale">
     <a class="marque" href="{{ url_for('accueil') }}">
-      <span class="marque-nom">{{ t('marque') }}</span>
-      <span class="marque-sous">{{ 'Cap Bon · Tunisie' if langue != 'ar' else 'الوطن القبلي · تونس' }}</span>
+      <span class="marque-nom">{{ parametres.nom_site }}</span>
+      <span class="marque-sous">{{ parametres.sous_titre_ar if langue == 'ar' and parametres.sous_titre_ar else parametres.sous_titre }}</span>
     </a>
     <button class="nav-bouton" aria-expanded="false" aria-controls="menu" id="nav-bouton"><span></span><span></span><span></span><span class="visuel">{{ t('menu') }}</span></button>
     <div class="nav-liens" id="menu">
+      {% if plusieurs_destinations %}<a href="{{ url_for('accueil') }}#destinations" {% if request.endpoint == 'destination_page' %}aria-current="page"{% endif %}>{{ t('nav_destinations') }}</a>{% elif destination_defaut %}<a href="{{ url_for('destination_page', cle=destination_defaut.cle) }}" {% if request.endpoint == 'destination_page' %}aria-current="page"{% endif %}>{{ destination_defaut.nom_l(langue) }}</a>{% endif %}
       <a href="{{ url_for('maisons') }}" {% if request.endpoint == 'maisons' %}aria-current="page"{% endif %}>{{ t('nav_maisons') }}</a>
-      <a href="{{ url_for('cote') }}" {% if request.endpoint == 'cote' %}aria-current="page"{% endif %}>{{ t('nav_cote') }}</a>
-      <a href="{{ url_for('passeport') }}" {% if request.endpoint == 'passeport' %}aria-current="page"{% endif %}>{{ t('nav_passeport') }}</a>
+      {% set d_nav = d if d is defined and d else destination_defaut %}
+      {% if d_nav %}<a href="{{ url_for('cote_destination', cle=d_nav.cle) }}" {% if request.endpoint == 'cote_destination' %}aria-current="page"{% endif %}>{{ t('nav_cote') }}</a>
+      <a href="{{ url_for('passeport_destination', cle=d_nav.cle) }}" {% if request.endpoint == 'passeport_destination' %}aria-current="page"{% endif %}>{{ t('nav_passeport') }}</a>{% endif %}
       <a href="{{ url_for('proprietaires') }}" {% if request.endpoint == 'proprietaires' %}aria-current="page"{% endif %}>{{ t('nav_proprietaires') }}</a>
       <a href="{{ url_for('favoris') }}" class="nav-favoris" {% if request.endpoint == 'favoris' %}aria-current="page"{% endif %}>♡ <span>{{ t('nav_favoris') }}</span> <b class="compteur-favoris" hidden>0</b></a>
       <div class="langues" role="group" aria-label="{{ t('langue') }}">
@@ -74,7 +76,7 @@
 <footer class="pied">
   <div class="pied-grille">
     <div>
-      <p class="pied-marque">{{ t('marque') }}</p>
+      <p class="pied-marque">{{ parametres.nom_site }}</p>
       <p class="pied-texte">{{ t('pied_texte') }}</p>
     </div>
     <div>

@@ -148,6 +148,8 @@ class Parametres(db.Model):
     notification_email = db.Column(db.String(120), default="")
     google_analytics_id = db.Column(db.String(40), default="")
     pixel_meta_id = db.Column(db.String(40), default="")
+    sous_titre = db.Column(db.String(120), default="Maisons de vacances · Tunisie")
+    sous_titre_ar = db.Column(db.String(120), default="بيوت عطل · تونس")
     annulation_jours = db.Column(db.Integer, default=7)   # annulation gratuite jusqu'a N jours avant l'arrivee
     delai_paiement_h = db.Column(db.Integer, default=48)  # heures pour regler apres confirmation
 
@@ -166,9 +168,97 @@ class Utilisateur(db.Model):
         return check_password_hash(self.mot_de_passe, mdp or "")
 
 
+class Destination(db.Model):
+    """Une ville ou une cote : sa page, ses quartiers, sa carte, son passeport. La premiere est Kelibia."""
+    id = db.Column(db.Integer, primary_key=True)
+    cle = db.Column(db.String(60), unique=True, nullable=False)
+    nom = db.Column(db.String(120), nullable=False)
+    nom_ar = db.Column(db.String(120), default="")
+    nom_en = db.Column(db.String(120), default="")
+    region = db.Column(db.String(80), default="")
+    region_ar = db.Column(db.String(80), default="")
+    region_en = db.Column(db.String(80), default="")
+    accroche = db.Column(db.String(200), default="")
+    accroche_ar = db.Column(db.String(200), default="")
+    accroche_en = db.Column(db.String(200), default="")
+    texte = db.Column(db.Text, default="")
+    texte_ar = db.Column(db.Text, default="")
+    texte_en = db.Column(db.Text, default="")
+    lat = db.Column(db.Float, default=36.8)
+    lng = db.Column(db.Float, default=10.2)
+    zoom = db.Column(db.Integer, default=13)
+    rayon_km = db.Column(db.Integer, default=15)  # une maison doit etre a moins de N km du centre
+    photo = db.Column(db.String(200), default="")       # chemin sous static/img/ ou nom de fichier televerse
+    photo_soir = db.Column(db.String(200), default="")
+    photo_nuit = db.Column(db.String(200), default="")
+    legende = db.Column(db.String(200), default="")
+    legende_ar = db.Column(db.String(200), default="")
+    legende_en = db.Column(db.String(200), default="")
+    repere_nom = db.Column(db.String(80), default="")   # un monument affiche sur la carte (le Fort...)
+    repere_lat = db.Column(db.Float, nullable=True)
+    repere_lng = db.Column(db.Float, nullable=True)
+    vitrine_json = db.Column(db.Text, default="[]")     # jusqu'a trois cartes « l'ete ici »
+    active = db.Column(db.Boolean, default=False)       # page publique et annonces ouvertes
+    bientot = db.Column(db.Boolean, default=True)       # annoncee sur l'accueil comme prochaine destination
+    ordre = db.Column(db.Integer, default=0)
+
+    def _l(self, champ, langue):
+        return (getattr(self, champ + "_" + langue, "") or getattr(self, champ)) if langue != "fr" else getattr(self, champ)
+
+    def nom_l(self, langue):
+        return self._l("nom", langue)
+
+    def region_l(self, langue):
+        return self._l("region", langue)
+
+    def accroche_l(self, langue):
+        return self._l("accroche", langue)
+
+    def texte_l(self, langue):
+        return self._l("texte", langue)
+
+    def legende_l(self, langue):
+        return self._l("legende", langue)
+
+    def image_url(self, moment="jour"):
+        fichier = {"soir": self.photo_soir, "nuit": self.photo_nuit}.get(moment) or self.photo
+        if not fichier:
+            return ""
+        if fichier.startswith("http"):
+            return fichier
+        if "/" in fichier:
+            return url_for("static", filename="img/" + fichier)
+        return url_for("static", filename="img/destinations/" + fichier)
+
+    @property
+    def liste_vitrine(self):
+        try:
+            return [c for c in json.loads(self.vitrine_json or "[]") if isinstance(c, dict)][:3]
+        except ValueError:
+            return []
+
+    def maisons_en_ligne(self):
+        return [m for m in self.maisons if m.actif and m.statut == "publiee"]
+
+    @property
+    def nb_maisons(self):
+        return len(self.maisons_en_ligne())
+
+    def contient(self, lat, lng):
+        """Le point est-il dans le rayon de la destination ? (distance de Haversine)"""
+        import math
+        r = 6371.0
+        p1, p2 = math.radians(self.lat), math.radians(lat)
+        dp, dl = math.radians(lat - self.lat), math.radians(lng - self.lng)
+        a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        return 2 * r * math.asin(math.sqrt(a)) <= max(3, self.rayon_km or 15)
+
+
 class Quartier(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     cle = db.Column(db.String(60), unique=True, nullable=False)
+    destination_id = db.Column(db.Integer, db.ForeignKey("destination.id"))
+    destination = db.relationship("Destination", backref=db.backref("quartiers", order_by="Quartier.ordre"))
     nom = db.Column(db.String(120), nullable=False)
     nom_ar = db.Column(db.String(120), default="")
     nom_en = db.Column(db.String(120), default="")
@@ -196,6 +286,8 @@ class Maison(db.Model):
     description_ar = db.Column(db.Text, default="")
     description_en = db.Column(db.Text, default="")
     quartier_id = db.Column(db.Integer, db.ForeignKey("quartier.id"))
+    destination_id = db.Column(db.Integer, db.ForeignKey("destination.id"))
+    destination = db.relationship("Destination", backref="maisons")
     quartier = db.relationship("Quartier", backref="maisons")
     utilisateur_id = db.Column(db.Integer, db.ForeignKey("utilisateur.id"))
     utilisateur = db.relationship("Utilisateur", backref="maisons")
@@ -518,6 +610,8 @@ class Experience(db.Model):
     texte_ar = db.Column(db.Text, default="")
     texte_en = db.Column(db.Text, default="")
     quartier_cle = db.Column(db.String(60), default="")
+    destination_id = db.Column(db.Integer, db.ForeignKey("destination.id"))
+    destination = db.relationship("Destination", backref="experiences")
     lat = db.Column(db.Float, default=36.848)
     lng = db.Column(db.Float, default=11.094)
     ordre = db.Column(db.Integer, default=0)
@@ -695,6 +789,14 @@ def fiche_carte(m):
             "image": m.image_url(), "url": url_for("fiche", slug=m.slug)}
 
 
+@app.template_filter("destination_carte")
+def destination_carte(d):
+    if not d:
+        return None
+    return {"lat": d.lat, "lng": d.lng, "zoom": d.zoom or 13,
+            "repere": {"nom": d.repere_nom, "lat": d.repere_lat, "lng": d.repere_lng} if d.repere_lat and d.repere_lng else None}
+
+
 @app.template_filter("quartier_carte")
 def quartier_carte(q):
     return {"cle": q.cle, "nom": q.nom_l(g.langue), "lat": q.lat, "lng": q.lng, "url": url_for("maisons", quartier=q.cle)}
@@ -749,7 +851,23 @@ def injecter():
         numero = re.sub(r"\D", "", numero)
         return lien_whatsapp(numero, message_hote(r)) if numero else ""
 
-    return dict(wa_hote=wa_hote, t=t, prix=prix, equipement=equipement, type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
+    def lien_vitrine(d, carte):
+        cible = (carte or {}).get("cible") or ""
+        if cible == "passeport":
+            return url_for("passeport_destination", cle=d.cle)
+        if cible.startswith("ambiance:"):
+            return url_for("maisons", destination=d.cle, ambiance=cible.split(":", 1)[1])
+        if cible.startswith("quartier:"):
+            return url_for("maisons", destination=d.cle, quartier=cible.split(":", 1)[1])
+        return url_for("maisons", destination=d.cle)
+
+    def vitrine_l(carte, champ):
+        return (carte.get(champ + "_" + g.langue) or carte.get(champ, "")) if g.langue != "fr" else carte.get(champ, "")
+
+    destinations = destinations_actives()
+    return dict(wa_hote=wa_hote, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations,
+                plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
+                t=t, prix=prix, equipement=equipement, type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
@@ -769,9 +887,11 @@ def migrer():
     manquantes = {
         "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''"},
         "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
-                   "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''"},
+                   "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER"},
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
-        "parametres": {"annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48"},
+        "quartier": {"destination_id": "INTEGER"},
+        "experience": {"destination_id": "INTEGER"},
+        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48"},
         "reservation": {"paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
                         "preuve": "VARCHAR(200) DEFAULT ''", "confirmee_le": "TIMESTAMP",
@@ -795,6 +915,12 @@ def initialiser():
         db.session.add(Utilisateur(email=(os.environ.get("ADMIN_EMAIL") or "admin@darkelibia.tn").strip().lower(),
                                    nom="Administrateur",
                                    mot_de_passe=generate_password_hash(os.environ.get("ADMIN_MOT_DE_PASSE") or "ChangeMoi123!")))
+    if not Destination.query.first():
+        for d in donnees.DESTINATIONS:
+            d = dict(d)
+            d["vitrine_json"] = json.dumps(d.pop("vitrine", []), ensure_ascii=False)
+            db.session.add(Destination(**d))
+        db.session.flush()
     if not Quartier.query.first():
         for i, q in enumerate(donnees.QUARTIERS):
             db.session.add(Quartier(ordre=i, **q))
@@ -845,7 +971,23 @@ def initialiser():
         if m:
             db.session.add(Indisponibilite(maison=m, debut=aujourd_hui + timedelta(days=15),
                                            fin=aujourd_hui + timedelta(days=22), motif="Zohra reçoit sa famille"))
+    db.session.flush()
+    rattacher_destinations()
     db.session.commit()
+
+
+def rattacher_destinations():
+    """Tout ce qui n'a pas de destination (donnees d'avant les destinations) va dans la premiere : Kelibia."""
+    defaut = Destination.query.filter_by(active=True).order_by(Destination.ordre).first() or Destination.query.order_by(Destination.ordre).first()
+    if not defaut:
+        return
+    for q in Quartier.query.filter(Quartier.destination_id.is_(None)).all():
+        q.destination_id = defaut.id
+    for e in Experience.query.filter(Experience.destination_id.is_(None)).all():
+        q = Quartier.query.filter_by(cle=e.quartier_cle).first() if e.quartier_cle else None
+        e.destination_id = q.destination_id if q and q.destination_id else defaut.id
+    for m in Maison.query.filter(Maison.destination_id.is_(None)).all():
+        m.destination_id = (m.quartier.destination_id if m.quartier and m.quartier.destination_id else defaut.id)
 
 
 with app.app_context():
@@ -860,6 +1002,21 @@ def maisons_actives():
     return Maison.query.filter_by(actif=True)
 
 
+def destinations_actives():
+    return Destination.query.filter_by(active=True).order_by(Destination.ordre).all()
+
+
+def destination_defaut():
+    return Destination.query.filter_by(active=True).order_by(Destination.ordre).first() or Destination.query.order_by(Destination.ordre).first()
+
+
+def destination_ou_404(cle):
+    d = Destination.query.filter_by(cle=cle).first()
+    if not d or (not d.active and not g.utilisateur):
+        abort(404)
+    return d
+
+
 def rechercher(args):
     """Filtre et trie les maisons selon la requete. Retourne (maisons, criteres)."""
     arrivee = lire_date(args.get("arrivee"))
@@ -870,11 +1027,14 @@ def rechercher(args):
     budget = entier(args.get("budget"), 0)
     ambiance = args.get("ambiance") if args.get("ambiance") in donnees.AMBIANCES else ""
     quartier = args.get("quartier", "")
+    destination = args.get("destination", "")
     tri = args.get("tri", "pertinence")
 
     requete = maisons_actives()
     if voyageurs:
         requete = requete.filter(Maison.couchages >= voyageurs)
+    if destination:
+        requete = requete.join(Destination, Maison.destination_id == Destination.id).filter(Destination.cle == destination)
     if quartier:
         requete = requete.join(Quartier).filter(Quartier.cle == quartier)
     maisons = requete.all()
@@ -910,7 +1070,7 @@ def rechercher(args):
 
     resultats.sort(key=cle_tri)
     criteres = dict(arrivee=arrivee, depart=depart, voyageurs=voyageurs, budget=budget,
-                    ambiance=ambiance, quartier=quartier, tri=tri)
+                    ambiance=ambiance, quartier=quartier, destination=destination, tri=tri)
     return resultats, criteres
 
 
@@ -920,31 +1080,58 @@ def rechercher(args):
 
 @app.route("/")
 def accueil():
-    vedettes = maisons_actives().filter_by(vedette=True).order_by(Maison.note_equipe.desc()).limit(4).all()
+    """L'accueil national : les destinations, puis une selection de maisons de toute la cote."""
     toutes = maisons_actives().all()
+    vedettes = [m for m in sorted(toutes, key=lambda m: (not m.vedette, -(m.note_equipe or 0)))][:8]
     avis = (Avis.query.join(Maison).filter(Avis.approuve.is_(True), Maison.actif.is_(True))
             .order_by(Avis.note.desc(), Avis.cree_le.desc()).limit(6).all())
-    quartiers = Quartier.query.order_by(Quartier.ordre).all()
-    # La maison qui illustre « une journee dans la maison » : la mieux notee par l'equipe
+    compteurs = {a: sum(1 for m in toutes if a in m.liste_ambiances) for a in donnees.AMBIANCES}
+    ouvertes = destinations_actives()
+    a_venir = Destination.query.filter_by(active=False, bientot=True).order_by(Destination.ordre).all()
+    vitrine = ouvertes[0] if ouvertes else None  # la destination dont la photo fait la banniere
+    return render_template("site/accueil.html", vedettes=vedettes, maisons=toutes, avis=avis, compteurs=compteurs,
+                           ouvertes=ouvertes, a_venir=a_venir, vitrine=vitrine, prix_min=min([m.prix_base for m in toutes] or [0]))
+
+
+@app.route("/<cle>")
+def destination_page(cle):
+    """La page d'une destination : la banniere, l'ete ici, ses maisons, sa carte, ses quartiers, son passeport."""
+    d = destination_ou_404(cle)
+    toutes = [m for m in maisons_actives().filter(Maison.destination_id == d.id).all()]
+    vedettes = sorted(toutes, key=lambda m: (not m.vedette, -(m.note_equipe or 0)))[:4]
+    avis = (Avis.query.join(Maison).filter(Avis.approuve.is_(True), Maison.actif.is_(True), Maison.destination_id == d.id)
+            .order_by(Avis.note.desc(), Avis.cree_le.desc()).limit(6).all())
     journee = max(toutes, key=lambda m: m.note_equipe or 0) if toutes else None
     compteurs = {a: sum(1 for m in toutes if a in m.liste_ambiances) for a in donnees.AMBIANCES}
-    return render_template("site/accueil.html", vedettes=vedettes, maisons=toutes, avis=avis, compteurs=compteurs,
-                           quartiers=quartiers, journee=journee, prix_min=min([m.prix_base for m in toutes] or [0]))
+    experiences = Experience.query.filter_by(actif=True, destination_id=d.id).order_by(Experience.ordre).limit(4).all()
+    return render_template("site/destination.html", d=d, vedettes=vedettes, maisons=toutes, avis=avis, compteurs=compteurs,
+                           quartiers=d.quartiers, journee=journee, experiences=experiences,
+                           prix_min=min([m.prix_base for m in toutes] or [0]))
 
 
 @app.route("/maisons")
 def maisons():
     resultats, criteres = rechercher(request.args)
     quartiers = Quartier.query.order_by(Quartier.ordre).all()
-    return render_template("site/maisons.html", resultats=resultats, criteres=criteres, quartiers=quartiers,
+    d = Destination.query.filter_by(cle=criteres["destination"]).first() if criteres["destination"] else None
+    if d:
+        quartiers = [q for q in quartiers if q.destination_id == d.id]
+    return render_template("site/maisons.html", resultats=resultats, criteres=criteres, quartiers=quartiers, d=d,
                            vue=request.args.get("vue", "liste"))
 
 
 @app.route("/cote")
 def cote():
-    quartiers = Quartier.query.order_by(Quartier.ordre).all()
-    return render_template("site/cote.html", maisons=maisons_actives().all(), quartiers=quartiers,
-                           experiences=Experience.query.filter_by(actif=True).order_by(Experience.ordre).all())
+    d = destination_defaut()
+    return redirect(url_for("cote_destination", cle=d.cle)) if d else abort(404)
+
+
+@app.route("/<cle>/cote")
+def cote_destination(cle):
+    d = destination_ou_404(cle)
+    return render_template("site/cote.html", d=d, maisons=maisons_actives().filter(Maison.destination_id == d.id).all(),
+                           quartiers=d.quartiers,
+                           experiences=Experience.query.filter_by(actif=True, destination_id=d.id).order_by(Experience.ordre).all())
 
 
 @app.route("/maison/<slug>")
@@ -964,7 +1151,7 @@ def fiche(slug):
             if devis["nuits"] < m.sejour_min:
                 erreur = traduire("sejour_trop_court", g.langue)
                 devis = None
-    voisines = [x for x in maisons_actives().filter(Maison.id != m.id).all()
+    voisines = [x for x in maisons_actives().filter(Maison.id != m.id, Maison.destination_id == m.destination_id).all()
                 if x.quartier_id == m.quartier_id or set(x.liste_ambiances) & set(m.liste_ambiances)][:3]
     experiences = Experience.query.filter_by(actif=True, quartier_cle=m.quartier.cle if m.quartier else "").order_by(Experience.ordre).limit(3).all()
     texte_wa = "%s, %s « %s » (%s)." % (
@@ -1319,12 +1506,19 @@ def comparer():
 
 @app.route("/passeport")
 def passeport():
-    experiences = Experience.query.filter_by(actif=True).order_by(Experience.ordre).all()
+    d = destination_defaut()
+    return redirect(url_for("passeport_destination", cle=d.cle, **request.args)) if d else abort(404)
+
+
+@app.route("/<cle>/passeport")
+def passeport_destination(cle):
+    d = destination_ou_404(cle)
+    experiences = Experience.query.filter_by(actif=True, destination_id=d.id).order_by(Experience.ordre).all()
     categorie = request.args.get("categorie", "")
     if categorie:
         experiences = [e for e in experiences if e.categorie == categorie]
-    quartiers = {q.cle: q for q in Quartier.query.all()}
-    return render_template("site/passeport.html", experiences=experiences, categorie=categorie, quartiers=quartiers)
+    quartiers = {q.cle: q for q in d.quartiers}
+    return render_template("site/passeport.html", d=d, experiences=experiences, categorie=categorie, quartiers=quartiers)
 
 
 @app.route("/proprietaires", methods=["GET", "POST"])
@@ -1500,7 +1694,18 @@ def hote_etape(maison_id, etape):
         if etape == "type":
             if f.get("type_logement") in TYPES_LOGEMENT:
                 m.type_logement = f.get("type_logement")
+            d = Destination.query.filter_by(cle=f.get("destination") or "", active=True).first()
+            if d:
+                m.destination_id = d.id
             m.quartier_id = entier(f.get("quartier_id"), None) or None
+            if m.quartier_id:
+                q = db.session.get(Quartier, m.quartier_id)
+                if q is None or (m.destination_id and q.destination_id != m.destination_id):
+                    m.quartier_id = None
+                elif not m.destination_id:
+                    m.destination_id = q.destination_id
+            if not m.destination_id and destination_defaut():
+                m.destination_id = destination_defaut().id
             titre = (f.get("titre") or "").strip()[:160]
             if titre:
                 m.titre = titre
@@ -1512,10 +1717,11 @@ def hote_etape(maison_id, etape):
         elif etape == "lieu":
             try:
                 lat, lng = float(f.get("lat") or 0), float(f.get("lng") or 0)
-                if 36.7 < lat < 37.0 and 10.9 < lng < 11.3:
+                zone = m.destination or destination_defaut()
+                if zone and zone.contient(lat, lng):
                     m.lat, m.lng = lat, lng
                 else:
-                    flash(traduire("hote_lieu_hors", g.langue), "erreur")
+                    flash(traduire("hote_lieu_hors", g.langue) % (zone.nom_l(g.langue) if zone else ""), "erreur")
                     return redirect(url_for("hote_etape", maison_id=m.id, etape="lieu"))
             except ValueError:
                 pass
@@ -1656,7 +1862,10 @@ def robots():
 @app.route("/sitemap.xml")
 def sitemap():
     racine = request.url_root.rstrip("/")
-    urls = [racine + url_for(e) for e in ("accueil", "maisons", "cote", "passeport", "proprietaires", "a_propos")]
+    urls = [racine + url_for(e) for e in ("accueil", "maisons", "proprietaires", "a_propos")]
+    for d in destinations_actives():
+        urls += [racine + url_for("destination_page", cle=d.cle), racine + url_for("cote_destination", cle=d.cle),
+                 racine + url_for("passeport_destination", cle=d.cle)]
     urls += [racine + url_for("fiche", slug=m.slug) for m in maisons_actives().all()]
     corps = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     corps += "".join("<url><loc>%s</loc></url>\n" % u for u in urls) + "</urlset>"
@@ -1883,6 +2092,12 @@ def admin_maison_form(maison_id=None):
         except ValueError:
             pass
         m.quartier_id = entier(f.get("quartier_id"), None) or None
+        m.destination_id = entier(f.get("destination_id"), None) or None
+        if m.quartier_id and not m.destination_id:
+            q = db.session.get(Quartier, m.quartier_id)
+            m.destination_id = q.destination_id if q else None
+        if not m.destination_id and destination_defaut():
+            m.destination_id = destination_defaut().id
         if g.utilisateur.role == "admin":
             m.utilisateur_id = entier(f.get("utilisateur_id"), None) or None
         m.equipements = ",".join(f.getlist("equipements"))
@@ -1907,7 +2122,7 @@ def admin_maison_form(maison_id=None):
         db.session.commit()
         flash("Maison enregistrée.", "ok")
         return redirect(url_for("admin_maison_form", maison_id=m.id))
-    return render_template("admin/maison_form.html", m=m, quartiers=quartiers, utilisateurs=utilisateurs,
+    return render_template("admin/maison_form.html", m=m, quartiers=quartiers, utilisateurs=utilisateurs, destinations_toutes=Destination.query.order_by(Destination.ordre).all(),
                            json_vers_lignes=json_vers_lignes, palettes=list(illustrations.PALETTES.keys()))
 
 
@@ -2208,15 +2423,88 @@ def admin_experiences():
                 setattr(e, champ, (f.get(champ) or "").strip())
             e.ordre = entier(f.get("ordre"), 0)
             e.actif = bool(f.get("actif"))
+            e.destination_id = entier(f.get("destination_id"), None) or None
+            if e.quartier_cle and not e.destination_id:
+                q = Quartier.query.filter_by(cle=e.quartier_cle).first()
+                e.destination_id = q.destination_id if q else None
+            if not e.destination_id and destination_defaut():
+                e.destination_id = destination_defaut().id
             try:
-                e.lat, e.lng = float(f.get("lat") or 36.848), float(f.get("lng") or 11.094)
+                e.lat, e.lng = float(f.get("lat") or (e.destination.lat if e.destination else 36.8)), float(f.get("lng") or (e.destination.lng if e.destination else 10.2))
             except ValueError:
                 pass
         db.session.commit()
         return redirect(url_for("admin_experiences"))
     return render_template("admin/experiences.html", experiences=Experience.query.order_by(Experience.ordre).all(),
-                           quartiers=Quartier.query.order_by(Quartier.ordre).all(),
+                           quartiers=Quartier.query.order_by(Quartier.ordre).all(), destinations_toutes=Destination.query.order_by(Destination.ordre).all(),
                            edition=db.session.get(Experience, entier(request.args.get("id"))) if request.args.get("id") else None)
+
+
+@app.route("/admin/destinations", methods=["GET", "POST"])
+@connexion_requise
+@admin_requis
+def admin_destinations():
+    if request.method == "POST":
+        f = request.form
+        d = db.session.get(Destination, entier(f.get("id"))) if f.get("id") else None
+        if f.get("action") == "supprimer" and d:
+            if d.maisons or d.quartiers:
+                flash("Cette destination a encore des maisons ou des quartiers : déplacez-les d'abord.", "erreur")
+            else:
+                Experience.query.filter_by(destination_id=d.id).update({"destination_id": None})
+                db.session.delete(d)
+                db.session.commit()
+                flash("Destination supprimée.", "ok")
+            return redirect(url_for("admin_destinations"))
+        if d is None:
+            cle = slugifier(f.get("cle") or f.get("nom") or "")
+            if not cle or Destination.query.filter_by(cle=cle).first():
+                flash("Il faut un nom, et il doit être nouveau.", "erreur")
+                return redirect(url_for("admin_destinations"))
+            d = Destination(cle=cle, nom=(f.get("nom") or "Destination").strip())
+            db.session.add(d)
+        for champ in ("nom", "nom_ar", "nom_en", "region", "region_ar", "region_en", "accroche", "accroche_ar", "accroche_en",
+                      "texte", "texte_ar", "texte_en", "legende", "legende_ar", "legende_en", "repere_nom"):
+            setattr(d, champ, (f.get(champ) or "").strip())
+        d.nom = d.nom or "Destination"
+        for champ in ("zoom", "rayon_km", "ordre"):
+            setattr(d, champ, entier(f.get(champ), getattr(d, champ) or 0))
+        d.zoom = max(9, min(17, d.zoom or 13))
+        d.rayon_km = max(3, min(80, d.rayon_km or 15))
+        try:
+            d.lat, d.lng = float(f.get("lat") or d.lat), float(f.get("lng") or d.lng)
+            d.repere_lat = float(f.get("repere_lat")) if f.get("repere_lat") else None
+            d.repere_lng = float(f.get("repere_lng")) if f.get("repere_lng") else None
+        except ValueError:
+            flash("Latitude ou longitude illisible.", "erreur")
+        d.active = bool(f.get("active"))
+        d.bientot = bool(f.get("bientot"))
+        for champ in ("photo", "photo_soir", "photo_nuit"):
+            fichier = request.files.get(champ)
+            if fichier and fichier.filename:
+                ext = os.path.splitext(fichier.filename)[1].lower()
+                if ext in (".jpg", ".jpeg", ".png", ".webp"):
+                    dossier = os.path.join(app.static_folder, "img", "destinations")
+                    os.makedirs(dossier, exist_ok=True)
+                    nom = "%s-%s-%s%s" % (d.cle, champ, uuid.uuid4().hex[:6], ext)
+                    fichier.save(os.path.join(dossier, nom))
+                    setattr(d, champ, nom)
+            elif f.get(champ + "_chemin") is not None:
+                setattr(d, champ, (f.get(champ + "_chemin") or "").strip()[:200])
+        if "v1_titre" in f:  # le formulaire complet ; un envoi partiel ne vide pas la vitrine
+            vitrine = []
+            for i in range(1, 4):
+                carte = {k: (f.get("v%d_%s" % (i, k)) or "").strip() for k in ("titre", "titre_ar", "titre_en", "texte", "texte_ar", "texte_en", "lien", "lien_ar", "lien_en", "photo", "cible")}
+                if carte["titre"]:
+                    vitrine.append(carte)
+            d.vitrine_json = json.dumps(vitrine, ensure_ascii=False)
+        db.session.commit()
+        flash("Destination enregistrée.", "ok")
+        return redirect(url_for("admin_destinations", id=d.id))
+    toutes = Destination.query.order_by(Destination.ordre).all()
+    edition = db.session.get(Destination, entier(request.args.get("id"))) if request.args.get("id") else None
+    return render_template("admin/destinations.html", destinations_toutes=toutes, edition=edition,
+                           cibles=["", "passeport"] + ["ambiance:" + a for a in donnees.AMBIANCES] + ["quartier:" + q.cle for q in (edition.quartiers if edition else [])])
 
 
 @app.route("/admin/quartiers", methods=["GET", "POST"])
@@ -2232,14 +2520,15 @@ def admin_quartiers():
         for champ in ("nom", "nom_ar", "nom_en", "description"):
             setattr(q, champ, (f.get(champ) or "").strip())
         q.cote_x, q.cote_y, q.ordre = entier(f.get("cote_x"), 500), entier(f.get("cote_y"), 300), entier(f.get("ordre"), 0)
+        q.destination_id = entier(f.get("destination_id"), None) or (destination_defaut().id if destination_defaut() else None)
         try:
-            q.lat, q.lng = float(f.get("lat") or 36.848), float(f.get("lng") or 11.094)
+            q.lat, q.lng = float(f.get("lat") or (q.destination.lat if q.destination else 36.8)), float(f.get("lng") or (q.destination.lng if q.destination else 10.2))
         except ValueError:
             pass
         db.session.commit()
         return redirect(url_for("admin_quartiers"))
     return render_template("admin/quartiers.html", quartiers=Quartier.query.order_by(Quartier.ordre).all(),
-                           maisons=Maison.query.all())
+                           destinations_toutes=Destination.query.order_by(Destination.ordre).all(), maisons=Maison.query.all())
 
 
 # --- Demandes de proprietaires, utilisateurs, parametres --------------------
@@ -2347,7 +2636,7 @@ def admin_parametres():
                 flash("Mot de passe modifié.", "ok")
                 return redirect(url_for("admin_parametres"))
         elif g.utilisateur.role == "admin":
-            for champ in ("nom_site", "whatsapp", "telephone", "email", "adresse", "instagram", "facebook", "rib", "d17",
+            for champ in ("nom_site", "sous_titre", "sous_titre_ar", "whatsapp", "telephone", "email", "adresse", "instagram", "facebook", "rib", "d17",
                           "notification_email", "google_analytics_id", "pixel_meta_id"):
                 setattr(p, champ, (request.form.get(champ) or "").strip())
             p.commission = max(0, min(100, entier(request.form.get("commission"), 12)))

@@ -27,10 +27,18 @@
       <label class="choix"><input type="radio" name="type_logement" value="{{ cle }}" {% if m.type_logement == cle %}checked{% endif %} required><span class="choix-ico choix-ico-{{ cle }}"></span><b>{{ type_l(cle) }}</b></label>
       {% endfor %}
     </div>
+    {% set dest_courante = m.destination or destination_defaut %}
+    <h2 class="sous-titre">{{ t('hote_destination') }}</h2>
+    <div class="choix-grille choix-grille-serree" id="choix-destination">
+      {% for dd in destinations %}
+      <label class="choix choix-ligne"><input type="radio" name="destination" value="{{ dd.cle }}" {% if dest_courante and dest_courante.id == dd.id %}checked{% endif %} required><b>{{ dd.nom_l(langue) }}</b><small>{{ dd.region_l(langue) }}</small></label>
+      {% endfor %}
+    </div>
+    <p class="aide">{{ t('hote_destination_aide') }}</p>
     <h2 class="sous-titre">{{ t('hote_quartier') }}</h2>
-    <div class="choix-grille choix-grille-serree">
+    <div class="choix-grille choix-grille-serree" id="choix-quartier">
       {% for q in quartiers %}
-      <label class="choix choix-ligne"><input type="radio" name="quartier_id" value="{{ q.id }}" {% if m.quartier_id == q.id %}checked{% endif %} required><b>{{ q.nom_l(langue) }}</b></label>
+      <label class="choix choix-ligne" data-destination="{{ q.destination.cle if q.destination else '' }}" {% if dest_courante and q.destination_id != dest_courante.id %}hidden{% endif %}><input type="radio" name="quartier_id" value="{{ q.id }}" {% if m.quartier_id == q.id %}checked{% endif %}><b>{{ q.nom_l(langue) }}</b></label>
       {% endfor %}
     </div>
     <h2 class="sous-titre">{{ t('hote_nom_maison') }}</h2>
@@ -41,7 +49,7 @@
 
     {# ---------------------------------------------------------- 2. lieu #}
     {% elif etape == 'lieu' %}
-    <div class="choix-lieu" id="choix-lieu" data-lat="{{ m.lat }}" data-lng="{{ m.lng }}" data-defaut="{{ 1 if 'hote_manque_lieu' in manques else 0 }}" data-quartier-lat="{{ m.quartier.lat if m.quartier else 36.848 }}" data-quartier-lng="{{ m.quartier.lng if m.quartier else 11.094 }}">
+    <div class="choix-lieu" id="choix-lieu" data-lat="{{ m.lat }}" data-lng="{{ m.lng }}" data-defaut="{{ 1 if 'hote_manque_lieu' in manques else 0 }}" data-quartier-lat="{{ m.quartier.lat if m.quartier else (m.destination.lat if m.destination else 36.848) }}" data-quartier-lng="{{ m.quartier.lng if m.quartier else (m.destination.lng if m.destination else 11.094) }}" data-zoom="{{ 15 if m.quartier else (m.destination.zoom if m.destination else 13) }}">
       <div class="choix-lieu-carte"></div>
       <div class="carte-bascule" role="group"><button type="button" class="actif" data-fond="plan">{{ t('carte_plan') }}</button><button type="button" data-fond="satellite">{{ t('carte_satellite') }}</button></div>
     </div>
@@ -130,7 +138,7 @@
     <article class="apercu-annonce palette-{{ m.palette }}">
       <img src="{{ m.image_url() }}" alt="">
       <div class="apercu-corps">
-        <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.quartier %} · {{ m.quartier.nom_l(langue) }}{% endif %} · {{ m.couchages }} {{ t('voyageurs') | lower }} · {{ m.chambres }} {{ t('chambres') | lower }}</p>
+        <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.destination %} · {{ m.destination.nom_l(langue) }}{% endif %}{% if m.quartier %} · {{ m.quartier.nom_l(langue) }}{% endif %} · {{ m.couchages }} {{ t('voyageurs') | lower }} · {{ m.chambres }} {{ t('chambres') | lower }}</p>
         <h2>{{ m.titre_l(langue) }}</h2>
         <p class="apercu-accroche">{{ m.accroche_l(langue) }}</p>
         <p class="apercu-prix"><b>{{ prix(m.prix_base) }} {{ t('tnd') }}</b> / {{ t('nuit') }}{% if m.prix_haute and m.prix_haute != m.prix_base %} · {{ prix(m.prix_haute) }} {{ t('tnd') }} (07–08){% endif %}</p>

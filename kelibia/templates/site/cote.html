@@ -1,8 +1,9 @@
 {% extends "site/base.html" %}
-{% block titre %}{{ t('cote_titre') }} · {{ parametres.nom_site }}{% endblock %}
+{% block titre %}{{ t('cote_titre') % d.nom_l(langue) }} · {{ parametres.nom_site }}{% endblock %}
 {% block contenu %}
 <section class="page-entete">
-  <h1 class="page-titre">{{ t('cote_titre') }}</h1>
+  {% include "site/_fil_destination.html" %}
+  <h1 class="page-titre">{{ t('cote_titre') % d.nom_l(langue) }}</h1>
   <p class="page-sous">{{ t('section_cote_texte') }}</p>
 </section>
 {% with classe='carte-grande' %}{% include "site/_carte.html" %}{% endwith %}
@@ -10,7 +11,7 @@
 <section class="section">
   <div class="quartiers">
     {% for q in quartiers %}
-    <a class="quartier-carte" href="{{ url_for('maisons', quartier=q.cle) }}">
+    <a class="quartier-carte" href="{{ url_for('maisons', destination=d.cle, quartier=q.cle) }}">
       <img src="{{ url_for('illustration_quartier', cle=q.cle) }}" alt="" width="800" height="420" loading="lazy">
       <h3>{{ q.nom_l(langue) }}</h3>
       <p>{{ q.description }}</p>

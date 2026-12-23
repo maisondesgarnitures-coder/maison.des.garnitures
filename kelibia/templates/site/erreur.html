@@ -4,6 +4,6 @@
 <section class="confirmation">
   <h1 class="page-titre">{{ code }}</h1>
   <p class="page-sous">{% if code == 404 %}{{ 'Cette page a pris la mer.' if langue == 'fr' else ('This page has gone to sea.' if langue == 'en' else 'هذه الصفحة أبحرت.') }}{% elif code == 403 %}{{ 'Accès réservé.' if langue == 'fr' else ('Restricted access.' if langue == 'en' else 'الدخول مقيّد.') }}{% else %}{{ detail or '' }}{% endif %}</p>
-  <p><a class="bouton bouton-plein" href="{{ url_for('accueil') }}">{{ t('marque') }}</a></p>
+  <p><a class="bouton bouton-plein" href="{{ url_for('accueil') }}">{{ parametres.nom_site }}</a></p>
 </section>
 {% endblock %}

@@ -2,17 +2,18 @@
    Variables : maisons (liste), classe (optionnel), id (optionnel). #}
 {% set id_carte = id | default('carte') %}
 <div class="carte-reelle {{ classe | default('') }}" id="{{ id_carte }}" data-langue="{{ langue }}" data-rtl="{{ 1 if direction == 'rtl' else 0 }}">
-  <div class="carte-fond" aria-label="{{ t('cote_titre') }}" role="region"></div>
+  <div class="carte-fond" aria-label="{{ t('nav_cote') }}" role="region"></div>
   <div class="carte-outils">
     <div class="carte-bascule" role="group" aria-label="{{ t('carte_fond') }}">
       <button type="button" class="actif" data-fond="plan">{{ t('carte_plan') }}</button>
       <button type="button" data-fond="satellite">{{ t('carte_satellite') }}</button>
     </div>
-    <a class="carte-google" href="https://www.google.com/maps/search/?api=1&query=K%C3%A9libia%2C+Tunisie" target="_blank" rel="noopener">{{ t('carte_google') }} ↗</a>
+    <a class="carte-google" href="https://www.google.com/maps/search/?api=1&query={{ (d.nom ~ ', Tunisie') | urlencode if d is defined and d else 'Tunisie' }}" target="_blank" rel="noopener">{{ t('carte_google') }} ↗</a>
   </div>
   <script type="application/json" class="carte-donnees">{{ {
     "tnd": t('tnd'), "nuit": t('nuit'), "voir": t('voir'), "itineraire": t('carte_itineraire'),
     "maisons": maisons | map('fiche_carte') | list,
+    "destination": (d | destination_carte) if d is defined and d else none,
     "quartiers": (quartiers | map('quartier_carte') | list) if quartiers is defined else []
   } | tojson }}</script>
 </div>

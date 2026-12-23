@@ -1,4 +1,4 @@
-/* Dar Kelibia : l'espace hote (assistant d'annonce et simulateur de revenus). */
+/* L'espace hote (assistant d'annonce et simulateur de revenus). */
 (function () {
   "use strict";
   function $(s, r) { return (r || document).querySelector(s); }
@@ -18,13 +18,28 @@
     nuits.addEventListener("input", calcul); tarif.addEventListener("input", calcul); calcul();
   }
 
+  /* --- Etape « type » : les quartiers suivent la destination choisie ------- */
+  var choixDest = $("#choix-destination"), choixQ = $("#choix-quartier");
+  if (choixDest && choixQ) {
+    function filtrerQuartiers() {
+      var coche = $("input:checked", choixDest); var cle = coche ? coche.value : "";
+      $$("label", choixQ).forEach(function (l) {
+        var visible = !cle || l.dataset.destination === cle;
+        l.hidden = !visible;
+        var r = $("input", l); if (!visible && r.checked) r.checked = false;
+      });
+    }
+    $$("input", choixDest).forEach(function (r) { r.addEventListener("change", filtrerQuartiers); });
+    filtrerQuartiers();
+  }
+
   /* --- Etape « lieu » : poser le repere sur la maison -------------------- */
   var lieu = $("#choix-lieu");
   if (lieu && window.L) {
     var defaut = lieu.dataset.defaut === "1";
     var lat = parseFloat(defaut ? lieu.dataset.quartierLat : lieu.dataset.lat);
     var lng = parseFloat(defaut ? lieu.dataset.quartierLng : lieu.dataset.lng);
-    var carte = L.map($(".choix-lieu-carte", lieu), { zoomControl: true }).setView([lat, lng], defaut ? 15 : 17);
+    var carte = L.map($(".choix-lieu-carte", lieu), { zoomControl: true }).setView([lat, lng], defaut ? parseInt(lieu.dataset.zoom || "15", 10) : 17);
     var fonds = {
       plan: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }),
       satellite: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Esri" })

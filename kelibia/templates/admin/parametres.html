@@ -6,7 +6,9 @@
 <div class="deux-colonnes">
 {% if utilisateur.role == 'admin' %}
 <form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Le site</h2>
-  <label>Nom du site<input name="nom_site" value="{{ p.nom_site }}"></label>
+  <label>Nom du site (la marque)<input name="nom_site" value="{{ p.nom_site }}"></label>
+  <label>Sous-titre sous la marque<input name="sous_titre" value="{{ p.sous_titre }}" placeholder="Maisons de vacances · Tunisie"></label>
+  <label>Sous-titre en arabe<input name="sous_titre_ar" dir="rtl" value="{{ p.sous_titre_ar }}"></label>
   <label>WhatsApp (indicatif sans +, ex. 21620000000)<input name="whatsapp" value="{{ p.whatsapp }}"></label>
   <label>Téléphone affiché<input name="telephone" value="{{ p.telephone }}"></label>
   <label>E-mail public<input type="email" name="email" value="{{ p.email }}"></label>

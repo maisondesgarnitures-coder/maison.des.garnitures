@@ -1,4 +1,4 @@
-/* Dar Kelibia : vraie carte des maisons (Leaflet, fond OpenStreetMap ou satellite Esri). */
+/* Vraie carte des maisons (Leaflet, fond OpenStreetMap ou satellite Esri). */
 (function () {
   "use strict";
   if (typeof L === "undefined") return;
@@ -20,8 +20,11 @@
     var couches = {};
     Object.keys(FONDS).forEach(function (k) { couches[k] = L.tileLayer(FONDS[k].url, FONDS[k].options); });
     couches.plan.addTo(carte);
-    // Le Fort de Kelibia : repere fixe
-    L.marker([36.8452, 11.1175], { icon: L.divIcon({ className: "pin-fort", html: "<span>&#9820;</span>", iconSize: [28, 28], iconAnchor: [14, 14] }), interactive: false, keyboard: false }).addTo(carte);
+    // Le monument de la destination (le Fort a Kelibia...) : repere fixe
+    var dest = d.destination || null;
+    if (dest && dest.repere && dest.repere.lat) {
+      L.marker([dest.repere.lat, dest.repere.lng], { icon: L.divIcon({ className: "pin-fort", html: "<span>&#9820;</span>", iconSize: [28, 28], iconAnchor: [14, 14] }), interactive: false, keyboard: false, title: dest.repere.nom || "" }).addTo(carte);
+    }
     var groupe = L.featureGroup();
     maisons.forEach(function (m) {
       if (!m.lat || !m.lng) return;
@@ -49,7 +52,8 @@
       var la = centrale(maisons.map(function (m) { return m.lat; })), lo = centrale(maisons.map(function (m) { return m.lng; }));
       carte.fitBounds(L.latLngBounds([la[0], lo[0]], [la[1], lo[1]]).pad(0.08), { maxZoom: petit ? 14 : 15, paddingTopLeft: [24, 70], paddingBottomRight: [24, petit ? 110 : 40] });
     }
-    else carte.setView([36.848, 11.1], 13);
+    else if (dest) carte.setView([dest.lat, dest.lng], dest.zoom || 13);
+    else carte.setView([36.8, 10.2], 7);
     // Un seul marqueur : on l'ouvre tout de suite
     if (maisons.length === 1) groupe.getLayers()[0].openPopup();
     // Bascule plan / satellite

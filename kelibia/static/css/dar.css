@@ -799,3 +799,29 @@ html[dir="rtl"] .jour.choisi.debut { box-shadow: -14px 0 0 var(--mer-pale); } ht
 .bouton-rouge { background: var(--terre-2) !important; }
 .confirmation .actions { flex-direction: column; align-items: center; gap: 8px; margin-top: 18px; }
 .confirmation .actions .bouton-large { max-width: 420px; }
+
+/* Destinations */
+.destinations { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 18px; }
+.destination-carte { position: relative; display: block; aspect-ratio: 4 / 3; border-radius: var(--rayon); overflow: hidden; color: #fff; background: var(--encre); box-shadow: var(--ombre); }
+.destination-carte:hover { text-decoration: none; }
+.destination-carte img, .destination-fond { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform .9s ease; }
+.destination-ouverte:hover img { transform: scale(1.05); }
+.destination-carte::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(10,22,34,.05) 30%, rgba(10,22,34,.8) 100%); }
+.destination-fond { background: linear-gradient(160deg, hsl(var(--teinte, 195), 55%, 62%), hsl(calc(var(--teinte, 195) + 30), 45%, 38%)); }
+.destination-fond::before { content: ""; position: absolute; left: -10%; right: -10%; bottom: 18%; height: 26%; background: rgba(255,255,255,.18); border-radius: 50% 50% 0 0 / 100% 100% 0 0; filter: blur(2px); }
+.destination-legende { position: absolute; left: 0; right: 0; bottom: 0; z-index: 1; padding: 20px 20px 18px; display: grid; gap: 4px; }
+.destination-legende small { font-size: 11.5px; letter-spacing: .14em; text-transform: uppercase; opacity: .85; }
+.destination-legende b { font-family: var(--serif); font-weight: 600; font-size: clamp(22px, 2.2vw, 30px); line-height: 1.1; }
+.destination-legende span { font-size: 14px; line-height: 1.4; opacity: .92; }
+.destination-legende i { font-style: normal; font-size: 13px; font-weight: 600; color: #ffd9c9; margin-top: 4px; }
+.destination-bientot { opacity: .92; }
+.destination-bientot .destination-legende span { opacity: .8; }
+.pastille-bientot { display: inline-block; justify-self: start; background: rgba(255,255,255,.18); color: #fff !important; border: 1px solid rgba(255,255,255,.5); border-radius: 999px; padding: 3px 10px; font-size: 12px !important; }
+.hero-autres { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.hero-autres a { color: #fff; border: 1px solid rgba(255,255,255,.55); border-radius: 999px; padding: 4px 12px; font-size: 13px; }
+.hero-autres a:hover { background: rgba(255,255,255,.15); text-decoration: none; }
+.fil-autres { margin-inline-start: 10px; opacity: .7; } .fil-autres a { margin-inline-end: 8px; }
+.ete-vide { position: absolute; inset: 0; background: var(--degrade-mer); }
+.passeport-apercu .page-passeport h3 { font-family: var(--serif); font-size: 20px; margin: 6px 0; }
+.choix-ligne small { display: block; font-size: 12px; opacity: .7; font-weight: 400; }
+@media (max-width: 700px) { .destinations { grid-template-columns: repeat(2, 1fr); gap: 10px; } .destination-legende { padding: 12px; } .destination-legende span { display: none; } }

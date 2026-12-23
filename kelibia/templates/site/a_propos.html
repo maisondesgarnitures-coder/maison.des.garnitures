@@ -4,17 +4,17 @@
 <section class="page-entete"><h1 class="page-titre">{{ t('a_propos') }}</h1><p class="page-sous">{{ t('pied_texte') }}</p></section>
 <div class="texte-long texte-page">
 {% if langue == 'ar' %}
-<p>دار قليبية ليست منصة. نحن فريق صغير من قليبية، نعرف كل شارع وكل شاطئ وكل صاحب بيت. لا ننشر بيتاً لم نره.</p>
+<p>{{ parametres.nom_site }} ليست منصة. نحن فريق تونسي صغير يعرف، في كل مدينة نفتحها، كل شارع وكل شاطئ وكل صاحب بيت. لا ننشر بيتاً لم نره.</p>
 <p>اخترنا أن نفعل العكس مما تفعله المواقع الكبرى: عدد قليل من البيوت، نصوص صادقة تذكر العيوب كما المزايا، سعر واحد شامل، وحجز على الطريقة التونسية بتسبقة ومحادثة واتساب مع إنسان.</p>
-<p>الموقع يعيش بتوقيت قليبية: ألوانه تتغير مع الشمس، من الفجر إلى الليل. لأن البيت لا يُرى بنفس الطريقة في الصباح وعند الغروب.</p>
+<p>الموقع يعيش بتوقيت الساحل: ألوانه تتغير مع الشمس، من الفجر إلى الليل. لأن البيت لا يُرى بنفس الطريقة في الصباح وعند الغروب.</p>
 {% elif langue == 'en' %}
-<p>Dar Kelibia is not a platform. We are a small team from Kelibia who know every street, every beach and every owner. We never list a house we haven't seen.</p>
+<p>{{ parametres.nom_site }} is not a platform. We are a small Tunisian team who, in every town we open, know every street, every beach and every owner. We never list a house we haven't seen.</p>
 <p>We chose to do the opposite of the big sites: few houses, honest texts that mention the flaws as well as the charms, one all-inclusive price, and booking the Tunisian way, with a deposit and a WhatsApp conversation with a human.</p>
-<p>The site lives on Kelibia time: its colours follow the sun from dawn to night, because a house doesn't look the same at breakfast and at sunset.</p>
+<p>The site lives on coastal time: its colours follow the sun from dawn to night, because a house doesn't look the same at breakfast and at sunset.</p>
 {% else %}
-<p>Dar Kélibia n'est pas une plateforme. Nous sommes une petite équipe de Kélibia, qui connaît chaque rue, chaque plage et chaque propriétaire. Nous ne publions jamais une maison que nous n'avons pas vue.</p>
+<p>{{ parametres.nom_site }} n'est pas une plateforme. Nous sommes une petite équipe tunisienne qui, dans chaque ville où elle ouvre, connaît chaque rue, chaque plage et chaque propriétaire. Nous ne publions jamais une maison que nous n'avons pas vue.</p>
 <p>Nous avons choisi de faire l'inverse des grands sites : peu de maisons, des textes honnêtes qui disent les défauts comme les charmes, un seul prix tout compris, et une réservation à la tunisienne, avec un acompte et une conversation WhatsApp avec un humain.</p>
-<p>Le site vit à l'heure de Kélibia : ses couleurs suivent le soleil, de l'aube à la nuit, parce qu'une maison ne se regarde pas pareil au petit déjeuner et au coucher du soleil.</p>
+<p>Le site vit à l'heure de la côte : ses couleurs suivent le soleil, de l'aube à la nuit, parce qu'une maison ne se regarde pas pareil au petit déjeuner et au coucher du soleil.</p>
 {% endif %}
 <p><a href="mailto:{{ parametres.email }}">{{ parametres.email }}</a> · {{ parametres.telephone }} · {{ parametres.adresse }}</p>
 </div>
