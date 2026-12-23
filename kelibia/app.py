@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Dar Kelibia : location de maisons a Kelibia (Cap Bon, Tunisie).
+Dar Tounes : location de maisons de vacances en Tunisie, destination par destination.
 
 Un seul fichier Flask pour tout le site : la partie publique (recherche par
 envie, la cote dessinee, les fiches, les demandes de reservation, le
@@ -134,10 +134,10 @@ ETAPES_ANNONCE = ["type", "lieu", "capacite", "equipements", "photos", "texte", 
 
 class Parametres(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    nom_site = db.Column(db.String(120), default="Dar Kélibia")
+    nom_site = db.Column(db.String(120), default="Dar Tounes")
     whatsapp = db.Column(db.String(30), default="21620000000")
     telephone = db.Column(db.String(30), default="+216 20 000 000")
-    email = db.Column(db.String(120), default="bonjour@darkelibia.tn")
+    email = db.Column(db.String(120), default="bonjour@dartounes.tn")
     adresse = db.Column(db.String(200), default="Avenue Habib Bourguiba, Kélibia 8090")
     instagram = db.Column(db.String(120), default="")
     facebook = db.Column(db.String(120), default="")
@@ -912,7 +912,7 @@ def initialiser():
     db.create_all()
     migrer()
     if not Utilisateur.query.first():
-        db.session.add(Utilisateur(email=(os.environ.get("ADMIN_EMAIL") or "admin@darkelibia.tn").strip().lower(),
+        db.session.add(Utilisateur(email=(os.environ.get("ADMIN_EMAIL") or "admin@dartounes.tn").strip().lower(),
                                    nom="Administrateur",
                                    mot_de_passe=generate_password_hash(os.environ.get("ADMIN_MOT_DE_PASSE") or "ChangeMoi123!")))
     if not Destination.query.first():
@@ -1345,7 +1345,7 @@ def lire_ics(texte):
 def telecharger_ics(url):
     if not url.lower().startswith(("http://", "https://")):
         raise ValueError("Le lien doit commencer par http:// ou https://")
-    req = Request(url, headers={"User-Agent": "DarKelibia-iCal/1.0"})
+    req = Request(url, headers={"User-Agent": "DarTounes-iCal/1.0"})
     with urlopen(req, timeout=12) as rep:
         return rep.read(2_000_000).decode("utf-8", "replace")
 
@@ -1393,18 +1393,18 @@ def ical_export(slug, jeton):
     m = Maison.query.filter_by(slug=slug).first_or_404()
     if not m.ical_jeton or not hmac.compare_digest(m.ical_jeton, jeton):
         abort(404)
-    lignes = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dar Kelibia//Calendrier//FR", "CALSCALE:GREGORIAN",
+    lignes = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dar Tounes//Calendrier//FR", "CALSCALE:GREGORIAN",
               "X-WR-CALNAME:%s - %s" % (m.titre, g.parametres.nom_site)]
     maintenant = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
     limite = date.today() - timedelta(days=30)
     for r in m.reservations:
         if r.statut in STATUTS_BLOQUANTS and r.depart >= limite:
-            lignes += ["BEGIN:VEVENT", "UID:%s@darkelibia" % r.numero, "DTSTAMP:" + maintenant,
+            lignes += ["BEGIN:VEVENT", "UID:%s@dartounes" % r.numero, "DTSTAMP:" + maintenant,
                        "DTSTART;VALUE=DATE:" + r.arrivee.strftime("%Y%m%d"), "DTEND;VALUE=DATE:" + r.depart.strftime("%Y%m%d"),
                        "SUMMARY:Réservé (%s)" % g.parametres.nom_site, "END:VEVENT"]
     for i in m.indisponibilites:
         if not i.source and i.fin >= limite:  # on ne reexporte pas ce qui vient d'ailleurs, sinon les calendriers se font echo
-            lignes += ["BEGIN:VEVENT", "UID:bloque-%d@darkelibia" % i.id, "DTSTAMP:" + maintenant,
+            lignes += ["BEGIN:VEVENT", "UID:bloque-%d@dartounes" % i.id, "DTSTAMP:" + maintenant,
                        "DTSTART;VALUE=DATE:" + i.debut.strftime("%Y%m%d"), "DTEND;VALUE=DATE:" + i.fin.strftime("%Y%m%d"),
                        "SUMMARY:Indisponible", "END:VEVENT"]
     lignes.append("END:VCALENDAR")

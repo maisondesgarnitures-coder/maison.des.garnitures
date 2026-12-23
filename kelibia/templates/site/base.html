@@ -28,7 +28,7 @@
 <body class="page-{{ (request.endpoint or 'accueil') | replace('_', '-') }}" data-lever="{{ lever.strftime('%H:%M') }}" data-coucher="{{ coucher.strftime('%H:%M') }}" data-langue="{{ langue }}">
 <a class="saut" href="#contenu">{{ t('menu') }}</a>
 
-{# ---- L'horizon : la ligne de cote de Kelibia, le soleil a sa vraie place ---- #}
+{# ---- L'horizon : la ligne de cote, le soleil a sa vraie place ---- #}
 <header class="entete">
   <div class="horizon" aria-hidden="true">
     <img class="horizon-photo" src="{{ url_for('static', filename='img/kelibia/bandeau.jpg') }}" alt="" width="2400" height="420" fetchpriority="high">

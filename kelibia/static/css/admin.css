@@ -1,4 +1,4 @@
-/* Administration de Dar Kelibia : sobre, lisible, dense. */
+/* Administration de Dar Tounes : sobre, lisible, dense. */
 :root { --fond: #f4f1ea; --blanc: #fff; --encre: #1d2430; --encre-2: #55606f; --fil: #e2dccd; --mer: #1f6f9e; --terre: #d9603b; --olive: #5e7d4a; --serif: "Fraunces", Georgia, serif; --sans: "Inter", system-ui, sans-serif; }
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; font-family: var(--sans); font-size: 14.5px; color: var(--encre); background: var(--fond); line-height: 1.5; }

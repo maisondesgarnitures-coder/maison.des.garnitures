@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Traductions de l'interface Dar Kelibia (francais / arabe / anglais).
+Traductions de l'interface Dar Tounes (francais / arabe / anglais).
 
 Chaque cle donne un triplet (fr, ar, en). Les textes des maisons eux-memes
 (titres, descriptions) sont saisis dans l'administration, en trois langues
@@ -16,7 +16,7 @@ LANGUE_DEFAUT = "fr"
 
 TEXTES = {
     # --- Marque ---
-    "marque": ("Dar Kélibia", "دار قليبية", "Dar Kelibia"),
+    "marque": ("Dar Tounes", "دار تونس", "Dar Tounes"),
     "slogan": ('Des maisons choisies une à une, sur les côtes de Tunisie.', 'بيوت مختارة واحداً واحداً على سواحل تونس.', 'Houses chosen one by one, along the coasts of Tunisia.'),
     # --- Navigation ---
     "nav_maisons": ("Les maisons", "البيوت", "Houses"),
@@ -54,9 +54,9 @@ TEXTES = {
     "ete_port": ("Le port et la criée", "الميناء وسوق السمك", "The harbour and fish market"),
     "ete_port_d": ("Les barques rentrent avec la nuit. Le poisson du soir se choisit sur le quai.", "تعود القوارب مع الليل. سمك العشاء يُختار على الرصيف.", "The boats come in with the night. Dinner is chosen on the quay."),
     "ete_voir_plage": ("Voir les maisons les pieds dans l'eau", "بيوت على الماء", "Houses by the water"),
-    "ete_voir_soir": ("Le Passeport Kélibia", "جواز قليبية", "The Kelibia Passport"),
+    "ete_voir_soir": ("Le Passeport", "الجواز", "The Passport"),
     "ete_voir_port": ("Les maisons du port", "بيوت الميناء", "Harbour houses"),
-    "photos_credit": ("Photos de Kélibia", "صور قليبية", "Kelibia photographs"),
+    "photos_credit": ("Photos", "الصور", "Photographs"),
     "hero_titre": ('Tunisie', 'تونس', 'Tunisia'),
     "hero_texte": ('Pas une liste infinie : des maisons visitées, décrites honnêtement, au prix affiché en dinars, tout compris.', 'ليست قائمة لا تنتهي: بيوت زرناها ووصفناها بصدق، بسعر معروض بالدينار وشامل.', 'Not an endless list: houses we visited and described honestly, priced in dinars, all included.'),
     "chercher_ambiance": ("Je cherche plutôt…", "أبحث عن…", "I'm after…"),

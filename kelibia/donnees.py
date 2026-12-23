@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Donnees de demarrage de Dar Kelibia : quartiers, experiences du Passeport et
+Donnees de demarrage de Dar Tounes : quartiers, experiences du Passeport et
 maisons de demonstration.
 
 Tout ceci se modifie ensuite dans l'administration. Les maisons sont fictives

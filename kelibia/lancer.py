@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Lanceur de Dar Kelibia : installe ce qui manque, demarre, ouvre le navigateur.
+Lanceur de Dar Tounes : installe ce qui manque, demarre, ouvre le navigateur.
 
     python lancer.py               -> sur cet ordinateur seulement
     python lancer.py --telephone   -> aussi depuis un telephone sur le meme Wi-Fi
@@ -46,7 +46,7 @@ if __name__ == "__main__":
     os.chdir(DOSSIER)
     telephone = "--telephone" in sys.argv
     print("=" * 62)
-    print("  Dar Kelibia - location de maisons a Kelibia")
+    print("  Dar Tounes - maisons de vacances en Tunisie")
     print("=" * 62)
     installer_si_absent("flask", "Flask==3.0.3")
     installer_si_absent("flask_sqlalchemy", "Flask-SQLAlchemy==3.1.1")
@@ -56,7 +56,7 @@ if __name__ == "__main__":
     if telephone:
         print("  Telephone : http://%s:%d/   (meme Wi-Fi que cet ordinateur)" % (adresse_locale(), PORT))
         print("              Si le telephone n'y arrive pas, autorise Python dans le pare-feu Windows.")
-    print("  Compte    : admin@darkelibia.tn / ChangeMoi123!  (a changer dans Parametres)")
+    print("  Compte    : admin@dartounes.tn / ChangeMoi123!  (a changer dans Parametres)")
     print("  Arreter   : Ctrl+C dans cette fenetre")
     print("=" * 62)
     threading.Thread(target=ouvrir_navigateur, daemon=True).start()

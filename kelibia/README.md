@@ -1,6 +1,6 @@
-# Dar Kélibia — location de maisons à Kélibia
+# Dar Tounes — maisons de vacances en Tunisie
 
-Site complet de location de maisons de vacances à Kélibia (Cap Bon, Tunisie) :
+Site complet de location de maisons de vacances en Tunisie, ouvert ville par ville (Kélibia d'abord) :
 vitrine trilingue (français, arabe, anglais), réservation à la tunisienne, et
 une administration pour gérer maisons, calendriers, tarifs, demandes et avis.
 
@@ -11,7 +11,7 @@ Tout tient dans ce dossier. Aucun service externe n'est nécessaire pour démarr
 Il faut Python 3 (https://www.python.org/downloads/, cocher « Add Python to
 PATH » pendant l'installation). Ensuite :
 
-Windows : double-cliquer sur `Lancer Dar Kelibia.bat`. Une fenêtre noire
+Windows : double-cliquer sur `Lancer Dar Tounes.bat`. Une fenêtre noire
 reste ouverte (c'est le serveur, ne pas la fermer) et le navigateur s'ouvre
 sur le site.
 
@@ -36,7 +36,7 @@ Compte créé au premier lancement :
 
 | Identifiant | Mot de passe |
 |---|---|
-| admin@darkelibia.tn | ChangeMoi123! |
+| admin@dartounes.tn | ChangeMoi123! |
 
 Changez ce mot de passe tout de suite dans Administration → Paramètres.
 
@@ -67,7 +67,7 @@ l'administration, puis ajoutez vos vraies maisons et vos photos.
   demande et téléphone.
 - **Le carnet du propriétaire** (où acheter le pain, quel pêcheur appeler) et
   **une journée dans la maison** (ce qui se passe à 06:50, 11:00, 19:30).
-- **Passeport Kélibia** : les expériences autour des maisons (montée au Fort,
+- **Passeport de chaque destination** : les expériences autour des maisons (montée au Fort,
   criée du port, Kerkouane, FIFAK, muscat sec).
 - **Favoris et comparateur** sans compte, conservés dans le navigateur.
 - **Trilingue avec arabe de droite à gauche**, polices embarquées, aucun appel
