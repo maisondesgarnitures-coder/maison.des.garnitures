@@ -12,6 +12,7 @@
       <label>Titre (arabe)<input name="titre_ar" dir="rtl" value="{{ m.titre_ar if m else '' }}"></label>
       <label>Titre (anglais)<input name="titre_en" value="{{ m.titre_en if m else '' }}"></label>
       <label>Adresse web (slug)<input name="slug" value="{{ m.slug if m else '' }}" placeholder="laissez vide : déduit du titre"></label>
+      <label>Type de logement<select name="type_logement">{% for cle, triplet in TYPES_LOGEMENT.items() %}<option value="{{ cle }}" {% if (m and m.type_logement == cle) or (not m and cle == 'maison') %}selected{% endif %}>{{ triplet[0] }}</option>{% endfor %}</select></label>
       <label>Destination<select name="destination_id">{% for dd in destinations_toutes %}<option value="{{ dd.id }}" {% if (m and m.destination_id == dd.id) or (not m and loop.first) %}selected{% endif %}>{{ dd.nom }}{% if not dd.active %} (fermée){% endif %}</option>{% endfor %}</select></label>
       <label>Quartier<select name="quartier_id"><option value="">—</option>{% for q in quartiers %}<option value="{{ q.id }}" {% if m and m.quartier_id == q.id %}selected{% endif %}>{{ q.destination.nom ~ ' · ' if q.destination }}{{ q.nom }}</option>{% endfor %}</select></label>
       {% if utilisateurs %}<label>Compte propriétaire<select name="utilisateur_id"><option value="">— (géré par l'équipe)</option>{% for u in utilisateurs %}<option value="{{ u.id }}" {% if m and m.utilisateur_id == u.id %}selected{% endif %}>{{ u.nom or u.email }} ({{ u.role }})</option>{% endfor %}</select></label>{% endif %}

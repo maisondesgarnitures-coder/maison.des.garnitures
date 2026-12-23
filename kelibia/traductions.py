@@ -321,7 +321,7 @@ TEXTES = {
     "hote_enregistrer": ("Enregistrer", "حفظ", "Save"),
     "hote_quitter": ("Enregistrer et quitter", "حفظ والخروج", "Save and exit"),
     "hote_s_type": ("Quel type de logement proposez-vous ?", "ما نوع السكن الذي تعرضه؟", "What kind of place are you listing?"),
-    "hote_s_type_d": ("Choisissez ce qui ressemble le plus à votre maison, puis le quartier et un nom.",
+    "hote_s_type_d": ("Choisissez ce qui ressemble le plus à votre logement (maison, villa, duplex, étage, appartement…), puis la ville, le quartier et un nom. Vous pourrez ajouter d'autres logements ensuite.",
                       "اختر الأقرب إلى بيتك، ثم الحي واسماً.", "Pick what's closest to your house, then the area and a name."),
     "hote_quartier": ("Dans quel quartier ?", "في أي حي؟", "Which area?"),
     "hote_nom_maison": ("Le nom de votre maison", "اسم بيتك", "Your house's name"),
@@ -478,6 +478,9 @@ TEXTES = {
     "hote_decision_conflit_confirme": ("Les dates se chevauchent avec une autre réservation. Accepter quand même ?", "تتداخل التواريخ مع حجز آخر. القبول رغم ذلك؟", "The dates overlap another booking. Accept anyway?"),
     "hote_espace_lien": ("Ouvrir mon espace hôte", "فتح فضاء المضيف", "Open my host space"),
 
+    # --- Types de logement ---
+    "type_logement": ("Type de logement", "نوع السكن", "Type of place"),
+    "tous_types": ("Tous les types", "كل الأنواع", "All types"),
     # --- Destinations ---
     "hero_sur_pays": ("Louer une maison en", "استأجر بيتاً في", "Rent a house in"),
     "hero_texte_pays": ("Des maisons visitées et décrites honnêtement, ville par ville, au prix affiché en dinars, tout compris. Nous ouvrons la Tunisie une destination à la fois.",

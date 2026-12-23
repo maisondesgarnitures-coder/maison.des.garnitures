@@ -9,6 +9,8 @@
 <form class="filtres" method="get" action="{{ url_for('maisons') }}" id="filtres">
   <label class="champ"><span>{{ t('chercher_ambiance') }}</span>
     <select name="ambiance"><option value="">—</option>{% for a in AMBIANCES %}<option value="{{ a }}" {% if a == criteres.ambiance %}selected{% endif %}>{{ t('amb_' + a) }}</option>{% endfor %}</select></label>
+  <label class="champ"><span>{{ t('type_logement') }}</span>
+    <select name="type"><option value="">{{ t('tous_types') }}</option>{% for cle in TYPES_LOGEMENT %}<option value="{{ cle }}" {% if cle == criteres.type %}selected{% endif %}>{{ type_l(cle) }}</option>{% endfor %}</select></label>
   <label class="champ"><span>{{ t('destination') }}</span>
     <select name="destination" onchange="this.form.quartier.value=''; this.form.submit()"><option value="">{{ t('toutes_destinations') }}</option>{% for dd in destinations %}<option value="{{ dd.cle }}" {% if dd.cle == criteres.destination %}selected{% endif %}>{{ dd.nom_l(langue) }}</option>{% endfor %}</select></label>
   <label class="champ"><span>{{ t('quartier') }}</span>

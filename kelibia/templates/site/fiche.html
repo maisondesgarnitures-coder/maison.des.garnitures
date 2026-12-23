@@ -26,7 +26,7 @@
     </div>
     <p class="fiche-accroche">{{ m.accroche_l(langue) }}</p>
     <p class="fiche-meta">
-      <span>{{ m.chambres }} {{ t('chambres') if m.chambres > 1 else t('chambre') }}</span> · <span>{{ m.couchages }} {{ t('couchages') }}</span> · <span>{{ m.sdb }} {{ t('sdb') }}</span>{% if m.surface %} · <span>{{ m.surface }} m²</span>{% endif %} · <span class="plage">{{ m.min_plage }} {{ t('min_plage') }}</span>
+      <span class="fiche-type"><a href="{{ url_for('maisons', destination=m.destination.cle if m.destination else none, type=m.type_logement) }}">{{ type_l(m.type_logement) }}</a></span> · <span>{{ m.chambres }} {{ t('chambres') if m.chambres > 1 else t('chambre') }}</span> · <span>{{ m.couchages }} {{ t('couchages') }}</span> · <span>{{ m.sdb }} {{ t('sdb') }}</span>{% if m.surface %} · <span>{{ m.surface }} m²</span>{% endif %} · <span class="plage">{{ m.min_plage }} {{ t('min_plage') }}</span>
       {% if m.note_moyenne %} · <span class="note">{{ m.note_moyenne }}<small>/10</small> · {{ m.nb_avis }} {{ t('avis') }}</span>{% endif %}
     </p>
   </header>

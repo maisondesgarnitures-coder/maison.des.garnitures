@@ -124,6 +124,8 @@ TYPES_LOGEMENT = {
     "maison": ("Maison", "منزل", "House"),
     "villa": ("Villa avec jardin ou piscine", "فيلا بحديقة أو مسبح", "Villa with garden or pool"),
     "dar": ("Dar traditionnelle", "دار تقليدية", "Traditional dar"),
+    "duplex": ("Duplex", "دوبلكس", "Duplex"),
+    "etage": ("Étage de villa", "طابق فيلا", "Villa floor"),
     "appartement": ("Appartement", "شقة", "Apartment"),
     "studio": ("Studio", "استوديو", "Studio"),
 }
@@ -1031,6 +1033,7 @@ def rechercher(args):
     ambiance = args.get("ambiance") if args.get("ambiance") in donnees.AMBIANCES else ""
     quartier = args.get("quartier", "")
     destination = args.get("destination", "")
+    type_logement = args.get("type") if args.get("type") in TYPES_LOGEMENT else ""
     tri = args.get("tri", "pertinence")
 
     requete = maisons_actives()
@@ -1040,6 +1043,8 @@ def rechercher(args):
         requete = requete.join(Destination, Maison.destination_id == Destination.id).filter(Destination.cle == destination)
     if quartier:
         requete = requete.join(Quartier).filter(Quartier.cle == quartier)
+    if type_logement:
+        requete = requete.filter(Maison.type_logement == type_logement)
     maisons = requete.all()
 
     if ambiance:
@@ -1073,7 +1078,7 @@ def rechercher(args):
 
     resultats.sort(key=cle_tri)
     criteres = dict(arrivee=arrivee, depart=depart, voyageurs=voyageurs, budget=budget,
-                    ambiance=ambiance, quartier=quartier, destination=destination, tri=tri)
+                    ambiance=ambiance, quartier=quartier, destination=destination, tri=tri, type=type_logement)
     return resultats, criteres
 
 
@@ -2108,6 +2113,8 @@ def admin_maison_form(maison_id=None):
         except ValueError:
             pass
         m.quartier_id = entier(f.get("quartier_id"), None) or None
+        if f.get("type_logement") in TYPES_LOGEMENT:
+            m.type_logement = f.get("type_logement")
         m.destination_id = entier(f.get("destination_id"), None) or None
         if m.quartier_id and not m.destination_id:
             q = db.session.get(Quartier, m.quartier_id)

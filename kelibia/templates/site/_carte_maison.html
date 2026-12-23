@@ -8,7 +8,7 @@
   </a>
   <div class="carte-corps">
     <div class="carte-ligne">
-      <span class="carte-quartier">{% if plusieurs_destinations and m.destination %}{{ m.destination.nom_l(langue) }}{% if m.quartier %} · {% endif %}{% endif %}{{ m.quartier.nom_l(langue) if m.quartier else '' }}</span>
+      <span class="carte-quartier">{{ type_l(m.type_logement) }} · {% if plusieurs_destinations and m.destination %}{{ m.destination.nom_l(langue) }}{% if m.quartier %} · {% endif %}{% endif %}{{ m.quartier.nom_l(langue) if m.quartier else '' }}</span>
       <button type="button" class="coeur" data-slug="{{ m.slug }}" aria-label="{{ t('ajouter_favoris') }}" aria-pressed="false">♡</button>
     </div>
     <h3 class="carte-titre"><a href="{{ url_for('fiche', slug=m.slug) }}">{{ m.titre_l(langue) }}</a></h3>
