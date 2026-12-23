@@ -41,6 +41,19 @@
     {% if m.visitee_le %}<span class="tampon tampon-grand">{{ t('visitee_le') }} {{ date_l(m.visitee_le, true) }}</span>{% endif %}
   </div>
 
+  {% set pourquoi %}
+      <div class="pourquoi">
+        <h3 class="sous-titre">{{ t('pourquoi_ici') }}</h3>
+        <ul>
+          <li>{{ t('pq_prix') }}</li>
+          <li>{{ t('pq_acompte') | format(parametres.acompte_pct) }}</li>
+          <li>{{ t('pq_paiement') }}</li>
+          <li>{{ t('pq_whatsapp') }}</li>
+          <li>{{ t('pq_annulation') | format(parametres.annulation_jours) }}</li>
+          {% if m.visitee_le and m.verifications %}<li>{{ t('pq_verifiee') }}</li>{% endif %}
+        </ul>
+      </div>
+  {% endset %}
   <div class="fiche-colonnes">
     <div class="fiche-principal">
 
@@ -162,6 +175,7 @@
         <h2 class="bloc-titre">{{ t('faq_titre') }}</h2>
         {% for q, r in faq %}<details class="faq-item"><summary>{{ q }}</summary><p>{{ r }}</p></details>{% endfor %}
       </section>
+      <div class="pourquoi-mobile">{{ pourquoi }}</div>
     </div>
 
     <aside class="fiche-lateral">
@@ -202,17 +216,7 @@
           <div><b>{{ t('proprietaire') }} : {{ m.proprietaire }}</b><small>{{ t('repond_en') }} {{ m.delai_reponse }}{% if m.proprietaire_depuis %} · {{ 'hôte depuis' if langue == 'fr' else ('host since' if langue == 'en' else 'مضيف منذ') }} {{ m.proprietaire_depuis }}{% endif %}</small>{% if m.liste_langues %}<small>{{ t('langues_parlees') }} : {% for c in m.liste_langues %}{{ LANGUES_HOTE[c] }}{% if not loop.last %}, {% endif %}{% endfor %}</small>{% endif %}</div>
         </div>
       </div>
-      <div class="pourquoi">
-        <h3 class="sous-titre">{{ t('pourquoi_ici') }}</h3>
-        <ul>
-          <li>{{ t('pq_prix') }}</li>
-          <li>{{ t('pq_acompte') | format(parametres.acompte_pct) }}</li>
-          <li>{{ t('pq_paiement') }}</li>
-          <li>{{ t('pq_whatsapp') }}</li>
-          <li>{{ t('pq_annulation') | format(parametres.annulation_jours) }}</li>
-          {% if m.visitee_le and m.verifications %}<li>{{ t('pq_verifiee') }}</li>{% endif %}
-        </ul>
-      </div>
+      {{ pourquoi }}
     </aside>
   </div>
 
