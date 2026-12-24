@@ -42,8 +42,8 @@ DESTINATIONS = [
          texte_ar="قليبية شاطئ من الرمل الأبيض ينتهي عند أقدام قلعة، وماء يُرى قاعه، وسهرات تبدأ حين تُضاء القلعة.",
          texte_en="Kelibia is a white-sand beach ending at the foot of a fort, water you can see through, and evenings that begin when the Fort lights up.",
          lat=36.848, lng=11.094, zoom=13, rayon_km=18,
-         photo="villes/kelibia.jpg", photo_soir="kelibia/hero-soir.jpg", photo_nuit="kelibia/hero-nuit.jpg",
-         legende="La baie de Mansoura et ses maisons blanches, Kélibia", legende_ar="خليج المنصورة وبيوته البيضاء، قليبية", legende_en="Mansoura bay and its white houses, Kelibia",
+         photo="kelibia/hero-jour.jpg", photo_soir="kelibia/hero-soir.jpg", photo_nuit="kelibia/hero-nuit.jpg",
+         legende="La plage de Mansoura et le Fort, Kélibia", legende_ar="شاطئ المنصورة والقلعة، قليبية", legende_en="Mansoura beach and the Fort, Kelibia",
          repere_nom="Le Fort", repere_lat=36.8452, repere_lng=11.1175,
          active=True, bientot=False, ordre=0,
          vitrine=[

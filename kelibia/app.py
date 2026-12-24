@@ -837,10 +837,10 @@ CATEGORIES_EXPERIENCE = {
 }
 
 # Photos des destinations et de Kélibia utilisées sur le site (Wikimedia Commons, licences libres : l'attribution est obligatoire).
-# D'abord la photo de chaque ville de l'accueil (static/img/villes/<cle>.jpg), puis les autres photos de Kélibia.
+# D'abord le bandeau d'accueil (Kélibia) et la photo de chaque ville (static/img/villes/<cle>.jpg), puis les autres photos de Kélibia.
 PHOTOS_CREDITS = [
-    {"auteur": "Häsk", "licence": "CC BY-SA 3.0",
-     "page": "https://commons.wikimedia.org/wiki/File:Kelibya.jpg"},
+    {"auteur": "TarekRiahi", "licence": "CC BY-SA 4.0",
+     "page": "https://commons.wikimedia.org/wiki/File:Kelibia_Fort_-_Kelibia,_Tunisia_-_sweeping_bay_and_white_town_from_the_rampart_walk.jpg"},
     {"auteur": "Noomen9", "licence": "CC BY-SA 4.0",
      "page": "https://commons.wikimedia.org/wiki/File:Plage_de_haouaria_2.jpg"},
     {"auteur": "Skander zarrad", "licence": "CC BY-SA 4.0",
