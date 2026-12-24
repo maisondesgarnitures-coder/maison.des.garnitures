@@ -154,9 +154,12 @@ html.moment-nuit .tampon { background: rgba(15,26,43,.7); mix-blend-mode: normal
 .hero-fond { position: absolute; inset: 0; z-index: -2; background: var(--encre); }
 .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 60%; opacity: 0; transition: opacity 1.2s ease; transform: scale(1.02); }
 html.moment-aube .hero-img-jour, html.moment-matin .hero-img-jour, html.moment-midi .hero-img-jour, html.moment-dore .hero-img-soir, html.moment-nuit .hero-img-nuit { opacity: 1; }
-.hero-photo::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(10,22,34,.22) 0%, rgba(10,22,34,0) 30%, rgba(10,22,34,0) 55%, var(--papier) 100%); }
+.hero-photo::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(10,22,34,.35) 0%, rgba(10,22,34,.30) 35%, rgba(10,22,34,.55) 68%, var(--papier) 100%); }
+.hero-photo::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(10,22,34,.55) 0%, rgba(10,22,34,.28) 45%, rgba(10,22,34,0) 75%); pointer-events: none; }
+html[dir="rtl"] .hero-photo::after { background: linear-gradient(270deg, rgba(10,22,34,.55) 0%, rgba(10,22,34,.28) 45%, rgba(10,22,34,0) 75%); }
 .hero-contenu { position: relative; max-width: var(--largeur); width: 100%; margin: 0 auto; padding: clamp(80px, 12vw, 150px) clamp(16px, 4vw, 40px) 0; }
-.hero-texte { color: #fff; text-shadow: 0 2px 24px rgba(0,0,0,.35); max-width: 760px; }
+.hero-texte { color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,.6), 0 3px 18px rgba(0,0,0,.5); max-width: 760px; }
+.hero-para { text-shadow: 0 1px 2px rgba(0,0,0,.75), 0 2px 14px rgba(0,0,0,.55); font-weight: 500; }
 .hero-texte .surtitre { color: #fff; opacity: .9; }
 .hero-titre { font-size: clamp(60px, 10vw, 136px); font-weight: 600; letter-spacing: -0.035em; line-height: .92; font-variation-settings: "opsz" 144, "SOFT" 50; }
 .hero-point { color: var(--terre); }
