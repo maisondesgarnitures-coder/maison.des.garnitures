@@ -2035,6 +2035,14 @@ def distances_depuis_position(lat, lng, zone):
     try:
         pied = itineraires((lat, lng), [p for _, p in ordre], "pied")
         voiture = itineraires((lat, lng), [p for _, p in ordre], "voiture")
+        # un itineraire bien plus court que la ligne droite n'en est pas un : le routeur a accroche le repere
+        # a une route lointaine (maison posee dans l'eau ou en rase campagne). On ecarte ces reponses.
+        for i, (_, p) in enumerate(ordre):
+            air = distance_km(lat, lng, p[0], p[1])
+            if pied[i] is not None and pied[i][0] < air - 0.25:
+                pied[i] = None
+            if voiture[i] is not None and voiture[i][0] < air - 0.25:
+                voiture[i] = None
         resultat["mode"] = "itineraire"
         for cat in cibles:
             idx = [i for i, (c, _) in enumerate(ordre) if c == cat]
@@ -2042,7 +2050,12 @@ def distances_depuis_position(lat, lng, zone):
             avec_pied = [i for i in idx if pied[i] is not None]
             avec_voit = [i for i in idx if voiture[i] is not None]
             meilleur = min(avec_pied, key=lambda i: pied[i][0]) if avec_pied else (min(avec_voit, key=lambda i: voiture[i][1]) if avec_voit else None)
-            if meilleur is None:
+            if meilleur is None:  # aucun itineraire fiable vers cette cible : estimation a vol d'oiseau pour elle seule
+                km = round(min(distance_km(lat, lng, p[0], p[1]) for p in cibles[cat]), 3)
+                minutes = minutes_a_pied(km)
+                resultat["km_" + cat], resultat[cat] = km, (minutes if minutes <= 60 else None)
+                if km >= 0.4:
+                    resultat["kmv_" + cat], resultat["voit_" + cat] = round(km * DETOUR_RUES, 2), minutes_voiture(km)
                 continue
             if pied[meilleur] is not None:
                 resultat["km_" + cat], resultat[cat] = pied[meilleur][0], (pied[meilleur][1] if pied[meilleur][1] <= 60 else None)
