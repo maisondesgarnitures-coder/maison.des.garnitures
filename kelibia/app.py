@@ -129,7 +129,7 @@ TYPES_LOGEMENT = {
     "appartement": ("Appartement", "شقة", "Apartment"),
     "studio": ("Studio", "استوديو", "Studio"),
 }
-ETAPES_ANNONCE = ["type", "lieu", "capacite", "equipements", "photos", "texte", "prix", "verif"]
+ETAPES_ANNONCE = ["type", "capacite", "equipements", "photos", "texte", "prix", "verif"]
 # Regles de la maison (cles de traduction regle_*) : True = autorise
 REGLES_MAISON = ["enfants", "bebe", "animaux", "fumeurs", "fetes"]
 REGLES_DEFAUT = {"enfants": True, "bebe": False, "animaux": False, "fumeurs": False, "fetes": False}
@@ -1732,13 +1732,26 @@ def annonce_de_l_hote(maison_id):
     return m
 
 
+def quartier_le_plus_proche(zone, lat, lng, max_km=4.0):
+    """Le quartier de la destination le plus proche du point, s'il est a moins de max_km ; sinon None."""
+    import math
+    meilleur, distance_min = None, max_km
+    for q in zone.quartiers:
+        if q.lat is None or q.lng is None:
+            continue
+        dp, dl = math.radians(lat - q.lat), math.radians(lng - q.lng)
+        a_ = math.sin(dp / 2) ** 2 + math.cos(math.radians(q.lat)) * math.cos(math.radians(lat)) * math.sin(dl / 2) ** 2
+        d = 2 * 6371.0 * math.asin(math.sqrt(a_))
+        if d < distance_min:
+            meilleur, distance_min = q.id, d
+    return meilleur
+
+
 def manques_annonce(m):
     """Ce qui empeche encore d'envoyer l'annonce a la validation : liste de cles de traduction."""
     manques = []
     if not m.titre or m.titre == "Sans titre" or len(m.titre) < 4:
         manques.append("hote_manque_titre")
-    if not m.quartier_id:
-        manques.append("hote_manque_quartier")
     if abs(m.lat - 36.848) < 1e-6 and abs(m.lng - 11.094) < 1e-6:
         manques.append("hote_manque_lieu")
     if len(m.photos) < 1:
@@ -1753,7 +1766,7 @@ def manques_annonce(m):
 def etape_suivante_incomplete(m):
     """La premiere etape ou il manque quelque chose, pour le bouton « Continuer »."""
     manques = set(manques_annonce(m))
-    ordre = [("type", {"hote_manque_titre", "hote_manque_quartier"}), ("lieu", {"hote_manque_lieu"}),
+    ordre = [("type", {"hote_manque_titre", "hote_manque_lieu"}),
              ("photos", {"hote_manque_photos"}), ("texte", {"hote_manque_description"}), ("prix", {"hote_manque_prix"})]
     for etape, cles in ordre:
         if manques & cles:
@@ -1854,6 +1867,8 @@ def hote_nouvelle_annonce():
 @app.route("/hote/annonce/<int:maison_id>/<etape>", methods=["GET", "POST"])
 @hote_requis
 def hote_etape(maison_id, etape):
+    if etape == "lieu":  # ancienne etape, fondue dans la premiere
+        return redirect(url_for("hote_etape", maison_id=maison_id, etape="type"))
     if etape not in ETAPES_ANNONCE:
         abort(404)
     m = annonce_de_l_hote(maison_id)
@@ -1867,15 +1882,23 @@ def hote_etape(maison_id, etape):
             d = Destination.query.filter_by(cle=f.get("destination") or "", active=True).first()
             if d:
                 m.destination_id = d.id
-            m.quartier_id = entier(f.get("quartier_id"), None) or None
-            if m.quartier_id:
-                q = db.session.get(Quartier, m.quartier_id)
-                if q is None or (m.destination_id and q.destination_id != m.destination_id):
-                    m.quartier_id = None
-                elif not m.destination_id:
-                    m.destination_id = q.destination_id
             if not m.destination_id and destination_defaut():
                 m.destination_id = destination_defaut().id
+            for champ in ("min_plage", "min_port", "min_centre"):
+                if f.get(champ) is not None:
+                    setattr(m, champ, max(0, min(180, entier(f.get(champ), 10))))
+            position_refusee = None
+            if f.get("lat") and f.get("lng"):
+                try:
+                    lat, lng = float(f.get("lat")), float(f.get("lng"))
+                    zone = db.session.get(Destination, m.destination_id) if m.destination_id else None
+                    if zone and zone.contient(lat, lng):
+                        m.lat, m.lng = lat, lng
+                        m.quartier_id = quartier_le_plus_proche(zone, lat, lng)
+                    else:
+                        position_refusee = traduire("hote_lieu_hors", g.langue) % (zone.nom_l(g.langue) if zone else "")
+                except ValueError:
+                    pass
             titre = (f.get("titre") or "").strip()[:160]
             if titre:
                 m.titre = titre
@@ -1884,19 +1907,10 @@ def hote_etape(maison_id, etape):
                     m.slug = base if not Maison.query.filter(Maison.slug == base, Maison.id != m.id).first() else base + "-" + uuid.uuid4().hex[:4]
             m.titre_ar = (f.get("titre_ar") or "").strip()[:160]
             m.titre_en = (f.get("titre_en") or "").strip()[:160]
-        elif etape == "lieu":
-            try:
-                lat, lng = float(f.get("lat") or 0), float(f.get("lng") or 0)
-                zone = m.destination or destination_defaut()
-                if zone and zone.contient(lat, lng):
-                    m.lat, m.lng = lat, lng
-                else:
-                    flash(traduire("hote_lieu_hors", g.langue) % (zone.nom_l(g.langue) if zone else ""), "erreur")
-                    return redirect(url_for("hote_etape", maison_id=m.id, etape="lieu"))
-            except ValueError:
-                pass
-            for champ in ("min_plage", "min_port", "min_centre"):
-                setattr(m, champ, max(0, min(180, entier(f.get(champ), 10))))
+            if position_refusee:
+                db.session.commit()
+                flash(position_refusee, "erreur")
+                return redirect(url_for("hote_etape", maison_id=m.id, etape="type"))
         elif etape == "capacite":
             m.chambres = max(0, min(20, entier(f.get("chambres"), 1)))
             m.couchages = max(1, min(40, entier(f.get("couchages"), 2)))

@@ -19,19 +19,7 @@
   }
 
   /* --- Etape « type » : les quartiers suivent la destination choisie ------- */
-  var choixDest = $("#choix-destination"), choixQ = $("#choix-quartier");
-  if (choixDest && choixQ) {
-    function filtrerQuartiers() {
-      var coche = $("input:checked", choixDest); var cle = coche ? coche.value : "";
-      $$("label", choixQ).forEach(function (l) {
-        var visible = !cle || l.dataset.destination === cle;
-        l.hidden = !visible;
-        var r = $("input", l); if (!visible && r.checked) r.checked = false;
-      });
-    }
-    $$("input", choixDest).forEach(function (r) { r.addEventListener("change", filtrerQuartiers); });
-    filtrerQuartiers();
-  }
+  var choixDest = $("#choix-destination");
 
   /* --- Etape « lieu » : poser le repere sur la maison -------------------- */
   var lieu = $("#choix-lieu");
@@ -70,6 +58,14 @@
     carte.on("click", function (e) { repere.setLatLng(e.latlng); poser(e.latlng); });
     if (!defaut) poser(repere.getLatLng());
     else { $("#lat").value = ""; $("#lng").value = ""; }
+    // Tant que le repere n'est pas pose, la carte suit la ville choisie
+    if (choixDest) $$("input", choixDest).forEach(function (r) {
+      r.addEventListener("change", function () {
+        if ($("#lat").value) return;
+        var la = parseFloat(r.dataset.lat), lo = parseFloat(r.dataset.lng), z = parseInt(r.dataset.zoom || "13", 10);
+        if (!isNaN(la) && !isNaN(lo)) { carte.setView([la, lo], z); repere.setLatLng([la, lo]); }
+      });
+    });
 
     // 1. Un lien Google Maps colle : le serveur en extrait la position
     var champLien = $("#lieu-lien"), boutonLien = $("#lieu-lien-ok");

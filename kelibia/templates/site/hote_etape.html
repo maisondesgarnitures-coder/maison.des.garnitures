@@ -31,24 +31,12 @@
     <h2 class="sous-titre">{{ t('hote_destination') }}</h2>
     <div class="choix-grille choix-grille-serree" id="choix-destination">
       {% for dd in destinations %}
-      <label class="choix choix-ligne"><input type="radio" name="destination" value="{{ dd.cle }}" {% if dest_courante and dest_courante.id == dd.id %}checked{% endif %} required><b>{{ dd.nom_l(langue) }}</b><small>{{ dd.region_l(langue) }}</small></label>
+      <label class="choix choix-ligne"><input type="radio" name="destination" value="{{ dd.cle }}" data-lat="{{ dd.lat }}" data-lng="{{ dd.lng }}" data-zoom="{{ dd.zoom or 13 }}" {% if dest_courante and dest_courante.id == dd.id %}checked{% endif %} required><b>{{ dd.nom_l(langue) }}</b><small>{{ dd.region_l(langue) }}</small></label>
       {% endfor %}
     </div>
     <p class="aide">{{ t('hote_destination_aide') }}</p>
-    <h2 class="sous-titre">{{ t('hote_quartier') }}</h2>
-    <div class="choix-grille choix-grille-serree" id="choix-quartier">
-      {% for q in quartiers %}
-      <label class="choix choix-ligne" data-destination="{{ q.destination.cle if q.destination else '' }}" {% if dest_courante and q.destination_id != dest_courante.id %}hidden{% endif %}><input type="radio" name="quartier_id" value="{{ q.id }}" {% if m.quartier_id == q.id %}checked{% endif %}><b>{{ q.nom_l(langue) }}</b></label>
-      {% endfor %}
-    </div>
-    <h2 class="sous-titre">{{ t('hote_nom_maison') }}</h2>
-    <label class="champ champ-large"><input name="titre" required minlength="4" maxlength="160" value="{{ m.titre if m.titre != 'Sans titre' else '' }}" placeholder="Dar …"><small>{{ t('hote_nom_aide') }}</small></label>
-    <details class="assistant-plus"><summary>{{ t('hote_autres_langues') }}</summary>
-      <div class="formulaire"><label class="champ"><span>العربية</span><input name="titre_ar" dir="rtl" maxlength="160" value="{{ m.titre_ar }}"></label><label class="champ"><span>English</span><input name="titre_en" maxlength="160" value="{{ m.titre_en }}"></label></div>
-    </details>
-
-    {# ---------------------------------------------------------- 2. lieu #}
-    {% elif etape == 'lieu' %}
+    <h2 class="sous-titre">{{ t('hote_s_lieu') }}</h2>
+    <p class="aide">{{ t('hote_s_lieu_d') }}</p>
     {% set lieu_pose = 'hote_manque_lieu' not in manques %}
     <div class="lieu-outils">
       <div class="lieu-outil">
@@ -82,6 +70,12 @@
       <label class="champ"><span>{{ {'fr': 'Port', 'ar': 'الميناء', 'en': 'Harbour'}[langue] }}</span><input type="number" name="min_port" min="0" max="180" value="{{ m.min_port }}"></label>
       <label class="champ"><span>{{ {'fr': 'Centre-ville', 'ar': 'وسط المدينة', 'en': 'Town centre'}[langue] }}</span><input type="number" name="min_centre" min="0" max="180" value="{{ m.min_centre }}"></label>
     </div>
+
+    <h2 class="sous-titre">{{ t('hote_nom_maison') }}</h2>
+    <label class="champ champ-large"><input name="titre" required minlength="4" maxlength="160" value="{{ m.titre if m.titre != 'Sans titre' else '' }}" placeholder="Dar …"><small>{{ t('hote_nom_aide') }}</small></label>
+    <details class="assistant-plus"><summary>{{ t('hote_autres_langues') }}</summary>
+      <div class="formulaire"><label class="champ"><span>العربية</span><input name="titre_ar" dir="rtl" maxlength="160" value="{{ m.titre_ar }}"></label><label class="champ"><span>English</span><input name="titre_en" maxlength="160" value="{{ m.titre_en }}"></label></div>
+    </details>
 
     {# ------------------------------------------------------ 3. capacite #}
     {% elif etape == 'capacite' %}
