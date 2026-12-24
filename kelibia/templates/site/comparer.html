@@ -12,7 +12,7 @@
     <tr><th>{{ t('chambres') }}</th>{% for m in maisons %}<td>{{ m.chambres }}</td>{% endfor %}</tr>
     <tr><th>{{ t('couchages') }}</th>{% for m in maisons %}<td>{{ m.couchages }}</td>{% endfor %}</tr>
     <tr><th>{{ t('sdb') }}</th>{% for m in maisons %}<td>{{ m.sdb }}</td>{% endfor %}</tr>
-    <tr><th>{{ t('min_plage') }}</th>{% for m in maisons %}<td>{{ '≈ ' ~ m.min_plage ~ ' min' if m.min_plage is not none else '—' }}</td>{% endfor %}</tr>
+    <tr><th>{{ t('min_plage') }}</th>{% for m in maisons %}<td>{{ m.trajet_detail('plage', langue) or '—' }}</td>{% endfor %}</tr>
     <tr><th>{{ t('sejour_min') }}</th>{% for m in maisons %}<td>{{ m.sejour_min }} {{ t('nuits') }}</td>{% endfor %}</tr>
     <tr><th>{{ t('avis') }}</th>{% for m in maisons %}<td>{% if m.note_moyenne %}{{ m.note_moyenne }}/10 ({{ m.nb_avis }}){% else %}—{% endif %}</td>{% endfor %}</tr>
     {% for e in tous_equipements %}<tr><th>{{ equipement(e) }}</th>{% for m in maisons %}<td class="{{ 'oui' if e in m.liste_equipements else 'non' }}">{{ '✓' if e in m.liste_equipements else '—' }}</td>{% endfor %}</tr>{% endfor %}

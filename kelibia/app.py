@@ -316,6 +316,40 @@ class Maison(db.Model):
     min_port = db.Column(db.Integer)
     min_centre = db.Column(db.Integer)
     distances_calculees = db.Column(db.Boolean, default=False)  # True : les minutes viennent de la position, pas de l'hote
+    km_plage = db.Column(db.Float)  # a vol d'oiseau, depuis la position ; les minutes a pied et en voiture s'en deduisent
+    km_port = db.Column(db.Float)
+    km_centre = db.Column(db.Float)
+
+    def trajet(self, cible):
+        """{"km", "pied", "voiture"} vers la plage, le port ou le centre, ou None si la distance est inconnue."""
+        km = getattr(self, "km_" + cible)
+        if km is None:
+            return None
+        pied = minutes_a_pied(km)
+        return {"km": km, "pied": pied if pied <= 60 else None, "voiture": minutes_voiture(km) if km >= 0.4 else None}
+
+    def trajet_court(self, cible, langue):
+        """« 28 min à pied de la plage », ou « 15 min en voiture de la plage » quand c'est trop loin pour marcher."""
+        t = self.trajet(cible)
+        if not t:
+            return ""
+        if t["pied"] is not None:
+            return traduire("court_%s_pied" % cible, langue) % t["pied"]
+        if t["voiture"] is not None:
+            return traduire("court_%s_voiture" % cible, langue) % t["voiture"]
+        return ""
+
+    def trajet_detail(self, cible, langue):
+        """« 1,7 km · 28 min à pied · 4 min en voiture »."""
+        t = self.trajet(cible)
+        if not t:
+            return ""
+        morceaux = [traduire("traj_km", langue) % km_texte(t["km"], langue)]
+        if t["pied"] is not None:
+            morceaux.append(traduire("traj_pied", langue) % t["pied"])
+        if t["voiture"] is not None:
+            morceaux.append(traduire("traj_voiture", langue) % t["voiture"])
+        return " · ".join(morceaux)
     prix_base = db.Column(db.Integer, default=100)
     prix_haute = db.Column(db.Integer, default=150)
     prix_mois = db.Column(db.Integer, default=0)
@@ -1074,15 +1108,13 @@ def lits_l(ligne, langue=None):
 def reponse_distances(m, lg):
     """La reponse de la FAQ sur les distances, selon ce qui est connu."""
     morceaux = []
-    if m.min_plage is not None:
-        morceaux.append(traduire("dist_plage", lg) % m.min_plage)
-    if m.min_centre is not None:
-        morceaux.append(traduire("dist_centre", lg) % m.min_centre)
-    if m.min_port is not None:
-        morceaux.append(traduire("dist_port", lg) % m.min_port)
+    for cible in ("plage", "centre", "port"):
+        detail = m.trajet_detail(cible, lg)
+        if detail:
+            morceaux.append("%s : %s" % (traduire("lieu_" + cible, lg), detail))
     if not morceaux:
         return traduire("dist_inconnue", lg)
-    phrase = ", ".join(morceaux) + "."
+    phrase = " ; ".join(morceaux) + "."
     if m.distances_calculees:
         phrase += " " + traduire("dist_calculees", lg)
     return phrase
@@ -1137,7 +1169,8 @@ def migrer():
         "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
                    "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
                    "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "langues": "VARCHAR(80) DEFAULT ''",
-                   "verification_json": "TEXT DEFAULT '[]'", "distances_calculees": "BOOLEAN DEFAULT 0"},
+                   "verification_json": "TEXT DEFAULT '[]'", "distances_calculees": "BOOLEAN DEFAULT 0",
+                   "km_plage": "REAL", "km_port": "REAL", "km_centre": "REAL"},
         "avis": {"note_proprete": "INTEGER", "note_emplacement": "INTEGER", "note_communication": "INTEGER",
                  "note_qualite_prix": "INTEGER", "verifie": "BOOLEAN DEFAULT 0", "reservation_id": "INTEGER"},
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
@@ -1330,7 +1363,7 @@ def rechercher(args):
         if tri == "prix_desc":
             return -info["prix_affiche"]
         if tri == "plage":
-            return m.min_plage if m.min_plage is not None else 999
+            return m.km_plage if m.km_plage is not None else 999
         if tri == "note":
             return -(m.note_moyenne or 0), -(m.note_equipe or 0)
         return (not m.vedette, -(m.note_equipe or 0))
@@ -1853,6 +1886,20 @@ def distance_km(lat1, lng1, lat2, lng2):
 OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
 MARCHE_M_PAR_MIN = 80  # 4,8 km/h
 DETOUR_RUES = 1.3  # a vol d'oiseau x 1,3 : les rues ne vont pas tout droit
+VOITURE_KM_H = 30  # en ville et sur les petites routes, arrets compris
+RAYONS_RECHERCHE_M = (5000, 15000, 40000)  # on cherche la mer de plus en plus loin jusqu'a la trouver
+
+
+def minutes_voiture(km):
+    return max(1, int(round(km * DETOUR_RUES / VOITURE_KM_H * 60)))
+
+
+def km_texte(km, langue="fr"):
+    """1,7 km en francais, 1.7 en anglais ; au-dela de 10 km, un entier."""
+    if km >= 10:
+        return "%d" % round(km)
+    t = "%.1f" % km
+    return t.replace(".", ",") if langue == "fr" else t
 
 
 def rivages_osm(lat, lng, rayon_m=5000):
@@ -1902,20 +1949,27 @@ def minutes_a_pied(km):
 def distances_depuis_position(lat, lng, zone):
     """Les minutes a pied vers la plage, le port et le centre, deduites de la position : l'hote ne les saisit pas.
     None quand il n'y a rien a moins d'une heure de marche, ou que les rivages n'ont pas pu etre consultes."""
-    resultat = {"plage": None, "port": None, "centre": None, "ok": False}
+    resultat = {"plage": None, "port": None, "centre": None, "km_plage": None, "km_port": None, "km_centre": None, "ok": False}
     if zone is not None and zone.lat is not None and zone.lng is not None:
-        minutes = minutes_a_pied(distance_km(lat, lng, zone.lat, zone.lng))
-        resultat["centre"] = minutes if minutes <= 60 else None
-    try:
-        points = rivages_osm(lat, lng)
-    except Exception:
-        return resultat
-    resultat["ok"] = True
+        km = round(distance_km(lat, lng, zone.lat, zone.lng), 3)
+        minutes = minutes_a_pied(km)
+        resultat["km_centre"], resultat["centre"] = km, (minutes if minutes <= 60 else None)
+    points = {"plage": [], "port": []}
+    for rayon in RAYONS_RECHERCHE_M:  # la mer la plus proche, meme a 40 km : on elargit tant qu'on ne la trouve pas
+        try:
+            trouve = rivages_osm(lat, lng, rayon)
+        except Exception:
+            return resultat
+        resultat["ok"] = True
+        for cat in points:
+            points[cat] = points[cat] or trouve.get(cat, [])
+        if points["plage"]:
+            break
     for cat in ("plage", "port"):
         if points.get(cat):
-            d = min(distance_km(lat, lng, p[0], p[1]) for p in points[cat])
-            minutes = minutes_a_pied(d)
-            resultat[cat] = minutes if minutes <= 60 else None
+            km = round(min(distance_km(lat, lng, p[0], p[1]) for p in points[cat]), 3)
+            minutes = minutes_a_pied(km)
+            resultat["km_" + cat], resultat[cat] = km, (minutes if minutes <= 60 else None)
     return resultat
 
 
@@ -1924,9 +1978,10 @@ def appliquer_distances(m, zone):
     if m.lat is None or m.lng is None:
         return False
     r = distances_depuis_position(m.lat, m.lng, zone)
-    m.min_centre = r["centre"]
+    m.min_centre, m.km_centre = r["centre"], r["km_centre"]
     if r["ok"]:
         m.min_plage, m.min_port, m.distances_calculees = r["plage"], r["port"], True
+        m.km_plage, m.km_port = r["km_plage"], r["km_port"]
     return r["ok"]
 
 
@@ -2094,9 +2149,9 @@ def hote_etape(maison_id, etape):
                         if deplacee:  # les minutes a pied se deduisent de la position : l'hote ne les declare pas
                             if appliquer_distances(m, zone):
                                 flash(traduire("hote_distances_faites", g.langue) % (
-                                    m.min_plage if m.min_plage is not None else traduire("dist_loin", g.langue),
-                                    m.min_port if m.min_port is not None else traduire("dist_loin", g.langue),
-                                    m.min_centre if m.min_centre is not None else traduire("dist_loin", g.langue)), "ok")
+                                    m.trajet_detail("plage", g.langue) or traduire("dist_loin", g.langue),
+                                    m.trajet_detail("port", g.langue) or traduire("dist_loin", g.langue),
+                                    m.trajet_detail("centre", g.langue) or traduire("dist_loin", g.langue)), "ok")
                             else:
                                 flash(traduire("hote_distances_attente", g.langue), "info")
                     else:

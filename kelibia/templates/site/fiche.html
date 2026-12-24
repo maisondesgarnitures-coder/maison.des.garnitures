@@ -27,7 +27,7 @@
     </div>
     <p class="fiche-accroche">{{ m.accroche_l(langue) }}</p>
     <p class="fiche-meta">
-      <span class="fiche-type"><a href="{{ url_for('maisons', destination=m.destination.cle if m.destination else none, type=m.type_logement) }}">{{ type_l(m.type_logement) }}</a></span> · <span>{{ m.chambres }} {{ t('chambres') if m.chambres > 1 else t('chambre') }}</span> · <span>{{ m.couchages }} {{ t('couchages') }}</span>{% if m.nb_lits %} · <span>{{ m.nb_lits }} {{ t('lits') if m.nb_lits > 1 else t('lit') }}</span>{% endif %} · <span>{{ m.sdb }} {{ t('sdb') }}</span>{% if m.surface %} · <span>{{ m.surface }} m²</span>{% endif %}{% if m.min_plage is not none %} · <span class="plage">≈ {{ m.min_plage }} {{ t('min_plage') }}</span>{% endif %}{% if m.min_centre is not none %} · <span class="plage">≈ {{ m.min_centre }} {{ t('min_centre') }}</span>{% endif %}
+      <span class="fiche-type"><a href="{{ url_for('maisons', destination=m.destination.cle if m.destination else none, type=m.type_logement) }}">{{ type_l(m.type_logement) }}</a></span> · <span>{{ m.chambres }} {{ t('chambres') if m.chambres > 1 else t('chambre') }}</span> · <span>{{ m.couchages }} {{ t('couchages') }}</span>{% if m.nb_lits %} · <span>{{ m.nb_lits }} {{ t('lits') if m.nb_lits > 1 else t('lit') }}</span>{% endif %} · <span>{{ m.sdb }} {{ t('sdb') }}</span>{% if m.surface %} · <span>{{ m.surface }} m²</span>{% endif %}{% if m.trajet_court('plage', langue) %} · <span class="plage">{{ m.trajet_court('plage', langue) }}</span>{% endif %}{% if m.trajet_court('centre', langue) %} · <span class="plage">{{ m.trajet_court('centre', langue) }}</span>{% endif %}
       {% if m.note_moyenne %} · <span class="note">{{ m.note_moyenne }}<small>/10</small> · {{ m.nb_avis }} {{ t('avis') }}</span>{% endif %}
     </p>
   </header>
@@ -58,6 +58,17 @@
       <section class="bloc points-forts" aria-label="{{ t('points_forts') }}">
         {% for cle, titre, detail in points_forts %}<div class="point-fort"><span class="pf-ico pf-ico-{{ cle }}" aria-hidden="true"></span><div><b>{{ titre }}</b>{% if detail %}<small>{{ detail }}</small>{% endif %}</div></div>{% endfor %}
       </section>
+
+      {% set trajets = [('plage', m.trajet_detail('plage', langue)), ('centre', m.trajet_detail('centre', langue)), ('port', m.trajet_detail('port', langue))] | rejectattr(1, 'equalto', '') | list %}
+      {% if trajets %}
+      <section class="bloc trajets" aria-label="{{ t('fiche_trajets') }}">
+        <h2 class="bloc-titre">{{ t('fiche_trajets') }}</h2>
+        <ul class="trajets-liste">
+          {% for cible, detail in trajets %}<li><span class="trajet-ico trajet-ico-{{ cible }}" aria-hidden="true"></span><div><b>{{ t('trajet_' ~ cible) }}</b><span>{{ detail }}</span></div></li>{% endfor %}
+        </ul>
+        {% if m.distances_calculees %}<p class="aide">{{ t('dist_calculees') }}</p>{% endif %}
+      </section>
+      {% endif %}
 
       <section class="bloc">
         <div class="texte-long">{% for para in m.description_l(langue).split('\n\n') %}<p>{{ para }}</p>{% endfor %}</div>
