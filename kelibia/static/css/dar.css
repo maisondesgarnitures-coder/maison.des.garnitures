@@ -178,7 +178,7 @@ html.moment-nuit .recherche { background: rgba(22, 36, 58, .9); border-color: rg
 .ambiance::after { content: ""; position: absolute; inset: auto -30px -30px auto; width: 110px; height: 110px; border-radius: 50%; background: var(--accent, var(--mer)); opacity: .12; transition: transform .4s; }
 .ambiance:hover { text-decoration: none; transform: translateY(-3px); border-color: var(--accent, var(--mer)); }
 .ambiance:hover::after { transform: scale(1.6); }
-.ambiance-pieds_eau { --accent: #2e9ad0; } .ambiance-fort { --accent: #d9603b; } .ambiance-famille { --accent: #5e7d4a; } .ambiance-amis { --accent: #c2457a; } .ambiance-long { --accent: #8a6d3b; } .ambiance-authentique { --accent: #6b5a3e; }
+.ambiance-pieds_eau { --accent: #2e9ad0; } .ambiance-vue_mer { --accent: #1f7a9c; } .ambiance-piscine { --accent: #3bb3c9; } .ambiance-medina { --accent: #d9603b; } .ambiance-nature { --accent: #4e8a4a; } .ambiance-famille { --accent: #5e7d4a; } .ambiance-amis { --accent: #c2457a; } .ambiance-long { --accent: #8a6d3b; } .ambiance-authentique { --accent: #6b5a3e; }
 .ambiance-icone { width: 44px; height: 44px; color: var(--accent, var(--mer)); }
 .ambiance-icone svg { width: 100%; height: 100%; }
 .ambiance-nom { font-family: var(--serif); font-size: 21px; font-weight: 600; margin-top: 6px; }
@@ -278,6 +278,11 @@ html.moment-nuit .carte-reelle .leaflet-control-attribution { background: rgba(2
 .filtres { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; align-items: end; padding: 16px; background: var(--papier-2); border: 1px solid var(--fil); border-radius: var(--rayon); margin-bottom: 18px; }
 .filtres .champ-court { max-width: none; }
 .filtres-actions { display: flex; gap: 8px; }
+.filtres-plus { grid-column: 1 / -1; border-top: 1px dashed var(--fil); padding-top: 10px; }
+.filtres-plus summary { cursor: pointer; font-weight: 600; color: var(--mer); }
+.filtres-equipements { border: 0; padding: 10px 0 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+.filtres-equipements legend { font-size: 13px; color: var(--encre-3); padding: 0 0 6px; }
+.filtres-equipements .case { display: inline-flex; align-items: center; gap: 6px; font-size: 14px; }
 .bascule-vue { display: inline-flex; border: 1px solid var(--fil); border-radius: 999px; padding: 3px; margin-bottom: 22px; }
 .bascule-vue a { padding: 7px 16px; border-radius: 999px; color: var(--encre-2); font-weight: 600; font-size: 14px; }
 .bascule-vue a[aria-selected="true"] { background: var(--encre); color: var(--papier); }

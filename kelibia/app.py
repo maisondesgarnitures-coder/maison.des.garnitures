@@ -1086,7 +1086,7 @@ def injecter():
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
-                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS,
+                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS,
                 STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE,
                 GROUPES_EQUIPEMENTS=donnees.GROUPES_EQUIPEMENTS, EQUIPEMENTS_ATTENDUS=donnees.EQUIPEMENTS_ATTENDUS, REGLES_MAISON=REGLES_MAISON, VERIFICATIONS=VERIFICATIONS,
                 LANGUES_HOTE=LANGUES_HOTE, CRITERES_AVIS=CRITERES_AVIS, piece_l=piece_l, lits_l=lits_l,
@@ -1205,6 +1205,8 @@ def migrer():
             for nom, definition in colonnes.items():
                 if nom not in existantes:
                     cnx.execute(text("ALTER TABLE %s ADD COLUMN %s %s" % (table, nom, definition)))
+        if insp.has_table("maison"):  # l'ancienne ambiance « vue sur le Fort » (Kelibia) devient « vue sur la mer »
+            cnx.execute(text("UPDATE maison SET ambiances = replace(ambiances, 'fort', 'vue_mer') WHERE ambiances LIKE '%fort%'"))
 
 
 def initialiser():
@@ -1341,6 +1343,8 @@ def rechercher(args):
     destination = args.get("destination", "")
     type_logement = args.get("type") if args.get("type") in TYPES_LOGEMENT else ""
     tri = args.get("tri", "pertinence")
+    chambres = entier(args.get("chambres"), 0)
+    equipements = [e for e in (args.getlist("equipement") if hasattr(args, "getlist") else []) if e in donnees.EQUIPEMENTS]
 
     requete = maisons_actives()
     if voyageurs:
@@ -1351,10 +1355,14 @@ def rechercher(args):
         requete = requete.join(Quartier).filter(Quartier.cle == quartier)
     if type_logement:
         requete = requete.filter(Maison.type_logement == type_logement)
+    if chambres:
+        requete = requete.filter(Maison.chambres >= chambres)
     maisons = requete.all()
 
     if ambiance:
         maisons = [m for m in maisons if ambiance in m.liste_ambiances]
+    if equipements:
+        maisons = [m for m in maisons if set(equipements) <= set(m.liste_equipements)]
     resultats = []
     for m in maisons:
         info = dict(maison=m, devis=None, prix_affiche=m.prix_base)
@@ -1380,10 +1388,12 @@ def rechercher(args):
             return m.km_plage if m.km_plage is not None else 999
         if tri == "note":
             return -(m.note_moyenne or 0), -(m.note_equipe or 0)
+        if tri == "recent":
+            return -(m.cree_le or datetime.min).timestamp()
         return (not m.vedette, -(m.note_equipe or 0))
 
     resultats.sort(key=cle_tri)
-    criteres = dict(arrivee=arrivee, depart=depart, voyageurs=voyageurs, budget=budget,
+    criteres = dict(arrivee=arrivee, depart=depart, voyageurs=voyageurs, budget=budget, chambres=chambres, equipements=equipements,
                     ambiance=ambiance, quartier=quartier, destination=destination, tri=tri, type=type_logement)
     return resultats, criteres
 

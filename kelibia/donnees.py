@@ -286,7 +286,7 @@ EQUIPEMENTS = {
     "lave_linge": ("Lave-linge", "غسالة", "Washing machine"),
     "bbq": ("Barbecue", "شواية", "Barbecue"),
     "vue_mer": ("Vue mer", "إطلالة على البحر", "Sea view"),
-    "vue_fort": ("Vue sur le Fort", "إطلالة على القلعة", "Fort view"),
+    "vue_fort": ("Vue sur un monument", "إطلالة على معلم", "Landmark view"),
     "piscine": ("Piscine", "مسبح", "Pool"),
     "bureau": ("Coin bureau", "ركن مكتب", "Desk"),
     "bebe": ("Lit bébé", "سرير طفل", "Cot"),
@@ -330,7 +330,11 @@ EQUIPEMENTS_ATTENDUS = ["wifi", "clim", "lave_linge", "parking"]
 
 # Les ambiances (recherche « par envie »). Les cles correspondent aux
 # traductions amb_* et au champ Maison.ambiances (liste separee par virgules).
-AMBIANCES = ["pieds_eau", "fort", "famille", "amis", "long", "authentique"]
+AMBIANCES = ["pieds_eau", "vue_mer", "piscine", "famille", "amis", "long", "authentique", "medina", "nature"]
+
+# Les equipements proposes comme filtres de recherche (les plus demandes sur les grands sites).
+FILTRES_EQUIPEMENTS = ["wifi", "clim", "piscine", "parking", "cuisine", "lave_linge", "vue_mer", "terrasse", "jardin",
+                       "chauffage", "animaux", "bebe", "plain_pied", "ascenseur"]
 
 MAISONS = [
     dict(
@@ -385,7 +389,7 @@ MAISONS = [
         chambres=2, couchages=4, sdb=1, surface=85, min_plage=8, min_port=3, min_centre=12,
         prix_base=180, prix_haute=290, prix_mois=3000, sejour_min=2, heure_arrivee="14:00", heure_depart="11:00",
         equipements="wifi,clim,cuisine,toit,vue_mer,vue_fort,tv,lave_linge",
-        ambiances="fort,amis", vedette=True, visitee_le="2026-09-18", note_equipe=8.8,
+        ambiances="vue_mer,amis", vedette=True, visitee_le="2026-09-18", note_equipe=8.8,
         proprietaire="Samia", proprietaire_depuis=2019, delai_reponse="1 h",
         carnet=[
             ("Le toit", "Les chaises longues sont dans le coffre bleu. Le soir, prenez un pull : il y a toujours de l'air là-haut."),
@@ -519,7 +523,7 @@ MAISONS = [
         chambres=1, couchages=3, sdb=1, surface=48, min_plage=7, min_port=2, min_centre=10,
         prix_base=95, prix_haute=150, prix_mois=1300, sejour_min=2, heure_arrivee="14:00", heure_depart="11:00",
         equipements="wifi,clim,cuisine,terrasse,ventilo,tv",
-        ambiances="authentique,fort", vedette=False, visitee_le="2026-10-11", note_equipe=8.1,
+        ambiances="authentique,vue_mer", vedette=False, visitee_le="2026-10-11", note_equipe=8.1,
         proprietaire="Zohra", proprietaire_depuis=2020, delai_reponse="30 min",
         carnet=[
             ("Zohra", "Elle parle arabe, français et un peu d'italien. Si vous avez besoin de quoi que ce soit, frappez à la porte verte en face."),
@@ -647,7 +651,7 @@ MAISONS = [
         chambres=3, couchages=6, sdb=3, surface=165, min_plage=9, min_port=5, min_centre=14,
         prix_base=450, prix_haute=720, prix_mois=7500, sejour_min=3, heure_arrivee="16:00", heure_depart="11:00",
         equipements="wifi,clim,cuisine,terrasse,toit,parking,lave_linge,bbq,vue_mer,vue_fort,bureau,tv,chauffe_eau",
-        ambiances="fort,amis,long", vedette=True, visitee_le="2026-11-15", note_equipe=9.6,
+        ambiances="vue_mer,amis,long", vedette=True, visitee_le="2026-11-15", note_equipe=9.6,
         proprietaire="Yassine", proprietaire_depuis=2021, delai_reponse="1 h",
         carnet=[
             ("La lumière", "Le Fort est le plus beau à 7 h et à 19 h 30. Entre les deux, il est blanc et écrasé de soleil."),
@@ -680,7 +684,7 @@ MAISONS = [
         chambres=3, couchages=6, sdb=2, surface=120, min_plage=6, min_port=4, min_centre=11,
         prix_base=230, prix_haute=360, prix_mois=3900, sejour_min=2, heure_arrivee="14:00", heure_depart="11:00",
         equipements="wifi,clim,cuisine,toit,vue_fort,lave_linge,bbq,tv",
-        ambiances="amis,fort", vedette=False, visitee_le="2026-10-27", note_equipe=8.5,
+        ambiances="amis,vue_mer", vedette=False, visitee_le="2026-10-27", note_equipe=8.5,
         proprietaire="Walid", proprietaire_depuis=2022, delai_reponse="2 h",
         carnet=[
             ("Le toit", "Les enceintes Bluetooth, d'accord ; mais après minuit, les voisins dorment. On compte sur vous."),

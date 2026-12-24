@@ -7,20 +7,27 @@
 </section>
 
 <form class="filtres" method="get" action="{{ url_for('maisons') }}" id="filtres">
-  <label class="champ"><span>{{ t('chercher_ambiance') }}</span>
-    <select name="ambiance"><option value="">—</option>{% for a in AMBIANCES %}<option value="{{ a }}" {% if a == criteres.ambiance %}selected{% endif %}>{{ t('amb_' + a) }}</option>{% endfor %}</select></label>
-  <label class="champ"><span>{{ t('type_logement') }}</span>
-    <select name="type"><option value="">{{ t('tous_types') }}</option>{% for cle in TYPES_LOGEMENT %}<option value="{{ cle }}" {% if cle == criteres.type %}selected{% endif %}>{{ type_l(cle) }}</option>{% endfor %}</select></label>
   <label class="champ"><span>{{ t('destination') }}</span>
     <select name="destination" onchange="this.form.quartier.value=''; this.form.submit()"><option value="">{{ t('toutes_destinations') }}</option>{% for region, liste in par_region(destinations) %}<optgroup label="{{ region }}">{% for dd in liste %}<option value="{{ dd.cle }}" {% if dd.cle == criteres.destination %}selected{% endif %}>{{ dd.nom_l(langue) }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
-  <label class="champ"><span>{{ t('quartier') }}</span>
+  <label class="champ" {% if not d or not quartiers %}hidden{% endif %}><span>{{ t('quartier') }}</span>
     <select name="quartier"><option value="">{{ t('tous_quartiers') }}</option>{% for q in quartiers %}<option value="{{ q.cle }}" {% if q.cle == criteres.quartier %}selected{% endif %}>{{ q.nom_l(langue) }}</option>{% endfor %}</select></label>
   <label class="champ"><span>{{ t('arrivee') }}</span><input type="date" name="arrivee" value="{{ criteres.arrivee or '' }}" min="{{ aujourd_hui }}"></label>
   <label class="champ"><span>{{ t('depart') }}</span><input type="date" name="depart" value="{{ criteres.depart or '' }}" min="{{ aujourd_hui }}"></label>
-  <label class="champ champ-court"><span>{{ t('capacite_min') }}</span><input type="number" name="voyageurs" min="1" max="14" value="{{ criteres.voyageurs or '' }}" placeholder="2"></label>
-  <label class="champ champ-court"><span>{{ t('budget_nuit') }}</span><input type="number" name="budget" min="50" step="10" value="{{ criteres.budget or '' }}" placeholder="∞"></label>
+  <label class="champ champ-court"><span>{{ t('capacite_min') }}</span><input type="number" name="voyageurs" min="1" max="40" value="{{ criteres.voyageurs or '' }}" placeholder="2"></label>
+  <label class="champ champ-court"><span>{{ t('chambres_min') }}</span><input type="number" name="chambres" min="1" max="20" value="{{ criteres.chambres or '' }}" placeholder="1"></label>
+  <label class="champ champ-court"><span>{{ t('budget_nuit') }}</span><input type="number" name="budget" min="20" step="10" value="{{ criteres.budget or '' }}" placeholder="∞"></label>
+  <label class="champ"><span>{{ t('type_logement') }}</span>
+    <select name="type"><option value="">{{ t('tous_types') }}</option>{% for cle in TYPES_LOGEMENT %}<option value="{{ cle }}" {% if cle == criteres.type %}selected{% endif %}>{{ type_l(cle) }}</option>{% endfor %}</select></label>
+  <label class="champ"><span>{{ t('chercher_ambiance') }}</span>
+    <select name="ambiance"><option value="">—</option>{% for a in AMBIANCES %}<option value="{{ a }}" {% if a == criteres.ambiance %}selected{% endif %}>{{ t('amb_' + a) }}</option>{% endfor %}</select></label>
   <label class="champ"><span>{{ t('trier') }}</span>
-    <select name="tri">{% for v in ('pertinence', 'prix_asc', 'prix_desc', 'plage', 'note') %}<option value="{{ v }}" {% if v == criteres.tri %}selected{% endif %}>{{ t('tri_' + v) }}</option>{% endfor %}</select></label>
+    <select name="tri">{% for v in ('pertinence', 'prix_asc', 'prix_desc', 'plage', 'note', 'recent') %}<option value="{{ v }}" {% if v == criteres.tri %}selected{% endif %}>{{ t('tri_' + v) }}</option>{% endfor %}</select></label>
+  <details class="filtres-plus" {% if criteres.equipements %}open{% endif %}>
+    <summary>{{ t('filtres_plus') }}{% if criteres.equipements %} · {{ criteres.equipements | length }} {{ t('filtres_actifs') }}{% endif %}</summary>
+    <fieldset class="filtres-equipements"><legend>{{ t('equipements_filtre') }}</legend>
+      {% for cle in FILTRES_EQUIPEMENTS %}<label class="case"><input type="checkbox" name="equipement" value="{{ cle }}" {% if cle in criteres.equipements %}checked{% endif %}> {{ equipement_l(cle) if equipement_l is defined else EQUIPEMENTS[cle][{'fr': 0, 'ar': 1, 'en': 2}[langue]] }}</label>{% endfor %}
+    </fieldset>
+  </details>
   <input type="hidden" name="vue" value="{{ vue }}">
   <div class="filtres-actions">
     <button class="bouton bouton-plein" type="submit">{{ t('filtres') }}</button>
