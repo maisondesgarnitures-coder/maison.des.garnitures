@@ -54,13 +54,8 @@
       <label>Port (min)<input type="number" name="min_port" min="0" value="{{ m.min_port if m else 10 }}"></label>
       <label>Centre (min)<input type="number" name="min_centre" min="0" value="{{ m.min_centre if m else 10 }}"></label>
       <label>Note équipe /10<input name="note_equipe" value="{{ m.note_equipe if m else 8 }}"></label>
-      <label>Visitée le<input type="date" name="visitee_le" value="{{ m.visitee_le or '' if m else '' }}"></label>
     </div>
     <label>Lits par pièce <small>une ligne par pièce : Chambre 1 | grands lits | lits simples | canapés-lits (ex. « Chambre 1 | 1 | 0 | 0 », « Salon | 0 | 0 | 1 »)</small><textarea name="lits" rows="4">{{ json_vers_lignes(m.lits_json) if m else 'Chambre 1 | 1 | 0 | 0' }}</textarea></label>
-    {% if utilisateur.role == 'admin' %}
-    <h3>Vérification sur place <small>ce que l'équipe a contrôlé lors de la visite ; affiché sur la fiche avec la date de visite</small></h3>
-    <div class="cases">{% for v in VERIFICATIONS %}<label class="case"><input type="checkbox" name="verifications" value="{{ v }}" {% if m and v in m.verifications %}checked{% endif %}> {{ t('verif_' + v) }}</label>{% endfor %}</div>
-    {% endif %}
   </details>
 
   <details open class="section-form"><summary>Prix et règles</summary>

@@ -90,6 +90,7 @@
   <p class="carte-legende-texte">{{ t('carte_legende') }}</p>
 </section>
 
+{% if maisons %}
 <section class="section">
   <div class="section-entete">
     <h2 class="section-titre">{{ t('section_selection') }}</h2>
@@ -99,6 +100,15 @@
     {% for m in vedettes %}{% include "site/_carte_maison.html" %}{% endfor %}
   </div>
 </section>
+{% else %}
+<section class="section">
+  <div class="dest-vide">
+    <h2 class="section-titre">{{ t('dest_vide_t') | format(d.nom_l(langue)) }}</h2>
+    <p class="section-texte">{{ t('dest_vide') }}</p>
+    <a class="bouton bouton-plein" href="{{ url_for('proprietaires') }}">{{ t('dest_vide_cta') }} →</a>
+  </div>
+</section>
+{% endif %}
 
 {% if quartiers %}
 <section class="section">

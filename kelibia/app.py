@@ -985,8 +985,6 @@ def points_forts(m):
         m.chambres, traduire("chambres" if m.chambres > 1 else "chambre", lg),
         m.nb_lits or m.couchages, traduire("lits" if (m.nb_lits or m.couchages) > 1 else "lit", lg),
         m.sdb, traduire("sdb", lg)))]
-    if m.visitee_le and m.verifications:
-        forts.append(("verif", traduire("pf_verifiee", lg), traduire("visitee_le", lg) + " " + date_l(m.visitee_le, True)))
     if m.min_plage <= 15:
         forts.append(("plage", traduire("pf_plage", lg) % m.min_plage, traduire("pf_plage_d", lg)))
     equipements = m.liste_equipements
@@ -1059,12 +1057,14 @@ def initialiser():
         db.session.add(Utilisateur(email=(os.environ.get("ADMIN_EMAIL") or "admin@dartounes.tn").strip().lower(),
                                    nom="Administrateur",
                                    mot_de_passe=generate_password_hash(os.environ.get("ADMIN_MOT_DE_PASSE") or "ChangeMoi123!")))
-    if not Destination.query.first():
-        for d in donnees.DESTINATIONS:
-            d = dict(d)
-            d["vitrine_json"] = json.dumps(d.pop("vitrine", []), ensure_ascii=False)
-            db.session.add(Destination(**d))
-        db.session.flush()
+    presentes = {d.cle for d in Destination.query.all()}
+    for d in donnees.DESTINATIONS:  # les villes manquantes s'ajoutent, les existantes ne sont pas touchees
+        if d["cle"] in presentes:
+            continue
+        d = dict(d)
+        d["vitrine_json"] = json.dumps(d.pop("vitrine", []), ensure_ascii=False)
+        db.session.add(Destination(**d))
+    db.session.flush()
     if not Quartier.query.first():
         for i, q in enumerate(donnees.QUARTIERS):
             db.session.add(Quartier(ordre=i, **q))
@@ -1244,10 +1244,10 @@ def accueil():
             .order_by(Avis.note.desc(), Avis.cree_le.desc()).limit(6).all())
     compteurs = {a: sum(1 for m in toutes if a in m.liste_ambiances) for a in donnees.AMBIANCES}
     ouvertes = destinations_actives()
-    a_venir = Destination.query.filter_by(active=False, bientot=True).order_by(Destination.ordre).all()
     vitrine = ouvertes[0] if ouvertes else None  # la destination dont la photo fait la banniere
+    ouvertes = sorted(ouvertes, key=lambda d: (d.nb_maisons == 0, d.ordre))  # celles qui ont des maisons d'abord
     return render_template("site/accueil.html", vedettes=vedettes, maisons=toutes, avis=avis, compteurs=compteurs,
-                           ouvertes=ouvertes, a_venir=a_venir, vitrine=vitrine, prix_min=min([m.prix_base for m in toutes] or [0]))
+                           ouvertes=ouvertes, vitrine=vitrine, prix_min=min([m.prix_base for m in toutes] or [0]))
 
 
 @app.route("/<cle>")
@@ -2059,6 +2059,59 @@ def sitemap():
 # ---------------------------------------------------------------------------
 # API JSON (cote dessinee, calendrier, favoris)
 # ---------------------------------------------------------------------------
+
+def coordonnees_depuis_texte(texte):
+    """Retrouve (lat, lng) dans un lien Google Maps (long ou court deja resolu), Apple Plans, OpenStreetMap, ou des coordonnees collees."""
+    t = (texte or "").strip()
+    if not t:
+        return None
+    motifs = [r"!3d(-?\d{1,2}\.\d+)!4d(-?\d{1,3}\.\d+)",
+              r"[?&](?:q|query|ll|destination|center|sll|daddr|saddr)=(?:loc:)?(-?\d{1,2}\.\d+)(?:,|%2C)(-?\d{1,3}\.\d+)",
+              r"[?&]mlat=(-?\d{1,2}\.\d+)&mlon=(-?\d{1,3}\.\d+)",
+              r"@(-?\d{1,2}\.\d+),(-?\d{1,3}\.\d+)",
+              r"^(-?\d{1,2}\.\d+)\s*[,; ]\s*(-?\d{1,3}\.\d+)$"]
+    for motif in motifs:
+        r = re.search(motif, t)
+        if r:
+            lat, lng = float(r.group(1)), float(r.group(2))
+            if -90 <= lat <= 90 and -180 <= lng <= 180 and (lat, lng) != (0.0, 0.0):
+                return lat, lng
+    return None
+
+
+def resoudre_lien_court(url):
+    """Suit la redirection d'un lien court Google Maps (maps.app.goo.gl, goo.gl) jusqu'au lien complet."""
+    import urllib.parse
+    import urllib.request
+    hote = urllib.parse.urlparse(url).netloc.lower()
+    if hote not in ("maps.app.goo.gl", "goo.gl", "g.co", "maps.google.com", "www.google.com", "google.com", "google.tn", "www.google.tn"):
+        return url
+    try:
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=8) as reponse:
+            final = reponse.geturl()
+            if coordonnees_depuis_texte(final):
+                return final
+            # Certains liens n'ont les coordonnees que dans la page
+            page = reponse.read(400000).decode("utf-8", "ignore")
+            r = re.search(r"\[(-?\d{1,3}\.\d+),(-?\d{1,2}\.\d+)\]", page)  # [lng, lat] dans les donnees de la page
+            return "@%s,%s" % (r.group(2), r.group(1)) if r else final
+    except Exception:
+        return url
+
+
+@app.route("/hote/api/position", methods=["POST"])
+@hote_requis
+def hote_api_position():
+    """Le proprietaire colle un lien Google Maps : on lui rend la position pour poser le repere."""
+    texte = (request.form.get("lien") or "").strip()[:2000]
+    coords = coordonnees_depuis_texte(texte)
+    if not coords and texte.lower().startswith("http"):
+        coords = coordonnees_depuis_texte(resoudre_lien_court(texte))
+    if not coords:
+        return jsonify(ok=False, message=traduire("hote_lieu_lien_erreur", g.langue)), 400
+    return jsonify(ok=True, lat=round(coords[0], 6), lng=round(coords[1], 6))
+
 
 @app.route("/api/maisons")
 def api_maisons():

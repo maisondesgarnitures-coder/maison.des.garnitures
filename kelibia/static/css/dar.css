@@ -902,3 +902,22 @@ html[dir="rtl"] .pourquoi li { padding-left: 0; padding-right: 22px; } html[dir=
 .lits-hote thead th { font-size: 12px; color: var(--encre-3); text-transform: uppercase; letter-spacing: .08em; font-weight: 600; }
 .lits-hote input { width: 64px; text-align: center; }
 @media (max-width: 640px) { .points-forts { grid-template-columns: 1fr; } .lits-hote input { width: 52px; } }
+
+/* --- Etape « lieu » : lien Google Maps, ma position, verification --- */
+.lieu-outils { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 6px 0 16px; }
+.lieu-outil { border: 1px solid var(--fil); border-radius: var(--rayon); padding: 14px 16px; background: var(--papier-2); display: flex; flex-direction: column; gap: 8px; }
+.lieu-outil > b { display: flex; align-items: center; gap: 10px; font-size: 15px; }
+.lieu-outil .aide { margin: 0; flex: 1; }
+.lieu-num { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--terre); color: #fff; font-size: 13px; font-weight: 700; flex: none; }
+.lieu-lien-ligne { display: flex; gap: 8px; }
+.lieu-lien-ligne input { flex: 1; min-width: 0; border: 1px solid var(--fil); border-radius: 10px; padding: 9px 12px; font: inherit; font-size: 14px; background: var(--papier); color: var(--encre); }
+.lieu-etat { margin: 10px 0 0; font-size: 14px; color: var(--encre-2); }
+.lieu-etat.ok { color: var(--vert, #2a8c5a); }
+.lieu-etat.ok::before { content: "✓ "; }
+.lieu-etat.erreur { color: var(--rouge, #c0392b); }
+.lieu-google { margin-top: 14px; border: 1px solid var(--fil); border-radius: var(--rayon); overflow: hidden; background: var(--papier-2); }
+.lieu-google p { margin: 0; padding: 10px 14px; font-size: 14px; }
+.lieu-google iframe { display: block; width: 100%; height: 320px; border: 0; }
+.dest-vide { text-align: center; padding: clamp(24px, 5vw, 48px) 16px; border: 1px dashed var(--fil); border-radius: var(--rayon); }
+.dest-vide .section-texte { max-width: 56ch; margin: 10px auto 18px; }
+@media (max-width: 760px) { .lieu-outils { grid-template-columns: 1fr; } .lieu-google iframe { height: 260px; } }

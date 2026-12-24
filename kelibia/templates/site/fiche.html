@@ -38,7 +38,6 @@
     {% else %}
       <div class="galerie-item galerie-illustration"><img src="{{ m.image_url() }}" alt="{{ m.titre_l(langue) }}" width="800" height="560"><span class="galerie-note">{{ 'Illustration en attendant les photos' if langue == 'fr' else ('Illustration until photos arrive' if langue == 'en' else 'رسم توضيحي بانتظار الصور') }}</span></div>
     {% endif %}
-    {% if m.visitee_le %}<span class="tampon tampon-grand">{{ t('visitee_le') }} {{ date_l(m.visitee_le, true) }}</span>{% endif %}
   </div>
 
   {% set pourquoi %}
@@ -50,7 +49,6 @@
           <li>{{ t('pq_paiement') }}</li>
           <li>{{ t('pq_whatsapp') }}</li>
           <li>{{ t('pq_annulation') | format(parametres.annulation_jours) }}</li>
-          {% if m.visitee_le and m.verifications %}<li>{{ t('pq_verifiee') }}</li>{% endif %}
         </ul>
       </div>
   {% endset %}
@@ -66,14 +64,6 @@
         {% if m.liste_ambiances %}<p class="etiquettes">{% for a in m.liste_ambiances %}<a class="etiquette" href="{{ url_for('maisons', ambiance=a) }}">{{ t('amb_' + a) }}</a>{% endfor %}</p>{% endif %}
       </section>
 
-      {% if m.visitee_le and m.verifications %}
-      <section class="bloc verif-bloc">
-        <h2 class="bloc-titre">✓ {{ t('verif_titre') | format(parametres.nom_site) }}</h2>
-        <p>{{ t('verif_texte') | format(date_l(m.visitee_le, true)) }}</p>
-        <ul class="verif-liste">{% for v in VERIFICATIONS %}{% if v in m.verifications %}<li>{{ t('verif_' + v) }}</li>{% endif %}{% endfor %}</ul>
-        <p class="verif-pourquoi">{{ t('verif_pourquoi') }}</p>
-      </section>
-      {% endif %}
 
       {% if m.lits %}
       <section class="bloc">

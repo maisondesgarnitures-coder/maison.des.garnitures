@@ -54,20 +54,9 @@
         <small>{{ d.region_l(langue) }}</small>
         <b>{{ d.nom_l(langue) }}</b>
         <span>{{ d.accroche_l(langue) }}</span>
-        <i>{{ (t('maisons_nb') % d.nb_maisons) if d.nb_maisons != 1 else t('maison_nb_1') }} · {{ t('decouvrir') }} →</i>
+        <i>{% if d.nb_maisons %}{{ (t('maisons_nb') % d.nb_maisons) if d.nb_maisons != 1 else t('maison_nb_1') }} · {{ t('decouvrir') }} →{% else %}{{ t('dest_premier') }} →{% endif %}</i>
       </span>
     </a>
-    {% endfor %}
-    {% for d in a_venir %}
-    <div class="destination-carte destination-bientot" style="--teinte: {{ (loop.index * 37) % 360 }}">
-      {% if d.image_url() %}<img src="{{ d.image_url() }}" alt="" width="900" height="700" loading="lazy">{% else %}<span class="destination-fond" aria-hidden="true"></span>{% endif %}
-      <span class="destination-legende">
-        <small>{{ d.region_l(langue) }}</small>
-        <b>{{ d.nom_l(langue) }}</b>
-        <span>{{ d.accroche_l(langue) }}</span>
-        <i class="pastille-bientot">{{ t('bientot') }}</i>
-      </span>
-    </div>
     {% endfor %}
   </div>
 </section>

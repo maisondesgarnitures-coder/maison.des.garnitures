@@ -54,15 +54,57 @@
       });
     });
     var repere = L.marker([lat, lng], { draggable: true, icon: L.divIcon({ className: "pin-maison", iconSize: [34, 44], iconAnchor: [17, 44] }) }).addTo(carte);
-    function poser(ll) { $("#lat").value = ll.lat.toFixed(6); $("#lng").value = ll.lng.toFixed(6); }
+    var form = $("#form-etape"), etat = $("#lieu-etat"), google = $("#lieu-google"), lienGoogle = $("#lieu-google-lien"), apercu = $("#lieu-google-apercu"), minuterie;
+    function dire(message, classe) { if (etat) { etat.textContent = message; etat.className = "lieu-etat " + (classe || ""); } }
+    function poser(ll) {
+      var la = ll.lat.toFixed(6), lo = ll.lng.toFixed(6);
+      $("#lat").value = la; $("#lng").value = lo;
+      dire(etat ? etat.dataset.ok : "", "ok");
+      if (lienGoogle) lienGoogle.href = "https://www.google.com/maps/search/?api=1&query=" + la + "," + lo;
+      if (google) google.hidden = false;
+      // L'apercu Google Maps suit le repere (un peu apres, pour ne pas recharger a chaque pixel)
+      if (apercu) { clearTimeout(minuterie); minuterie = setTimeout(function () { apercu.src = "https://www.google.com/maps?q=" + la + "," + lo + "&z=18&t=k&hl=" + (document.documentElement.lang || "fr") + "&output=embed"; }, 600); }
+    }
+    function placer(la, lo, zoom) { var ll = L.latLng(la, lo); repere.setLatLng(ll); carte.setView(ll, zoom || 18); poser(ll); }
     repere.on("dragend", function () { poser(repere.getLatLng()); });
     carte.on("click", function (e) { repere.setLatLng(e.latlng); poser(e.latlng); });
     if (!defaut) poser(repere.getLatLng());
     else { $("#lat").value = ""; $("#lng").value = ""; }
+
+    // 1. Un lien Google Maps colle : le serveur en extrait la position
+    var champLien = $("#lieu-lien"), boutonLien = $("#lieu-lien-ok");
+    function depuisLien() {
+      var v = (champLien.value || "").trim();
+      if (!v) { champLien.focus(); return; }
+      boutonLien.disabled = true; dire("…");
+      var corps = new URLSearchParams(); corps.append("csrf", $("input[name=csrf]", form).value); corps.append("lien", v);
+      fetch(lieu.dataset.urlPosition, { method: "POST", body: corps, credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { boutonLien.disabled = false; if (d.ok) { placer(d.lat, d.lng, 18); champLien.value = ""; } else { dire(d.message || lieu.dataset.msgLien, "erreur"); } })
+        .catch(function () { boutonLien.disabled = false; dire(lieu.dataset.msgLien, "erreur"); });
+    }
+    if (boutonLien) {
+      boutonLien.addEventListener("click", depuisLien);
+      champLien.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); depuisLien(); } });
+      champLien.addEventListener("paste", function () { setTimeout(depuisLien, 50); });
+    }
+
+    // 2. Le proprietaire est dans la maison : la position du telephone
+    var boutonPosition = $("#lieu-ma-position"), cercle;
+    if (boutonPosition) boutonPosition.addEventListener("click", function () {
+      if (!navigator.geolocation) { dire(lieu.dataset.msgPosition, "erreur"); return; }
+      boutonPosition.disabled = true; dire("…");
+      navigator.geolocation.getCurrentPosition(function (p) {
+        boutonPosition.disabled = false;
+        placer(p.coords.latitude, p.coords.longitude, 18);
+        if (cercle) carte.removeLayer(cercle);
+        if (p.coords.accuracy) cercle = L.circle([p.coords.latitude, p.coords.longitude], { radius: p.coords.accuracy, color: "#2a9db5", weight: 1, fillOpacity: .08 }).addTo(carte);
+      }, function () { boutonPosition.disabled = false; dire(lieu.dataset.msgPosition, "erreur"); }, { enableHighAccuracy: true, timeout: 15000, maximumAge: 0 });
+    });
+
     // Le formulaire refuse de partir tant que le repere n'a pas ete pose
-    var form = $("#form-etape");
     form.addEventListener("submit", function (e) {
-      if (!$("#lat").value) { e.preventDefault(); repere.getElement().animate([{ transform: "translateY(0)" }, { transform: "translateY(-14px)" }, { transform: "translateY(0)" }], 400); }
+      if (!$("#lat").value) { e.preventDefault(); dire(lieu.dataset.msgLien ? etat.textContent : "", "erreur"); repere.getElement().animate([{ transform: "translateY(0)" }, { transform: "translateY(-14px)" }, { transform: "translateY(0)" }], 400); }
     });
   }
 

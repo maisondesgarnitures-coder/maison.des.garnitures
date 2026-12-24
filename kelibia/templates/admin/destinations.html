@@ -2,7 +2,7 @@
 {% block titre %}Destinations{% endblock %}
 {% block contenu %}
 <div class="entete-page"><h1>Destinations</h1>{% if edition %}<a class="bouton bouton-ligne" href="{{ url_for('admin_destinations') }}">+ Nouvelle destination</a>{% endif %}</div>
-<p class="explication">Le site s'ouvre ville par ville. Une destination <b>ouverte</b> a sa page publique, sa carte, son passeport, et les propriétaires peuvent y créer des annonces. Une destination <b>annoncée</b> apparaît sur l'accueil avec la mention « Bientôt ». Ajoutez une ville, ses quartiers (onglet Quartiers), une photo, et ouvrez-la quand les premières maisons sont prêtes.</p>
+<p class="explication">Toutes les villes sont <b>ouvertes</b> : chacune a sa page publique, sa carte, son passeport, et les propriétaires peuvent y publier. « Ailleurs en Tunisie » accueille les maisons des villes qui n'ont pas encore leur page. Ajoutez une ville, ses quartiers (onglet Quartiers) et une photo de bannière quand vous en avez une. Décochez « Ouverte » seulement pour retirer une ville du site.</p>
 <div class="deux-colonnes">
   <section class="panneau">
     <h2>{{ 'Modifier : ' + edition.nom if edition else 'Nouvelle destination' }}</h2>

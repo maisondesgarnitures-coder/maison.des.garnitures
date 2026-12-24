@@ -49,11 +49,32 @@
 
     {# ---------------------------------------------------------- 2. lieu #}
     {% elif etape == 'lieu' %}
-    <div class="choix-lieu" id="choix-lieu" data-lat="{{ m.lat }}" data-lng="{{ m.lng }}" data-defaut="{{ 1 if 'hote_manque_lieu' in manques else 0 }}" data-quartier-lat="{{ m.quartier.lat if m.quartier else (m.destination.lat if m.destination else 36.848) }}" data-quartier-lng="{{ m.quartier.lng if m.quartier else (m.destination.lng if m.destination else 11.094) }}" data-zoom="{{ 15 if m.quartier else (m.destination.zoom if m.destination else 13) }}">
+    {% set lieu_pose = 'hote_manque_lieu' not in manques %}
+    <div class="lieu-outils">
+      <div class="lieu-outil">
+        <b><span class="lieu-num">1</span>{{ t('hote_lieu_lien_t') }}</b>
+        <p class="aide">{{ t('hote_lieu_lien_aide') }}</p>
+        <div class="lieu-lien-ligne"><input id="lieu-lien" dir="ltr" inputmode="url" autocomplete="off" placeholder="https://maps.app.goo.gl/…"><button type="button" class="bouton bouton-ligne" id="lieu-lien-ok">{{ t('hote_lieu_lien_btn') }}</button></div>
+      </div>
+      <div class="lieu-outil">
+        <b><span class="lieu-num">2</span>{{ t('hote_lieu_position_t') }}</b>
+        <p class="aide">{{ t('hote_lieu_position_aide') }}</p>
+        <button type="button" class="bouton bouton-ligne" id="lieu-ma-position">{{ t('hote_lieu_ma_position') }}</button>
+      </div>
+      <div class="lieu-outil">
+        <b><span class="lieu-num">3</span>{{ t('hote_lieu_carte_t') }}</b>
+        <p class="aide">{{ t('hote_lieu_aide') }}</p>
+      </div>
+    </div>
+    <div class="choix-lieu" id="choix-lieu" data-lat="{{ m.lat }}" data-lng="{{ m.lng }}" data-defaut="{{ 0 if lieu_pose else 1 }}" data-quartier-lat="{{ m.quartier.lat if m.quartier else (m.destination.lat if m.destination else 36.848) }}" data-quartier-lng="{{ m.quartier.lng if m.quartier else (m.destination.lng if m.destination else 11.094) }}" data-zoom="{{ 15 if m.quartier else (m.destination.zoom if m.destination else 13) }}" data-url-position="{{ url_for('hote_api_position') }}" data-msg-lien="{{ t('hote_lieu_lien_erreur') }}" data-msg-position="{{ t('hote_lieu_position_erreur') }}">
       <div class="choix-lieu-carte"></div>
       <div class="carte-bascule" role="group"><button type="button" class="actif" data-fond="plan">{{ t('carte_plan') }}</button><button type="button" data-fond="satellite">{{ t('carte_satellite') }}</button></div>
     </div>
-    <p class="aide">{{ t('hote_lieu_aide') }}</p>
+    <p class="lieu-etat {{ 'ok' if lieu_pose else '' }}" id="lieu-etat" data-ok="{{ t('hote_lieu_position_ok') }}" aria-live="polite">{{ t('hote_lieu_position_ok') if lieu_pose else t('hote_lieu_attente') }}</p>
+    <div class="lieu-google" id="lieu-google" {% if not lieu_pose %}hidden{% endif %}>
+      <p><b>{{ t('hote_lieu_verif_t') }}</b> · <a id="lieu-google-lien" href="https://www.google.com/maps/search/?api=1&query={{ m.lat }},{{ m.lng }}" target="_blank" rel="noopener">{{ t('carte_google') }} ↗</a></p>
+      <iframe id="lieu-google-apercu" title="Google Maps" {% if lieu_pose %}src="https://www.google.com/maps?q={{ m.lat }},{{ m.lng }}&z=18&t=k&hl={{ langue }}&output=embed"{% endif %} loading="lazy" referrerpolicy="no-referrer-when-downgrade"></iframe>
+    </div>
     <input type="hidden" name="lat" id="lat" value="{{ m.lat }}"><input type="hidden" name="lng" id="lng" value="{{ m.lng }}">
     <h2 class="sous-titre">{{ t('hote_distances') }}</h2>
     <div class="formulaire formulaire-3">

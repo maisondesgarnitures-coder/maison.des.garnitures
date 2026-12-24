@@ -3,7 +3,6 @@
 <article class="carte palette-{{ m.palette }}" data-slug="{{ m.slug }}">
   <a class="carte-image" href="{{ url_for('fiche', slug=m.slug) }}{% if criteres is defined and criteres.arrivee and criteres.depart %}?arrivee={{ criteres.arrivee }}&depart={{ criteres.depart }}&voyageurs={{ criteres.voyageurs or 2 }}{% endif %}">
     <img src="{{ m.image_url() }}" alt="{{ m.titre_l(langue) }}" loading="lazy" width="800" height="560">
-    {% if m.visitee_le %}<span class="tampon">{{ t('visitee_le') | replace('Visitée par notre équipe le', 'visitée') | replace('Visited by our team on', 'visited') | replace('زارها فريقنا في', 'تمت زيارته') }} {{ date_l(m.visitee_le) }}</span>{% endif %}
     {% if m.vedette %}<span class="ruban">★</span>{% endif %}
   </a>
   <div class="carte-corps">
