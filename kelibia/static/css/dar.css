@@ -51,28 +51,13 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: .95em; 
 main { max-width: var(--largeur); margin: 0 auto; padding: 0 clamp(16px, 4vw, 40px); }
 
 /* --- L'horizon et la navigation ---------------------------------------- */
-.horizon { position: relative; height: clamp(84px, 9vw, 128px); overflow: hidden; background: var(--ciel-bas); }
-.horizon-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 58%; display: block; }
-.horizon-voile { position: absolute; inset: 0; background: linear-gradient(180deg, rgba(223,240,251,.18), rgba(142,197,234,.08) 60%, rgba(10,22,34,.28)); transition: background .8s ease; }
-html.moment-aube .horizon-voile { background: linear-gradient(180deg, rgba(247,217,196,.45), rgba(201,214,232,.15) 60%, rgba(40,30,50,.3)); }
-html.moment-dore .horizon-voile { background: linear-gradient(180deg, rgba(255,190,120,.42), rgba(224,128,106,.22) 60%, rgba(60,30,30,.35)); }
-html.moment-nuit .horizon-voile { background: linear-gradient(180deg, rgba(14,22,48,.78), rgba(10,18,40,.62) 60%, rgba(5,10,24,.8)); }
-html.moment-nuit .horizon-photo { filter: saturate(.6) brightness(.75); }
-.horizon-svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; pointer-events: none; }
-.horizon-astre .astre { fill: var(--astre); opacity: .95; filter: drop-shadow(0 0 10px rgba(255,240,180,.8)); }
-html.moment-nuit .horizon-astre .astre { opacity: .9; }
-/* Sur l'accueil, la grande photo suffit : le bandeau redevient une fine bande unie */
-body.page-accueil .horizon, body.page-proprietaires .horizon { height: 44px; background: linear-gradient(90deg, #3aa0dc 0%, #12a7b8 60%, #0a8595 100%); }
-body.page-accueil .horizon-photo, body.page-accueil .horizon-voile, body.page-accueil .horizon-astre, body.page-proprietaires .horizon-photo, body.page-proprietaires .horizon-voile, body.page-proprietaires .horizon-astre { display: none; }
-body.page-accueil .horizon-heure, body.page-proprietaires .horizon-heure { font-size: 12px; }
-body.page-accueil .horizon-heure .moment-nom, body.page-proprietaires .horizon-heure .moment-nom { font-size: 14px; }
-html.moment-nuit body.page-accueil .horizon, html.moment-nuit body.page-proprietaires .horizon { background: linear-gradient(90deg, #0b1226, #1a2440); }
-html.moment-dore body.page-accueil .horizon, html.moment-dore body.page-proprietaires .horizon { background: linear-gradient(90deg, #3aa0dc, #12a7b8 60%, #0a8595); }
-html.moment-aube body.page-accueil .horizon, html.moment-aube body.page-proprietaires .horizon { background: linear-gradient(90deg, #8ec5ea, #5bb9e6); }
-.horizon-heure { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 clamp(16px, 4vw, 40px); font-size: 12.5px; direction: ltr; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.55); letter-spacing: .02em; pointer-events: none; }
+.horizon { position: relative; height: 44px; overflow: hidden; background: linear-gradient(90deg, #3aa0dc 0%, #12a7b8 60%, #0a8595 100%); transition: background .8s ease; }
+html.moment-nuit .horizon { background: linear-gradient(90deg, #0b1226, #1a2440); }
+html.moment-aube .horizon { background: linear-gradient(90deg, #8ec5ea, #5bb9e6); }
+.horizon-heure { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 clamp(16px, 4vw, 40px); font-size: 12px; direction: ltr; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.55); letter-spacing: .02em; pointer-events: none; }
 html[dir="rtl"] .horizon-heure { direction: rtl; flex-direction: row-reverse; }
 html.moment-nuit .horizon-heure, html.moment-dore .horizon-heure { color: #fff7e6; text-shadow: 0 1px 6px rgba(0,0,0,.4); }
-.moment-nom { font-family: var(--serif); font-style: italic; font-size: 15px; }
+.moment-nom { font-family: var(--serif); font-style: italic; font-size: 14px; }
 .moment-soleil { opacity: .85; }
 @media (max-width: 720px) { .moment-soleil { display: none; } }
 
