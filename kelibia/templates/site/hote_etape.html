@@ -68,11 +68,15 @@
     </div>
     <input type="hidden" name="lat" id="lat" value="{{ m.lat }}"><input type="hidden" name="lng" id="lng" value="{{ m.lng }}">
     <h2 class="sous-titre">{{ t('hote_distances') }}</h2>
-    <div class="formulaire formulaire-3">
-      <label class="champ"><span>{{ {'fr': 'Plage', 'ar': 'الشاطئ', 'en': 'Beach'}[langue] }}</span><input type="number" name="min_plage" min="0" max="180" value="{{ m.min_plage }}"></label>
-      <label class="champ"><span>{{ {'fr': 'Port', 'ar': 'الميناء', 'en': 'Harbour'}[langue] }}</span><input type="number" name="min_port" min="0" max="180" value="{{ m.min_port }}"></label>
-      <label class="champ"><span>{{ {'fr': 'Centre-ville', 'ar': 'وسط المدينة', 'en': 'Town centre'}[langue] }}</span><input type="number" name="min_centre" min="0" max="180" value="{{ m.min_centre }}"></label>
-    </div>
+    <p class="aide">{{ t('hote_distances_auto') }}</p>
+    {% if lieu_pose and m.distances_calculees %}
+    <ul class="distances-auto">
+      <li><b>{{ {'fr': 'Plage', 'ar': 'الشاطئ', 'en': 'Beach'}[langue] }}</b> ≈ {{ m.min_plage ~ ' min' if m.min_plage is not none else t('dist_loin') }}</li>
+      <li><b>{{ {'fr': 'Port', 'ar': 'الميناء', 'en': 'Harbour'}[langue] }}</b> ≈ {{ m.min_port ~ ' min' if m.min_port is not none else t('dist_loin') }}</li>
+      <li><b>{{ {'fr': 'Centre-ville', 'ar': 'وسط المدينة', 'en': 'Town centre'}[langue] }}</b> ≈ {{ m.min_centre ~ ' min' if m.min_centre is not none else t('dist_loin') }}</li>
+    </ul>
+    {% elif lieu_pose %}<p class="aide">{{ t('hote_distances_attente') }}</p>
+    {% else %}<p class="aide">{{ t('hote_distances_apres') }}</p>{% endif %}
 
     <h2 class="sous-titre">{{ t('hote_nom_maison') }}</h2>
     <label class="champ champ-large"><input name="titre" required minlength="4" maxlength="160" value="{{ m.titre if m.titre != 'Sans titre' else '' }}" placeholder="Dar …"><small>{{ t('hote_nom_aide') }}</small></label>

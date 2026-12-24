@@ -312,9 +312,10 @@ class Maison(db.Model):
     couchages = db.Column(db.Integer, default=2)
     sdb = db.Column(db.Integer, default=1)
     surface = db.Column(db.Integer, default=0)
-    min_plage = db.Column(db.Integer, default=10)
-    min_port = db.Column(db.Integer, default=10)
-    min_centre = db.Column(db.Integer, default=10)
+    min_plage = db.Column(db.Integer)  # minutes a pied, calculees depuis la position (None : rien a moins d'une heure)
+    min_port = db.Column(db.Integer)
+    min_centre = db.Column(db.Integer)
+    distances_calculees = db.Column(db.Boolean, default=False)  # True : les minutes viennent de la position, pas de l'hote
     prix_base = db.Column(db.Integer, default=100)
     prix_haute = db.Column(db.Integer, default=150)
     prix_mois = db.Column(db.Integer, default=0)
@@ -1070,6 +1071,23 @@ def lits_l(ligne, langue=None):
     return " · ".join(morceaux)
 
 
+def reponse_distances(m, lg):
+    """La reponse de la FAQ sur les distances, selon ce qui est connu."""
+    morceaux = []
+    if m.min_plage is not None:
+        morceaux.append(traduire("dist_plage", lg) % m.min_plage)
+    if m.min_centre is not None:
+        morceaux.append(traduire("dist_centre", lg) % m.min_centre)
+    if m.min_port is not None:
+        morceaux.append(traduire("dist_port", lg) % m.min_port)
+    if not morceaux:
+        return traduire("dist_inconnue", lg)
+    phrase = ", ".join(morceaux) + "."
+    if m.distances_calculees:
+        phrase += " " + traduire("dist_calculees", lg)
+    return phrase
+
+
 def points_forts(m):
     """Les 4 arguments mis en avant en haut de la fiche (comme les « highlights » des grands sites)."""
     lg = g.langue
@@ -1077,7 +1095,7 @@ def points_forts(m):
         m.chambres, traduire("chambres" if m.chambres > 1 else "chambre", lg),
         m.nb_lits or m.couchages, traduire("lits" if (m.nb_lits or m.couchages) > 1 else "lit", lg),
         m.sdb, traduire("sdb", lg)))]
-    if m.min_plage <= 15:
+    if m.min_plage is not None and m.min_plage <= 15:
         forts.append(("plage", traduire("pf_plage", lg) % m.min_plage, traduire("pf_plage_d", lg)))
     equipements = m.liste_equipements
     for cle, detail in (("piscine", "pf_piscine_d"), ("vue_mer", "pf_vue_mer_d"), ("jardin", "pf_jardin_d"),
@@ -1095,7 +1113,7 @@ def faq_maison(m):
     oui, non = traduire("faq_r_oui", lg), traduire("faq_r_non", lg)
     faq = [
         (traduire("faq_q_personnes", lg) % m.titre_l(lg), traduire("faq_r_personnes", lg) % (m.couchages, m.chambres, m.nb_lits or m.couchages)),
-        (traduire("faq_q_plage", lg), traduire("faq_r_plage", lg) % (m.min_plage, m.min_centre)),
+        (traduire("faq_q_plage", lg), reponse_distances(m, lg)),
         (traduire("faq_q_horaires", lg), traduire("faq_r_horaires", lg) % (m.heure_arrivee, m.heure_depart, m.sejour_min)),
         (traduire("faq_q_prix", lg), traduire("faq_r_prix", lg) % (prix(m.prix_base), prix(m.prix_haute or m.prix_base))),
         (traduire("faq_q_paiement", lg), traduire("faq_r_paiement", lg) % p.acompte_pct),
@@ -1119,7 +1137,7 @@ def migrer():
         "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
                    "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
                    "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "langues": "VARCHAR(80) DEFAULT ''",
-                   "verification_json": "TEXT DEFAULT '[]'"},
+                   "verification_json": "TEXT DEFAULT '[]'", "distances_calculees": "BOOLEAN DEFAULT 0"},
         "avis": {"note_proprete": "INTEGER", "note_emplacement": "INTEGER", "note_communication": "INTEGER",
                  "note_qualite_prix": "INTEGER", "verifie": "BOOLEAN DEFAULT 0", "reservation_id": "INTEGER"},
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
@@ -1312,7 +1330,7 @@ def rechercher(args):
         if tri == "prix_desc":
             return -info["prix_affiche"]
         if tri == "plage":
-            return m.min_plage
+            return m.min_plage if m.min_plage is not None else 999
         if tri == "note":
             return -(m.note_moyenne or 0), -(m.note_equipe or 0)
         return (not m.vedette, -(m.note_equipe or 0))
@@ -1825,6 +1843,86 @@ def annonce_de_l_hote(maison_id):
     return m
 
 
+def distance_km(lat1, lng1, lat2, lng2):
+    import math
+    dp, dl = math.radians(lat2 - lat1), math.radians(lng2 - lng1)
+    a_ = math.sin(dp / 2) ** 2 + math.cos(math.radians(lat1)) * math.cos(math.radians(lat2)) * math.sin(dl / 2) ** 2
+    return 2 * 6371.0 * math.asin(math.sqrt(a_))
+
+
+OVERPASS_URLS = ("https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter")
+MARCHE_M_PAR_MIN = 80  # 4,8 km/h
+DETOUR_RUES = 1.3  # a vol d'oiseau x 1,3 : les rues ne vont pas tout droit
+
+
+def rivages_osm(lat, lng, rayon_m=5000):
+    """Les points de plage, de cote et de port autour d'une position, d'apres OpenStreetMap.
+    Retourne {"plage": [(lat, lng), ...], "port": [...]} ; leve une exception si aucun serveur ne repond."""
+    requete = ("[out:json][timeout:25];("
+               "way(around:%(r)d,%(lat).6f,%(lng).6f)[natural=beach];node(around:%(r)d,%(lat).6f,%(lng).6f)[natural=beach];"
+               "way(around:%(r)d,%(lat).6f,%(lng).6f)[natural=coastline];"
+               "nwr(around:%(p)d,%(lat).6f,%(lng).6f)[harbour=yes];nwr(around:%(p)d,%(lat).6f,%(lng).6f)[leisure=marina];"
+               "nwr(around:%(p)d,%(lat).6f,%(lng).6f)[landuse=harbour];nwr(around:%(p)d,%(lat).6f,%(lng).6f)[\"seamark:type\"=harbour];"
+               ");out geom;") % {"r": rayon_m, "p": rayon_m * 2, "lat": lat, "lng": lng}
+    derniere = None
+    for url in OVERPASS_URLS:
+        try:
+            req = Request(url, data=("data=" + quote(requete)).encode(),
+                          headers={"User-Agent": "DarTounesBot/1.0 (https://dar-tounes.ample.run; distances a pied)"})
+            donnees_ = json.loads(urlopen(req, timeout=40).read())
+            break
+        except Exception as e:  # on essaie le serveur suivant
+            derniere = e
+    else:
+        raise derniere or RuntimeError("overpass")
+    points = {"plage": [], "port": []}
+    for el in donnees_.get("elements", []):
+        tags = el.get("tags", {})
+        cat = "plage" if tags.get("natural") in ("beach", "coastline") else "port"
+        if "geometry" in el:
+            points[cat] += [(p["lat"], p["lon"]) for p in el["geometry"]]
+        elif "lat" in el:
+            points[cat].append((el["lat"], el["lon"]))
+        elif "bounds" in el:
+            b_ = el["bounds"]
+            points[cat].append(((b_["minlat"] + b_["maxlat"]) / 2, (b_["minlon"] + b_["maxlon"]) / 2))
+    return points
+
+
+def minutes_a_pied(km):
+    return max(1, int(round(km * 1000 * DETOUR_RUES / MARCHE_M_PAR_MIN)))
+
+
+def distances_depuis_position(lat, lng, zone):
+    """Les minutes a pied vers la plage, le port et le centre, deduites de la position : l'hote ne les saisit pas.
+    None quand il n'y a rien a moins d'une heure de marche, ou que les rivages n'ont pas pu etre consultes."""
+    resultat = {"plage": None, "port": None, "centre": None, "ok": False}
+    if zone is not None and zone.lat is not None and zone.lng is not None:
+        resultat["centre"] = minutes_a_pied(distance_km(lat, lng, zone.lat, zone.lng))
+    try:
+        points = rivages_osm(lat, lng)
+    except Exception:
+        return resultat
+    resultat["ok"] = True
+    for cat in ("plage", "port"):
+        if points.get(cat):
+            d = min(distance_km(lat, lng, p[0], p[1]) for p in points[cat])
+            minutes = minutes_a_pied(d)
+            resultat[cat] = minutes if minutes <= 60 else None
+    return resultat
+
+
+def appliquer_distances(m, zone):
+    """Recalcule les minutes d'une maison depuis sa position ; retourne True si les rivages ont repondu."""
+    if m.lat is None or m.lng is None:
+        return False
+    r = distances_depuis_position(m.lat, m.lng, zone)
+    m.min_centre = r["centre"]
+    if r["ok"]:
+        m.min_plage, m.min_port, m.distances_calculees = r["plage"], r["port"], True
+    return r["ok"]
+
+
 def quartier_le_plus_proche(zone, lat, lng, max_km=4.0):
     """Le quartier de la destination le plus proche du point, s'il est a moins de max_km ; sinon None."""
     import math
@@ -1977,17 +2075,23 @@ def hote_etape(maison_id, etape):
                 m.destination_id = d.id
             if not m.destination_id and destination_defaut():
                 m.destination_id = destination_defaut().id
-            for champ in ("min_plage", "min_port", "min_centre"):
-                if f.get(champ) is not None:
-                    setattr(m, champ, max(0, min(180, entier(f.get(champ), 10))))
             position_refusee = None
             if f.get("lat") and f.get("lng"):
                 try:
                     lat, lng = float(f.get("lat")), float(f.get("lng"))
                     zone = db.session.get(Destination, m.destination_id) if m.destination_id else None
                     if zone and zone.contient(lat, lng):
+                        deplacee = (m.lat, m.lng) != (lat, lng) or not m.distances_calculees
                         m.lat, m.lng = lat, lng
                         m.quartier_id = quartier_le_plus_proche(zone, lat, lng)
+                        if deplacee:  # les minutes a pied se deduisent de la position : l'hote ne les declare pas
+                            if appliquer_distances(m, zone):
+                                flash(traduire("hote_distances_faites", g.langue) % (
+                                    m.min_plage if m.min_plage is not None else traduire("dist_loin", g.langue),
+                                    m.min_port if m.min_port is not None else traduire("dist_loin", g.langue),
+                                    m.min_centre if m.min_centre is not None else traduire("dist_loin", g.langue)), "ok")
+                            else:
+                                flash(traduire("hote_distances_attente", g.langue), "info")
                     else:
                         position_refusee = traduire("hote_lieu_hors", g.langue) % (zone.nom_l(g.langue) if zone else "")
                 except ValueError:
@@ -2426,15 +2530,19 @@ def admin_maison_form(maison_id=None):
                       "description_ar", "description_en", "heure_arrivee", "heure_depart", "palette", "proprietaire",
                       "proprietaire_whatsapp", "delai_reponse"):
             setattr(m, champ, (f.get(champ) or "").strip())
-        for champ in ("cote_x", "cote_y", "chambres", "couchages", "sdb", "surface", "min_plage", "min_port", "min_centre",
+        for champ in ("cote_x", "cote_y", "chambres", "couchages", "sdb", "surface",
                       "prix_base", "prix_haute", "prix_mois", "sejour_min", "proprietaire_depuis"):
             setattr(m, champ, entier(f.get(champ), 0))
+        for champ in ("min_plage", "min_port", "min_centre"):  # vide : inconnu (ou a recalculer)
+            setattr(m, champ, entier(f.get(champ), 0) if (f.get(champ) or "").strip() else None)
         try:
             m.lat = float(f.get("lat") or 36.848)
             m.lng = float(f.get("lng") or 11.094)
             m.note_equipe = float((f.get("note_equipe") or "0").replace(",", "."))
         except ValueError:
             pass
+        if f.get("recalculer_distances"):
+            appliquer_distances(m, m.destination)
         m.quartier_id = entier(f.get("quartier_id"), None) or None
         if f.get("type_logement") in TYPES_LOGEMENT:
             m.type_logement = f.get("type_logement")

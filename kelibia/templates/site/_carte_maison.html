@@ -15,7 +15,7 @@
     <p class="carte-infos">
       <span>{{ m.chambres }} {{ t('chambres') if m.chambres > 1 else t('chambre') }}</span>
       <span>{{ m.couchages }} {{ t('couchages') }}</span>
-      <span class="plage">{{ m.min_plage }} {{ t('min_plage') }}</span>
+      {% if m.min_plage is not none %}<span class="plage">≈ {{ m.min_plage }} {{ t('min_plage') }}</span>{% elif m.min_centre is not none %}<span class="plage">≈ {{ m.min_centre }} {{ t('min_centre') }}</span>{% endif %}
     </p>
     <div class="carte-pied">
       <p class="carte-prix"><b>{{ prix(p) }}</b> <span>{{ t('tnd') }} {{ t('par_nuit') }}</span>

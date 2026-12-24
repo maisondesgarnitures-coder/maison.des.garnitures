@@ -50,9 +50,10 @@
       <label>Couchages<input type="number" name="couchages" min="1" value="{{ m.couchages if m else 2 }}"></label>
       <label>Salles de bain<input type="number" name="sdb" min="0" value="{{ m.sdb if m else 1 }}"></label>
       <label>Surface m²<input type="number" name="surface" min="0" value="{{ m.surface if m else 0 }}"></label>
-      <label>Plage (min à pied)<input type="number" name="min_plage" min="0" value="{{ m.min_plage if m else 10 }}"></label>
-      <label>Port (min)<input type="number" name="min_port" min="0" value="{{ m.min_port if m else 10 }}"></label>
-      <label>Centre (min)<input type="number" name="min_centre" min="0" value="{{ m.min_centre if m else 10 }}"></label>
+      <label>Plage (min à pied)<input type="number" name="min_plage" min="0" value="{{ m.min_plage if m and m.min_plage is not none else '' }}" placeholder="auto"></label>
+      <label>Port (min)<input type="number" name="min_port" min="0" value="{{ m.min_port if m and m.min_port is not none else '' }}" placeholder="auto"></label>
+      <label>Centre (min)<input type="number" name="min_centre" min="0" value="{{ m.min_centre if m and m.min_centre is not none else '' }}" placeholder="auto"></label>
+      <label class="case"><input type="checkbox" name="recalculer_distances" value="1"> Recalculer les trois distances depuis la position (rivages OpenStreetMap)</label>
       <label>Note équipe /10<input name="note_equipe" value="{{ m.note_equipe if m else 8 }}"></label>
     </div>
     <label>Lits par pièce <small>une ligne par pièce : Chambre 1 | grands lits | lits simples | canapés-lits (ex. « Chambre 1 | 1 | 0 | 0 », « Salon | 0 | 0 | 1 »)</small><textarea name="lits" rows="4">{{ json_vers_lignes(m.lits_json) if m else 'Chambre 1 | 1 | 0 | 0' }}</textarea></label>
