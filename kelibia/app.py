@@ -1331,7 +1331,8 @@ def rechercher(args):
 def accueil():
     """L'accueil national : les destinations, puis une selection de maisons de toute la cote."""
     toutes = maisons_actives().all()
-    vedettes = [m for m in sorted(toutes, key=lambda m: (not m.vedette, -(m.note_equipe or 0)))][:8]
+    # les coups de coeur d'abord, puis les maisons les plus recentes : une annonce qui vient d'etre publiee se voit tout de suite
+    vedettes = sorted(toutes, key=lambda m: (not m.vedette, -(m.cree_le or datetime.min).timestamp()))[:8]
     avis = (Avis.query.join(Maison).filter(Avis.approuve.is_(True), Maison.actif.is_(True))
             .order_by(Avis.note.desc(), Avis.cree_le.desc()).limit(6).all())
     compteurs = {a: sum(1 for m in toutes if a in m.liste_ambiances) for a in donnees.AMBIANCES}
@@ -1347,7 +1348,7 @@ def destination_page(cle):
     """La page d'une destination : la banniere, l'ete ici, ses maisons, sa carte, ses quartiers, son passeport."""
     d = destination_ou_404(cle)
     toutes = [m for m in maisons_actives().filter(Maison.destination_id == d.id).all()]
-    vedettes = sorted(toutes, key=lambda m: (not m.vedette, -(m.note_equipe or 0)))[:4]
+    vedettes = sorted(toutes, key=lambda m: (not m.vedette, -(m.cree_le or datetime.min).timestamp()))[:12]
     avis = (Avis.query.join(Maison).filter(Avis.approuve.is_(True), Maison.actif.is_(True), Maison.destination_id == d.id)
             .order_by(Avis.note.desc(), Avis.cree_le.desc()).limit(6).all())
     journee = max(toutes, key=lambda m: m.note_equipe or 0) if toutes else None
