@@ -21,6 +21,7 @@
     {% if utilisateur.role == 'admin' %}
     <a href="{{ url_for('admin_avis') }}" {% if request.endpoint == 'admin_avis' %}aria-current="page"{% endif %}>Avis</a>
     <a href="{{ url_for('admin_experiences') }}" {% if request.endpoint == 'admin_experiences' %}aria-current="page"{% endif %}>Passeport</a>
+    {% if utilisateur.role == 'admin' %}<a href="{{ url_for('admin_adresses') }}" {% if request.endpoint == 'admin_adresses' %}aria-current="page"{% endif %}>Bonnes adresses</a>{% endif %}
     {% if utilisateur.role == 'admin' %}<a href="{{ url_for('admin_destinations') }}" {% if request.endpoint == 'admin_destinations' %}aria-current="page"{% endif %}>Destinations</a>{% endif %}
     <a href="{{ url_for('admin_quartiers') }}" {% if request.endpoint == 'admin_quartiers' %}aria-current="page"{% endif %}>Quartiers</a>
     <a href="{{ url_for('admin_annonces') }}" {% if request.endpoint == 'admin_annonces' %}aria-current="page"{% endif %}>Annonces à valider</a>

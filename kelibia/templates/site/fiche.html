@@ -226,6 +226,18 @@
     <a class="bouton bouton-plein" href="#encart" id="barre-bouton">{{ t('reserver_court') }}</a>
   </div>
 
+  {% if autour %}
+  <section class="section section-autour">
+    <div class="section-entete"><div><h2 class="section-titre">{{ t('autour_titre') }}</h2><p class="section-texte">{{ t('autour_texte') }}</p></div>
+      {% if m.destination %}<a class="bouton bouton-ligne" href="{{ url_for('destination_page', cle=m.destination.cle) }}#decouvrir">{{ t('decouvrir_titre') | format(m.destination.nom_l(langue)) }} →</a>{% endif %}</div>
+    <ul class="autour-liste">
+      {% for cat, a, km, minutes in autour %}
+      <li><span class="adresse-ico adresse-ico-{{ cat }}" aria-hidden="true"></span><div><b>{{ a.nom_l(langue) }}</b><span>{{ t('cat_' + cat) }}{% if a.detail_texte() %} · {{ a.detail_texte() }}{% endif %} · {{ t('autour_min') | format(minutes) }}</span></div><a href="{{ a.lien_google() }}" target="_blank" rel="noopener" aria-label="{{ t('voir_google') }}">↗</a></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
   {% if voisines %}
   <section class="section">
     <h2 class="section-titre">{{ t('maisons_voisines') }}</h2>

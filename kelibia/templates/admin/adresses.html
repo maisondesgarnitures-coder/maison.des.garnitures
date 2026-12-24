@@ -1,0 +1,47 @@
+{% extends "admin/base_admin.html" %}
+{% block titre %}Bonnes adresses{% endblock %}
+{% block contenu %}
+<div class="entete-page"><h1>Bonnes adresses · {{ d.nom }}</h1>
+  <form method="get"><select name="destination" onchange="this.form.submit()">{% for dd in destinations_toutes %}<option value="{{ dd.cle }}" {% if dd.id == d.id %}selected{% endif %}>{{ dd.nom }}</option>{% endfor %}</select></form>
+</div>
+<p class="aide">Ce que le client voit sur la page de {{ d.nom }} et sous chaque maison : restaurants, cafés, plages et loisirs, shopping, lieux à voir. Importez depuis OpenStreetMap, puis masquez ce qui ne vaut pas le détour, remontez vos préférées, ajoutez ce qui manque.</p>
+<div class="deux-colonnes">
+  <section class="panneau">
+    <h2>Importer</h2>
+    <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="destination" value="{{ d.cle }}"><input type="hidden" name="action" value="importer">
+      <button class="bouton">Importer / rafraîchir depuis OpenStreetMap</button>
+      <p class="aide">Jusqu'à 12 adresses par catégorie, les fiches les plus complètes d'abord. Vos masquages et ajouts sont conservés.</p>
+    </form>
+    <h2>Ajouter une adresse</h2>
+    <form method="post" class="formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="destination" value="{{ d.cle }}"><input type="hidden" name="action" value="ajouter">
+      <label>Nom<input name="nom" required maxlength="160"></label>
+      <div class="grille-champs">
+        <label>Catégorie<select name="categorie">{% for c in CATEGORIES_ADRESSES %}<option value="{{ c }}">{{ {'restaurant': 'Restaurant', 'cafe': 'Café', 'loisir': 'Plage / loisir', 'shopping': 'Shopping', 'visite': 'À voir'}[c] }}</option>{% endfor %}</select></label>
+        <label>Précision (cuisine, type)<input name="detail" maxlength="160" placeholder="poisson, pâtisserie, souk…"></label>
+        <label>Nom (ar)<input name="nom_ar" dir="rtl" maxlength="160"></label>
+        <label>Nom (en)<input name="nom_en" maxlength="160"></label>
+        <label>Téléphone<input name="telephone" maxlength="40"></label>
+        <label>Site ou page Facebook<input name="site_web" maxlength="200"></label>
+      </div>
+      <label>Lien Google Maps du lieu (ou « lat, lng »)<input name="lien" required placeholder="https://maps.app.goo.gl/…"></label>
+      <button class="bouton">Ajouter</button>
+    </form>
+  </section>
+  <section class="panneau">
+    {% for c in CATEGORIES_ADRESSES %}
+    <h2>{{ {'restaurant': 'Restaurants', 'cafe': 'Cafés', 'loisir': 'Plages et loisirs', 'shopping': 'Shopping', 'visite': 'À voir'}[c] }} <small>{{ par_cat[c] | selectattr('actif') | list | length }} visibles / {{ par_cat[c] | length }}</small></h2>
+    {% if par_cat[c] %}
+    <table><tbody>{% for a in par_cat[c] %}<tr class="{{ 'ligne-masquee' if not a.actif }}">
+      <td><b>{{ a.nom }}</b>{% if a.detail %}<br><small>{{ a.detail_texte() }}</small>{% endif %}<br><small>{{ 'équipe' if a.source == 'equipe' else 'OpenStreetMap' }}{% if a.telephone %} · {{ a.telephone }}{% endif %} · <a href="{{ a.lien_google() }}" target="_blank" rel="noopener">Google Maps ↗</a></small></td>
+      <td>{% if not a.actif %}<span class="statut statut-annulee">masquée</span>{% elif a.source == 'equipe' %}<span class="statut statut-confirmee">en tête</span>{% endif %}</td>
+      <td class="actions-ligne">
+        <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="destination" value="{{ d.cle }}"><input type="hidden" name="id" value="{{ a.id }}">
+          {% if a.actif %}<button class="bouton bouton-petit bouton-ligne" name="action" value="masquer">Masquer</button>{% else %}<button class="bouton bouton-petit bouton-ligne" name="action" value="afficher">Afficher</button>{% endif %}
+          {% if a.source != 'equipe' %}<button class="bouton bouton-petit bouton-ligne" name="action" value="monter">En tête</button>{% endif %}
+          <button class="bouton bouton-petit bouton-danger" name="action" value="supprimer" onclick="return confirm('Supprimer cette adresse ?')">×</button>
+        </form></td></tr>{% endfor %}</tbody></table>
+    {% else %}<p class="aide">Aucune adresse : lancez l'import, ou ajoutez-en à la main.</p>{% endif %}
+    {% endfor %}
+  </section>
+</div>
+{% endblock %}

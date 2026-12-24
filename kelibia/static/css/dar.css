@@ -840,6 +840,29 @@ html[dir="rtl"] .jour.choisi.debut { box-shadow: -14px 0 0 var(--mer-pale); } ht
 .trajet-ico-centre::after { background: var(--terre); }
 .trajet-ico-port::after { background: var(--encre); }
 .trajets .aide { margin-top: 14px; }
+.adresses-onglets { display: flex; flex-wrap: wrap; gap: 8px; margin: 6px 0 22px; }
+.adresse-onglet { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1.5px solid var(--fil); border-radius: 999px; font-size: 14px; font-weight: 600; color: var(--encre); background: var(--papier); }
+.adresse-onglet small { font-weight: 500; color: var(--encre-3); }
+.adresse-onglet:hover { border-color: var(--mer); text-decoration: none; }
+.adresses-groupe { margin-bottom: 26px; scroll-margin-top: 80px; }
+.adresses-titre { display: flex; align-items: center; gap: 10px; font-family: var(--serif); font-weight: 600; font-size: 22px; margin: 0 0 12px; }
+.adresse-ico { flex: none; width: 30px; height: 30px; border-radius: 50%; background: var(--mer-pale); position: relative; }
+.adresse-ico::after { content: ""; position: absolute; inset: 8px; border-radius: 50%; background: var(--mer); }
+.adresse-ico-restaurant::after { background: var(--terre); } .adresse-ico-cafe::after { background: #8a6d3b; } .adresse-ico-loisir::after { background: #2e9ad0; } .adresse-ico-shopping::after { background: #c2457a; } .adresse-ico-visite::after { background: var(--encre); }
+.adresses-defile { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(230px, 1fr); gap: 12px; overflow-x: auto; padding-bottom: 8px; scroll-snap-type: x proximity; }
+.adresse { scroll-snap-align: start; display: grid; gap: 4px; align-content: start; padding: 16px; border: 1px solid var(--fil); border-radius: var(--rayon-petit); background: var(--papier); }
+.adresse b { font-size: 16px; line-height: 1.25; }
+.adresse-detail { color: var(--encre-2); font-size: 14px; text-transform: capitalize; }
+.adresse-km { color: var(--encre-3); font-size: 13px; }
+.adresse-liens { font-size: 13.5px; margin-top: 6px; }
+.autour-liste { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+.autour-liste li { display: flex; gap: 12px; align-items: center; padding: 12px 14px; border: 1px solid var(--fil); border-radius: var(--rayon-petit); background: var(--papier); }
+.autour-liste li > div { flex: 1; min-width: 0; }
+.autour-liste b { display: block; font-size: 15px; }
+.autour-liste li > div > span { color: var(--encre-3); font-size: 13.5px; }
+.autour-liste li > a { font-weight: 700; color: var(--mer); font-size: 18px; }
+.ligne-masquee td { opacity: .55; }
+.actions-ligne form { display: flex; gap: 4px; flex-wrap: wrap; }
 .point-fort b { display: block; font-size: 15px; line-height: 1.3; }
 .point-fort small { display: block; color: var(--encre-3); font-size: 13px; margin-top: 2px; }
 .pf-ico { flex-shrink: 0; width: 34px; height: 34px; border-radius: 50%; background: var(--papier-2); border: 1px solid var(--fil); position: relative; }

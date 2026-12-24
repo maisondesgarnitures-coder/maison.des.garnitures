@@ -74,10 +74,13 @@
   </div>
 </section>
 
+{% set envies = AMBIANCES | select('in', compteurs) | rejectattr('__len__', 'none') | list if false else [] %}
+{% for a in AMBIANCES if compteurs[a] %}{% set _ = envies.append(a) %}{% endfor %}
+{% if envies | length >= 2 %}
 <section class="section">
   <h2 class="section-titre">{{ t('section_ambiances') }}</h2>
   <div class="ambiances">
-    {% for a in AMBIANCES %}
+    {% for a in envies %}
     <a class="ambiance ambiance-{{ a }}" href="{{ url_for('maisons', ambiance=a) }}">
       <span class="ambiance-nom">{{ t('amb_' + a) }}</span>
       <span class="ambiance-desc">{{ t('amb_' + a + '_d') }}</span>
@@ -86,6 +89,7 @@
     {% endfor %}
   </div>
 </section>
+{% endif %}
 
 <section class="section section-promesses">
   <h2 class="section-titre">{{ t('section_promesses') }}</h2>

@@ -717,6 +717,45 @@ class Avis(db.Model):
         return [(c, getattr(self, "note_" + c)) for c in CRITERES_AVIS if getattr(self, "note_" + c)]
 
 
+CATEGORIES_ADRESSES = ["restaurant", "cafe", "loisir", "shopping", "visite"]
+
+
+class Adresse(db.Model):
+    """Une bonne adresse d'une destination : restaurant, cafe, plage ou loisir, boutique, lieu a voir.
+    Importee d'OpenStreetMap puis triee par l'equipe (masquer, corriger, ajouter)."""
+    id = db.Column(db.Integer, primary_key=True)
+    destination_id = db.Column(db.Integer, db.ForeignKey("destination.id"), nullable=False)
+    categorie = db.Column(db.String(20), default="restaurant")
+    nom = db.Column(db.String(160), nullable=False)
+    nom_ar = db.Column(db.String(160), default="")
+    nom_en = db.Column(db.String(160), default="")
+    detail = db.Column(db.String(160), default="")  # cuisine, type de boutique, nature du lieu
+    lat = db.Column(db.Float)
+    lng = db.Column(db.Float)
+    telephone = db.Column(db.String(40), default="")
+    site_web = db.Column(db.String(200), default="")
+    osm_id = db.Column(db.String(40), default="")  # "node/123" ; vide pour une adresse saisie a la main
+    score = db.Column(db.Integer, default=0)  # richesse de la fiche OSM : sert au tri
+    ordre = db.Column(db.Integer, default=0)
+    actif = db.Column(db.Boolean, default=True)
+    source = db.Column(db.String(10), default="osm")  # osm | equipe
+    maj_le = db.Column(db.DateTime, default=datetime.utcnow)
+    destination = db.relationship("Destination", backref=db.backref("adresses", cascade="all, delete-orphan"))
+
+    def nom_l(self, langue):
+        return (getattr(self, "nom_" + langue, "") or self.nom) if langue != "fr" else self.nom
+
+    def detail_texte(self):
+        return (self.detail or "").replace(";", ", ").replace("_", " ")
+
+    def lien_google(self):
+        ville = self.destination.nom if self.destination else "Tunisie"
+        return "https://www.google.com/maps/search/?api=1&query=" + quote("%s, %s, Tunisie" % (self.nom, ville))
+
+    def lien_itineraire(self):
+        return "https://www.google.com/maps/dir/?api=1&destination=%s,%s&travelmode=walking" % (self.lat, self.lng)
+
+
 class Experience(db.Model):
     id = db.Column(db.Integer, primary_key=True)
     cle = db.Column(db.String(60), unique=True, nullable=False)
@@ -1086,7 +1125,7 @@ def injecter():
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
-                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS,
+                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte,
                 STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE,
                 GROUPES_EQUIPEMENTS=donnees.GROUPES_EQUIPEMENTS, EQUIPEMENTS_ATTENDUS=donnees.EQUIPEMENTS_ATTENDUS, REGLES_MAISON=REGLES_MAISON, VERIFICATIONS=VERIFICATIONS,
                 LANGUES_HOTE=LANGUES_HOTE, CRITERES_AVIS=CRITERES_AVIS, piece_l=piece_l, lits_l=lits_l,
@@ -1430,6 +1469,7 @@ def destination_page(cle):
     compteurs = {a: sum(1 for m in toutes if a in m.liste_ambiances) for a in donnees.AMBIANCES}
     experiences = Experience.query.filter_by(actif=True, destination_id=d.id).order_by(Experience.ordre).limit(4).all()
     return render_template("site/destination.html", d=d, vedettes=vedettes, maisons=toutes, avis=avis, compteurs=compteurs,
+                           adresses=adresses_par_categorie(d), CATEGORIES_ADRESSES=CATEGORIES_ADRESSES,
                            quartiers=d.quartiers, journee=journee, experiences=experiences,
                            prix_min=min([m.prix_base for m in toutes] or [0]))
 
@@ -1485,7 +1525,7 @@ def fiche(slug):
         m.titre_l(g.langue), racine_site() + url_for("fiche", slug=m.slug))
     if arrivee and depart:
         texte_wa += " %s %s -> %s." % ({"fr": "Dates :", "ar": "التواريخ:", "en": "Dates:"}[g.langue], arrivee.isoformat(), depart.isoformat())
-    return render_template("site/fiche.html", m=m, arrivee=arrivee, depart=depart, devis=devis, erreur=erreur,
+    return render_template("site/fiche.html", m=m, arrivee=arrivee, depart=depart, devis=devis, erreur=erreur, autour=adresses_autour(m),
                            voisines=voisines, experiences=experiences, voyageurs=entier(request.args.get("voyageurs"), 2),
                            whatsapp=lien_whatsapp(g.parametres.whatsapp, texte_wa), points_forts=points_forts(m), faq=faq_maison(m))
 
@@ -2004,6 +2044,144 @@ def itineraires(origine, cibles, mode):
         return res
     except Exception as e:
         raise derniere or e
+
+
+FILTRES_OSM = {  # categorie -> filtres Overpass (un element doit porter un nom)
+    "restaurant": ['[amenity=restaurant]', '[amenity=fast_food]', '[amenity=food_court]'],
+    "cafe": ['[amenity=cafe]', '[amenity=ice_cream]', '[shop=coffee]', '[shop=pastry]'],
+    "loisir": ['[natural=beach]', '[leisure~"^(beach_resort|park|water_park|sports_centre|marina|golf_course|amusement_arcade)$"]',
+               '[tourism~"^(aquarium|zoo|theme_park)$"]', '[amenity~"^(cinema|theatre)$"]', '[shop=scuba_diving]'],
+    "shopping": ['[shop~"^(mall|supermarket|department_store|clothes|shoes|jewelry|gift|crafts|boutique|pottery|carpet|bakery|perfumery)$"]',
+                 '[amenity=marketplace]'],
+    "visite": ['[tourism~"^(attraction|museum|viewpoint|gallery)$"]', '[historic]', '[man_made=lighthouse]'],
+}
+TAGS_RICHESSE = ("website", "contact:website", "phone", "contact:phone", "opening_hours", "cuisine", "wikidata",
+                 "wikipedia", "image", "stars", "name:ar", "name:en", "addr:street", "contact:facebook", "contact:instagram")
+
+
+def lieux_osm(d, rayon_m=None):
+    """Les lieux nommes d'OpenStreetMap autour d'une destination, classes par categorie.
+    Retourne {categorie: [dict(osm_id, nom, nom_ar, nom_en, detail, lat, lng, telephone, site_web, score)]}."""
+    import time
+    rayon = rayon_m or min(max((d.rayon_km or 10), 4), 10) * 1000
+    morceaux = []
+    for cat, filtres in FILTRES_OSM.items():
+        for f in filtres:
+            morceaux.append('nwr(around:%d,%.6f,%.6f)%s[name];' % (rayon, d.lat, d.lng, f))
+    requete = "[out:json][timeout:60];(" + "".join(morceaux) + ");out center tags 1500;"
+    derniere, donnees_ = None, None
+    for tentative in range(3):
+        for url in OVERPASS_URLS:
+            try:
+                req = Request(url, data=("data=" + quote(requete)).encode(),
+                              headers={"User-Agent": "DarTounesBot/1.0 (https://dar-tounes.ample.run; bonnes adresses)"})
+                donnees_ = json.loads(urlopen(req, timeout=70).read())
+                break
+            except Exception as e:
+                derniere = e
+        if donnees_ is not None:
+            break
+        time.sleep(3 + 3 * tentative)
+    if donnees_ is None:
+        raise derniere or RuntimeError("overpass")
+    resultat = {c: [] for c in CATEGORIES_ADRESSES}
+    vus = set()
+    for el in donnees_.get("elements", []):
+        tags = el.get("tags", {})
+        nom = (tags.get("name:fr") or tags.get("name") or "").strip()
+        if not nom:
+            continue
+        lat, lng = el.get("lat"), el.get("lon")
+        if lat is None and el.get("center"):
+            lat, lng = el["center"]["lat"], el["center"]["lon"]
+        if lat is None:
+            continue
+        cat = categorie_osm(tags)
+        if not cat:
+            continue
+        cle = (cat, nom.lower())
+        if cle in vus:
+            continue
+        vus.add(cle)
+        detail = tags.get("cuisine") or tags.get("shop") or tags.get("historic") or tags.get("tourism") or tags.get("leisure") or tags.get("natural") or tags.get("amenity") or ""
+        if detail in ("yes", "attraction"):
+            detail = ""
+        score = sum(1 for t_ in TAGS_RICHESSE if tags.get(t_))
+        resultat[cat].append(dict(osm_id="%s/%s" % (el.get("type"), el.get("id")), nom=nom[:160],
+                                  nom_ar=(tags.get("name:ar") or "")[:160], nom_en=(tags.get("name:en") or "")[:160],
+                                  detail=detail[:160], lat=lat, lng=lng,
+                                  telephone=(tags.get("phone") or tags.get("contact:phone") or "")[:40],
+                                  site_web=(tags.get("website") or tags.get("contact:website") or tags.get("contact:facebook") or "")[:200],
+                                  score=score, km=distance_km(d.lat, d.lng, lat, lng)))
+    for cat in resultat:  # les fiches les plus riches d'abord, puis les plus proches du centre
+        resultat[cat].sort(key=lambda x: (-x["score"], x["km"]))
+    return resultat
+
+
+def categorie_osm(tags):
+    a, s_, t_, l_ = tags.get("amenity", ""), tags.get("shop", ""), tags.get("tourism", ""), tags.get("leisure", "")
+    if a in ("restaurant", "fast_food", "food_court"):
+        return "restaurant"
+    if a in ("cafe", "ice_cream") or s_ in ("coffee", "pastry"):
+        return "cafe"
+    if tags.get("natural") == "beach" or l_ in ("beach_resort", "park", "water_park", "sports_centre", "marina", "golf_course", "amusement_arcade") \
+            or t_ in ("aquarium", "zoo", "theme_park") or a in ("cinema", "theatre") or s_ == "scuba_diving":
+        return "loisir"
+    if s_ or a == "marketplace":
+        return "shopping"
+    if t_ in ("attraction", "museum", "viewpoint", "gallery") or tags.get("historic") or tags.get("man_made") == "lighthouse":
+        return "visite"
+    return ""
+
+
+def importer_adresses(d, maximum=12):
+    """Importe (ou rafraichit) les bonnes adresses d'une destination depuis OpenStreetMap.
+    Les adresses deja presentes gardent les choix de l'equipe (masquee, nom corrige) ; retourne le nombre ajoute."""
+    lieux = lieux_osm(d)
+    existantes = {a.osm_id: a for a in d.adresses if a.osm_id}
+    ajoutees = 0
+    for cat, liste in lieux.items():
+        for rang, x in enumerate(liste[:maximum]):
+            a = existantes.get(x["osm_id"])
+            if a is None:
+                a = Adresse(destination_id=d.id, osm_id=x["osm_id"], categorie=cat, nom=x["nom"], nom_ar=x["nom_ar"], nom_en=x["nom_en"],
+                            detail=x["detail"], source="osm")
+                db.session.add(a)
+                ajoutees += 1
+            a.lat, a.lng, a.telephone, a.site_web, a.score, a.ordre = x["lat"], x["lng"], x["telephone"], x["site_web"], x["score"], rang
+            if not a.nom_ar:
+                a.nom_ar = x["nom_ar"]
+            if not a.nom_en:
+                a.nom_en = x["nom_en"]
+            a.maj_le = datetime.utcnow()
+    db.session.commit()
+    return ajoutees
+
+
+def adresses_par_categorie(d, maximum=8):
+    """Les bonnes adresses visibles d'une destination, par categorie, avec la distance au centre."""
+    resultat = []
+    for cat in CATEGORIES_ADRESSES:
+        liste = [a for a in d.adresses if a.actif and a.categorie == cat]
+        liste.sort(key=lambda a: (a.source != "equipe", a.ordre, -(a.score or 0)))
+        if liste:
+            resultat.append((cat, [(a, distance_km(d.lat, d.lng, a.lat, a.lng) if a.lat is not None else None) for a in liste[:maximum]]))
+    return resultat
+
+
+def adresses_autour(m, rayon_km=3.0):
+    """Les bonnes adresses les plus proches d'une maison : deux restaurants, deux cafes, puis une par autre categorie."""
+    if m.destination is None or m.lat is None:
+        return []
+    quotas = {"restaurant": 2, "cafe": 2, "loisir": 1, "shopping": 1, "visite": 1}
+    resultat = []
+    for cat in CATEGORIES_ADRESSES:
+        proches = sorted(((distance_km(m.lat, m.lng, a.lat, a.lng), a) for a in m.destination.adresses if a.actif and a.categorie == cat and a.lat is not None),
+                         key=lambda x: x[0])
+        for km, a in proches[:quotas[cat]]:
+            if km <= rayon_km:
+                resultat.append((cat, a, km, minutes_a_pied(km)))
+    return resultat
 
 
 def candidats_proches(points, lat, lng, n=8, ecart_km=0.3):
@@ -3056,6 +3234,53 @@ def deposer_avis(slug):
 
 
 # --- Experiences et quartiers ------------------------------------------------
+
+@app.route("/admin/adresses", methods=["GET", "POST"])
+@connexion_requise
+@admin_requis
+def admin_adresses():
+    """Les bonnes adresses d'une ville : import OpenStreetMap, tri par l'equipe, ajout a la main."""
+    destinations_toutes = Destination.query.order_by(Destination.ordre).all()
+    cle = request.values.get("destination") or (destinations_toutes[0].cle if destinations_toutes else "")
+    d = Destination.query.filter_by(cle=cle).first() or abort(404)
+    if request.method == "POST":
+        f = request.form
+        action = f.get("action")
+        if action == "importer":
+            try:
+                n = importer_adresses(d)
+                flash("%d adresse(s) ajoutée(s) depuis OpenStreetMap pour %s." % (n, d.nom), "ok")
+            except Exception:
+                flash("OpenStreetMap n'a pas répondu, réessayez dans une minute.", "erreur")
+        elif action in ("masquer", "afficher", "supprimer", "monter"):
+            a = db.session.get(Adresse, entier(f.get("id")))
+            if a and a.destination_id == d.id:
+                if action == "supprimer":
+                    db.session.delete(a)
+                elif action == "monter":
+                    a.ordre, a.source = -1, "equipe"
+                else:
+                    a.actif = action == "afficher"
+                db.session.commit()
+        elif action == "ajouter":
+            coords = coordonnees_depuis_texte((f.get("lien") or "").strip()[:2000])
+            if not coords and f.get("lien", "").lower().startswith("http"):
+                coords = coordonnees_depuis_texte(resoudre_lien_court(f.get("lien").strip()))
+            nom = (f.get("nom") or "").strip()[:160]
+            if nom and coords:
+                db.session.add(Adresse(destination_id=d.id, categorie=f.get("categorie") if f.get("categorie") in CATEGORIES_ADRESSES else "restaurant",
+                                       nom=nom, nom_ar=(f.get("nom_ar") or "").strip()[:160], nom_en=(f.get("nom_en") or "").strip()[:160],
+                                       detail=(f.get("detail") or "").strip()[:160], lat=coords[0], lng=coords[1],
+                                       telephone=(f.get("telephone") or "").strip()[:40], site_web=(f.get("site_web") or "").strip()[:200],
+                                       source="equipe", ordre=-1))
+                db.session.commit()
+                flash("Adresse ajoutée.", "ok")
+            else:
+                flash("Il faut un nom et un lien Google Maps (ou des coordonnées) pour situer l'adresse.", "erreur")
+        return redirect(url_for("admin_adresses", destination=d.cle))
+    par_cat = {c: sorted([a for a in d.adresses if a.categorie == c], key=lambda a: (a.source != "equipe", a.ordre, -(a.score or 0))) for c in CATEGORIES_ADRESSES}
+    return render_template("admin/adresses.html", d=d, destinations_toutes=destinations_toutes, par_cat=par_cat, CATEGORIES_ADRESSES=CATEGORIES_ADRESSES)
+
 
 @app.route("/admin/experiences", methods=["GET", "POST"])
 @connexion_requise
