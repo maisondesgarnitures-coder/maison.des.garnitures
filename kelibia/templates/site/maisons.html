@@ -12,7 +12,7 @@
   <label class="champ"><span>{{ t('type_logement') }}</span>
     <select name="type"><option value="">{{ t('tous_types') }}</option>{% for cle in TYPES_LOGEMENT %}<option value="{{ cle }}" {% if cle == criteres.type %}selected{% endif %}>{{ type_l(cle) }}</option>{% endfor %}</select></label>
   <label class="champ"><span>{{ t('destination') }}</span>
-    <select name="destination" onchange="this.form.quartier.value=''; this.form.submit()"><option value="">{{ t('toutes_destinations') }}</option>{% for dd in destinations %}<option value="{{ dd.cle }}" {% if dd.cle == criteres.destination %}selected{% endif %}>{{ dd.nom_l(langue) }}</option>{% endfor %}</select></label>
+    <select name="destination" onchange="this.form.quartier.value=''; this.form.submit()"><option value="">{{ t('toutes_destinations') }}</option>{% for region, liste in par_region(destinations) %}<optgroup label="{{ region }}">{% for dd in liste %}<option value="{{ dd.cle }}" {% if dd.cle == criteres.destination %}selected{% endif %}>{{ dd.nom_l(langue) }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
   <label class="champ"><span>{{ t('quartier') }}</span>
     <select name="quartier"><option value="">{{ t('tous_quartiers') }}</option>{% for q in quartiers %}<option value="{{ q.cle }}" {% if q.cle == criteres.quartier %}selected{% endif %}>{{ q.nom_l(langue) }}</option>{% endfor %}</select></label>
   <label class="champ"><span>{{ t('arrivee') }}</span><input type="date" name="arrivee" value="{{ criteres.arrivee or '' }}" min="{{ aujourd_hui }}"></label>

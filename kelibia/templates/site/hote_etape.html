@@ -30,8 +30,11 @@
     {% set dest_courante = m.destination or destination_defaut %}
     <h2 class="sous-titre">{{ t('hote_destination') }}</h2>
     <div class="choix-grille choix-grille-serree" id="choix-destination">
-      {% for dd in destinations %}
+      {% for region, liste in par_region(destinations) %}
+      <p class="choix-region">{{ region }}</p>
+      {% for dd in liste %}
       <label class="choix choix-ligne"><input type="radio" name="destination" value="{{ dd.cle }}" data-lat="{{ dd.lat }}" data-lng="{{ dd.lng }}" data-zoom="{{ dd.zoom or 13 }}" {% if dest_courante and dest_courante.id == dd.id %}checked{% endif %} required><b>{{ dd.nom_l(langue) }}</b><small>{{ dd.region_l(langue) }}</small></label>
+      {% endfor %}
       {% endfor %}
     </div>
     <p class="aide">{{ t('hote_destination_aide') }}</p>

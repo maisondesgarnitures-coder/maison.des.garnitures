@@ -978,8 +978,19 @@ def injecter():
     def vitrine_l(carte, champ):
         return (carte.get(champ + "_" + g.langue) or carte.get(champ, "")) if g.langue != "fr" else carte.get(champ, "")
 
+    def par_region(liste):
+        """Les destinations groupees par region, dans l'ordre d'affichage : [(nom de la region, [destinations])]."""
+        groupes = []
+        for d in liste:
+            nom = d.region_l(g.langue)
+            if groupes and groupes[-1][0] == nom:
+                groupes[-1][1].append(d)
+            else:
+                groupes.append((nom, [d]))
+        return groupes
+
     destinations = destinations_actives()
-    return dict(wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations,
+    return dict(wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
                 t=t, prix=prix, equipement=equipement, type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
@@ -1282,7 +1293,7 @@ def accueil():
     compteurs = {a: sum(1 for m in toutes if a in m.liste_ambiances) for a in donnees.AMBIANCES}
     ouvertes = destinations_actives()
     vitrine = ouvertes[0] if ouvertes else None  # la destination dont la photo fait la banniere
-    ouvertes = sorted(ouvertes, key=lambda d: (d.nb_maisons == 0, d.ordre))  # celles qui ont des maisons d'abord
+    ouvertes = sorted(ouvertes, key=lambda d: (d.ordre, d.nb_maisons == 0))  # region par region, dans l'ordre de la cote
     return render_template("site/accueil.html", vedettes=vedettes, maisons=toutes, avis=avis, compteurs=compteurs,
                            ouvertes=ouvertes, vitrine=vitrine, prix_min=min([m.prix_base for m in toutes] or [0]))
 

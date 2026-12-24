@@ -13,7 +13,7 @@
       <p class="surtitre">{{ t('hero_sur') }}</p>
       <h1 class="hero-titre">{{ d.nom_l(langue) }}<span class="hero-point">.</span></h1>
       <p class="hero-para">{{ t('hero_texte') }}</p>
-      {% if plusieurs_destinations %}<p class="hero-autres">{% for autre in destinations if autre.id != d.id %}<a href="{{ url_for('destination_page', cle=autre.cle) }}">{{ autre.nom_l(langue) }}</a>{% endfor %}</p>{% endif %}
+      {% if plusieurs_destinations %}<p class="hero-autres">{% for autre in destinations if autre.id != d.id and autre.region == d.region %}<a href="{{ url_for('destination_page', cle=autre.cle) }}">{{ autre.nom_l(langue) }}</a>{% endfor %}<a class="hero-autres-toutes" href="{{ url_for('accueil') }}#destinations">{{ t('toutes_destinations') }} →</a></p>{% endif %}
     </div>
     <div class="hero-sable">
       <form class="recherche" action="{{ url_for('maisons') }}" method="get">

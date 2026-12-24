@@ -22,7 +22,7 @@
           <span>{{ t('destination') }}</span>
           <select name="destination">
             <option value="">{{ t('toutes_destinations') }}</option>
-            {% for d in ouvertes %}<option value="{{ d.cle }}">{{ d.nom_l(langue) }}</option>{% endfor %}
+            {% for region, liste in par_region(ouvertes) %}<optgroup label="{{ region }}">{% for d in liste %}<option value="{{ d.cle }}">{{ d.nom_l(langue) }}</option>{% endfor %}</optgroup>{% endfor %}
           </select>
         </label>
         <label class="champ"><span>{{ t('arrivee') }}</span><input type="date" name="arrivee" min="{{ aujourd_hui }}"></label>
@@ -46,8 +46,10 @@
     <h2 class="section-titre">{{ t('section_destinations') }}</h2>
     <p class="section-texte">{{ t('destinations_intro') }}</p>
   </div>
+  {% for region, liste in par_region(ouvertes) %}
+  <h3 class="destinations-region">{{ region }}</h3>
   <div class="destinations">
-    {% for d in ouvertes %}
+    {% for d in liste %}
     <a class="destination-carte destination-ouverte" href="{{ url_for('destination_page', cle=d.cle) }}">
       {% if d.image_url() %}<img src="{{ d.image_url() }}" alt="" width="900" height="700" loading="lazy">{% else %}<span class="destination-fond" aria-hidden="true"></span>{% endif %}
       <span class="destination-legende">
@@ -59,6 +61,7 @@
     </a>
     {% endfor %}
   </div>
+  {% endfor %}
 </section>
 
 <section class="section">
