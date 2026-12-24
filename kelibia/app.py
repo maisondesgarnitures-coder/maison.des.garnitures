@@ -1864,16 +1864,22 @@ def rivages_osm(lat, lng, rayon_m=5000):
                "nwr(around:%(p)d,%(lat).6f,%(lng).6f)[harbour=yes];nwr(around:%(p)d,%(lat).6f,%(lng).6f)[leisure=marina];"
                "nwr(around:%(p)d,%(lat).6f,%(lng).6f)[landuse=harbour];nwr(around:%(p)d,%(lat).6f,%(lng).6f)[\"seamark:type\"=harbour];"
                ");out geom;") % {"r": rayon_m, "p": rayon_m * 2, "lat": lat, "lng": lng}
+    import time
     derniere = None
-    for url in OVERPASS_URLS:
-        try:
-            req = Request(url, data=("data=" + quote(requete)).encode(),
-                          headers={"User-Agent": "DarTounesBot/1.0 (https://dar-tounes.ample.run; distances a pied)"})
-            donnees_ = json.loads(urlopen(req, timeout=40).read())
+    donnees_ = None
+    for tentative in range(3):  # le serveur public refuse parfois (429, 504) quand on le sollicite trop vite
+        for url in OVERPASS_URLS:
+            try:
+                req = Request(url, data=("data=" + quote(requete)).encode(),
+                              headers={"User-Agent": "DarTounesBot/1.0 (https://dar-tounes.ample.run; distances a pied)"})
+                donnees_ = json.loads(urlopen(req, timeout=25).read())
+                break
+            except Exception as e:  # on essaie le serveur suivant
+                derniere = e
+        if donnees_ is not None:
             break
-        except Exception as e:  # on essaie le serveur suivant
-            derniere = e
-    else:
+        time.sleep(3 + 3 * tentative)
+    if donnees_ is None:
         raise derniere or RuntimeError("overpass")
     points = {"plage": [], "port": []}
     for el in donnees_.get("elements", []):
@@ -1898,7 +1904,8 @@ def distances_depuis_position(lat, lng, zone):
     None quand il n'y a rien a moins d'une heure de marche, ou que les rivages n'ont pas pu etre consultes."""
     resultat = {"plage": None, "port": None, "centre": None, "ok": False}
     if zone is not None and zone.lat is not None and zone.lng is not None:
-        resultat["centre"] = minutes_a_pied(distance_km(lat, lng, zone.lat, zone.lng))
+        minutes = minutes_a_pied(distance_km(lat, lng, zone.lat, zone.lng))
+        resultat["centre"] = minutes if minutes <= 60 else None
     try:
         points = rivages_osm(lat, lng)
     except Exception:
