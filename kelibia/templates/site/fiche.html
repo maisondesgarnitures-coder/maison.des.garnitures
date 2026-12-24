@@ -66,7 +66,7 @@
         <ul class="trajets-liste">
           {% for cible, detail in trajets %}<li><span class="trajet-ico trajet-ico-{{ cible }}" aria-hidden="true"></span><div><b>{{ t('trajet_' ~ cible) }}</b><span>{{ detail }}</span></div></li>{% endfor %}
         </ul>
-        {% if m.distances_calculees %}<p class="aide">{{ t('dist_calculees') }}</p>{% endif %}
+        {% if m.distances_calculees %}<p class="aide">{{ t('dist_estimees' if m.distances_mode == 'estime' else 'dist_calculees') }}</p>{% endif %}
       </section>
       {% endif %}
 

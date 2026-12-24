@@ -316,17 +316,26 @@ class Maison(db.Model):
     min_port = db.Column(db.Integer)
     min_centre = db.Column(db.Integer)
     distances_calculees = db.Column(db.Boolean, default=False)  # True : les minutes viennent de la position, pas de l'hote
-    km_plage = db.Column(db.Float)  # a vol d'oiseau, depuis la position ; les minutes a pied et en voiture s'en deduisent
+    km_plage = db.Column(db.Float)  # longueur de l'itineraire a pied (km) ; min_* : sa duree en minutes
     km_port = db.Column(db.Float)
     km_centre = db.Column(db.Float)
+    kmv_plage = db.Column(db.Float)  # longueur de l'itineraire en voiture (km) ; voit_* : sa duree en minutes
+    kmv_port = db.Column(db.Float)
+    kmv_centre = db.Column(db.Float)
+    voit_plage = db.Column(db.Integer)
+    voit_port = db.Column(db.Integer)
+    voit_centre = db.Column(db.Integer)
+    distances_mode = db.Column(db.String(12), default="")  # "itineraire" (routes et chemins) ou "estime" (vol d'oiseau)
 
     def trajet(self, cible):
-        """{"km", "pied", "voiture"} vers la plage, le port ou le centre, ou None si la distance est inconnue."""
-        km = getattr(self, "km_" + cible)
-        if km is None:
+        """{"km", "pied", "kmv", "voiture"} vers la mer, le port ou le centre, ou None si rien n'est connu."""
+        km, pied = getattr(self, "km_" + cible), getattr(self, "min_" + cible)
+        kmv, voiture = getattr(self, "kmv_" + cible), getattr(self, "voit_" + cible)
+        if km is None and kmv is None:
             return None
-        pied = minutes_a_pied(km)
-        return {"km": km, "pied": pied if pied <= 60 else None, "voiture": minutes_voiture(km) if km >= 0.4 else None}
+        if pied is not None and pied > 60:
+            pied = None
+        return {"km": km, "pied": pied, "kmv": kmv, "voiture": voiture}
 
     def trajet_court(self, cible, langue):
         """« 28 min à pied de la plage », ou « 15 min en voiture de la plage » quand c'est trop loin pour marcher."""
@@ -344,11 +353,13 @@ class Maison(db.Model):
         t = self.trajet(cible)
         if not t:
             return ""
-        morceaux = [traduire("traj_km", langue) % km_texte(t["km"], langue)]
-        if t["pied"] is not None:
-            morceaux.append(traduire("traj_pied", langue) % t["pied"])
-        if t["voiture"] is not None:
-            morceaux.append(traduire("traj_voiture", langue) % t["voiture"])
+        morceaux = []
+        if t["pied"] is not None and t["km"] is not None:
+            morceaux.append(traduire("traj_pied_detail", langue) % (km_texte(t["km"], langue), t["pied"]))
+        if t["voiture"] is not None and t["kmv"] is not None:
+            morceaux.append(traduire("traj_voiture_detail", langue) % (km_texte(t["kmv"], langue), t["voiture"]))
+        if not morceaux and t["km"] is not None:
+            morceaux.append(traduire("traj_km", langue) % km_texte(t["km"], langue))
         return " · ".join(morceaux)
     prix_base = db.Column(db.Integer, default=100)
     prix_haute = db.Column(db.Integer, default=150)
@@ -1116,7 +1127,7 @@ def reponse_distances(m, lg):
         return traduire("dist_inconnue", lg)
     phrase = " ; ".join(morceaux) + "."
     if m.distances_calculees:
-        phrase += " " + traduire("dist_calculees", lg)
+        phrase += " " + traduire("dist_estimees" if m.distances_mode == "estime" else "dist_calculees", lg)
     return phrase
 
 
@@ -1170,7 +1181,10 @@ def migrer():
                    "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
                    "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "langues": "VARCHAR(80) DEFAULT ''",
                    "verification_json": "TEXT DEFAULT '[]'", "distances_calculees": "BOOLEAN DEFAULT 0",
-                   "km_plage": "REAL", "km_port": "REAL", "km_centre": "REAL"},
+                   "km_plage": "REAL", "km_port": "REAL", "km_centre": "REAL",
+                   "kmv_plage": "REAL", "kmv_port": "REAL", "kmv_centre": "REAL",
+                   "voit_plage": "INTEGER", "voit_port": "INTEGER", "voit_centre": "INTEGER",
+                   "distances_mode": "VARCHAR(12) DEFAULT ''"},
         "avis": {"note_proprete": "INTEGER", "note_emplacement": "INTEGER", "note_communication": "INTEGER",
                  "note_qualite_prix": "INTEGER", "verifie": "BOOLEAN DEFAULT 0", "reservation_id": "INTEGER"},
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
@@ -1946,14 +1960,62 @@ def minutes_a_pied(km):
     return max(1, int(round(km * 1000 * DETOUR_RUES / MARCHE_M_PAR_MIN)))
 
 
+UA_ROUTAGE = {"User-Agent": "DarTounesBot/1.0 (https://dar-tounes.ample.run; itineraires)", "Content-Type": "application/json"}
+OSRM_URL = "https://routing.openstreetmap.de/routed-%s/table/v1/driving/%s?sources=0&annotations=distance,duration"
+VALHALLA_URL = "https://valhalla1.openstreetmap.de/sources_to_targets"
+
+
+def itineraires(origine, cibles, mode):
+    """Les itineraires reels, sur les routes et chemins d'OpenStreetMap, d'une origine vers plusieurs cibles.
+    mode : "pied" ou "voiture". Retourne une liste de (km, minutes) ou None par cible ; leve si aucun serveur ne repond."""
+    if not cibles:
+        return []
+    derniere = None
+    try:  # OSRM d'abord (rapide), un seul appel pour toutes les cibles
+        coords = ";".join("%.6f,%.6f" % (p[1], p[0]) for p in [origine] + list(cibles))
+        url = OSRM_URL % ("foot" if mode == "pied" else "car", coords)
+        d = json.loads(urlopen(Request(url, headers=UA_ROUTAGE), timeout=25).read())
+        if d.get("code") == "Ok":
+            res = []
+            for m_, s_ in zip(d["distances"][0][1:], d["durations"][0][1:]):
+                res.append(None if m_ is None or s_ is None else (round(m_ / 1000, 2), max(1, int(round(s_ / 60)))))
+            return res
+        derniere = RuntimeError(d.get("code"))
+    except Exception as e:
+        derniere = e
+    try:  # Valhalla ensuite
+        corps = json.dumps({"sources": [{"lat": origine[0], "lon": origine[1]}],
+                            "targets": [{"lat": p[0], "lon": p[1]} for p in cibles],
+                            "costing": "pedestrian" if mode == "pied" else "auto", "units": "kilometers"}).encode()
+        d = json.loads(urlopen(Request(VALHALLA_URL, data=corps, headers=UA_ROUTAGE), timeout=25).read())
+        res = []
+        for t in d["sources_to_targets"][0]:
+            res.append(None if t.get("time") is None else (round(t["distance"], 2), max(1, int(round(t["time"] / 60)))))
+        return res
+    except Exception as e:
+        raise derniere or e
+
+
+def candidats_proches(points, lat, lng, n=8, ecart_km=0.3):
+    """Les n points les plus proches a vol d'oiseau, en evitant ceux qui se touchent : ce sont les cibles du routage."""
+    choisis = []
+    for p in sorted(points, key=lambda p: distance_km(lat, lng, p[0], p[1])):
+        if all(distance_km(p[0], p[1], q[0], q[1]) >= ecart_km for q in choisis):
+            choisis.append(p)
+        if len(choisis) >= n:
+            break
+    return choisis
+
+
 def distances_depuis_position(lat, lng, zone):
     """Les minutes a pied vers la plage, le port et le centre, deduites de la position : l'hote ne les saisit pas.
     None quand il n'y a rien a moins d'une heure de marche, ou que les rivages n'ont pas pu etre consultes."""
-    resultat = {"plage": None, "port": None, "centre": None, "km_plage": None, "km_port": None, "km_centre": None, "ok": False}
+    resultat = {"ok": False, "mode": ""}
+    for cat in ("plage", "port", "centre"):
+        resultat.update({cat: None, "km_" + cat: None, "kmv_" + cat: None, "voit_" + cat: None})
+    cibles = {}
     if zone is not None and zone.lat is not None and zone.lng is not None:
-        km = round(distance_km(lat, lng, zone.lat, zone.lng), 3)
-        minutes = minutes_a_pied(km)
-        resultat["km_centre"], resultat["centre"] = km, (minutes if minutes <= 60 else None)
+        cibles["centre"] = [(zone.lat, zone.lng)]
     points = {"plage": [], "port": []}
     for rayon in RAYONS_RECHERCHE_M:  # la mer la plus proche, meme a 40 km : on elargit tant qu'on ne la trouve pas
         try:
@@ -1965,11 +2027,40 @@ def distances_depuis_position(lat, lng, zone):
             points[cat] = points[cat] or trouve.get(cat, [])
         if points["plage"]:
             break
-    for cat in ("plage", "port"):
-        if points.get(cat):
-            km = round(min(distance_km(lat, lng, p[0], p[1]) for p in points[cat]), 3)
-            minutes = minutes_a_pied(km)
-            resultat["km_" + cat], resultat[cat] = km, (minutes if minutes <= 60 else None)
+    for cat in points:
+        if points[cat]:
+            cibles[cat] = candidats_proches(points[cat], lat, lng, n=8 if cat == "plage" else 4)
+    # 1. les vrais itineraires, comme un GPS : a pied puis en voiture, vers chaque cible candidate
+    ordre = [(cat, p) for cat in ("plage", "port", "centre") for p in cibles.get(cat, [])]
+    try:
+        pied = itineraires((lat, lng), [p for _, p in ordre], "pied")
+        voiture = itineraires((lat, lng), [p for _, p in ordre], "voiture")
+        resultat["mode"] = "itineraire"
+        for cat in cibles:
+            idx = [i for i, (c, _) in enumerate(ordre) if c == cat]
+            # la cible retenue : la plus proche par la route a pied (sinon en voiture)
+            avec_pied = [i for i in idx if pied[i] is not None]
+            avec_voit = [i for i in idx if voiture[i] is not None]
+            meilleur = min(avec_pied, key=lambda i: pied[i][0]) if avec_pied else (min(avec_voit, key=lambda i: voiture[i][1]) if avec_voit else None)
+            if meilleur is None:
+                continue
+            if pied[meilleur] is not None:
+                resultat["km_" + cat], resultat[cat] = pied[meilleur][0], (pied[meilleur][1] if pied[meilleur][1] <= 60 else None)
+            if voiture[meilleur] is not None:
+                resultat["kmv_" + cat], resultat["voit_" + cat] = voiture[meilleur]
+            elif avec_voit:
+                resultat["kmv_" + cat], resultat["voit_" + cat] = voiture[min(avec_voit, key=lambda i: voiture[i][1])]
+        return resultat
+    except Exception:
+        pass
+    # 2. a defaut de routage : estimation a vol d'oiseau, majoree pour les rues
+    resultat["mode"] = "estime"
+    for cat in cibles:
+        km = round(min(distance_km(lat, lng, p[0], p[1]) for p in cibles[cat]), 3)
+        minutes = minutes_a_pied(km)
+        resultat["km_" + cat], resultat[cat] = km, (minutes if minutes <= 60 else None)
+        if km >= 0.4:
+            resultat["kmv_" + cat], resultat["voit_" + cat] = round(km * DETOUR_RUES, 2), minutes_voiture(km)
     return resultat
 
 
@@ -1978,11 +2069,14 @@ def appliquer_distances(m, zone):
     if m.lat is None or m.lng is None:
         return False
     r = distances_depuis_position(m.lat, m.lng, zone)
-    m.min_centre, m.km_centre = r["centre"], r["km_centre"]
-    if r["ok"]:
-        m.min_plage, m.min_port, m.distances_calculees = r["plage"], r["port"], True
-        m.km_plage, m.km_port = r["km_plage"], r["km_port"]
-    return r["ok"]
+    if not r["ok"]:
+        return False
+    for cat in ("plage", "port", "centre"):
+        setattr(m, "min_" + cat, r[cat])
+        for prefixe in ("km_", "kmv_", "voit_"):
+            setattr(m, prefixe + cat, r[prefixe + cat])
+    m.distances_calculees, m.distances_mode = True, r["mode"]
+    return True
 
 
 def quartier_le_plus_proche(zone, lat, lng, max_km=4.0):
