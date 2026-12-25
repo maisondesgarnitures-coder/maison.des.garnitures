@@ -114,7 +114,7 @@ os.makedirs(app.config["DOSSIER_PHOTOS"], exist_ok=True)
 db = SQLAlchemy(app)
 
 EXTENSIONS_PHOTO = {"jpg", "jpeg", "png", "webp"}
-STATUTS = ["en_attente", "confirmee", "acompte", "refusee", "annulee", "terminee"]
+STATUTS = ["en_attente", "confirmee", "acompte", "refusee", "annulee", "expiree", "terminee"]
 STATUTS_BLOQUANTS = ("confirmee", "acompte")
 ACOMPTE_PCT = 30
 HAUTE_SAISON = ((7, 1), (8, 31))  # du 1er juillet au 31 aout, chaque annee
@@ -165,6 +165,7 @@ class Parametres(db.Model):
     url_site = db.Column(db.String(200), default="")  # adresse publique (https://dartounes.tn), pour les liens envoyes
     annulation_jours = db.Column(db.Integer, default=7)   # annulation gratuite jusqu'a N jours avant l'arrivee
     delai_paiement_h = db.Column(db.Integer, default=48)  # heures pour regler apres confirmation
+    delai_reponse_h = db.Column(db.Integer, default=24)   # heures laissees a l'hote pour repondre a une demande
 
 
 class Utilisateur(db.Model):
@@ -903,6 +904,8 @@ def langue_courante():
 @app.before_request
 def preparer():
     g.langue = langue_courante()
+    if request.endpoint and not request.endpoint.startswith("static"):
+        echeances_si_besoin()
     if request.args.get("lang") in LANGUES:
         session["langue"] = request.args.get("lang")
     g.direction = LANGUES[g.langue]["direction"]
@@ -1133,7 +1136,7 @@ def injecter():
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
-                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte,
+                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp,
                 STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE,
                 GROUPES_EQUIPEMENTS=donnees.GROUPES_EQUIPEMENTS, EQUIPEMENTS_ATTENDUS=donnees.EQUIPEMENTS_ATTENDUS, REGLES_MAISON=REGLES_MAISON, VERIFICATIONS=VERIFICATIONS,
                 LANGUES_HOTE=LANGUES_HOTE, CRITERES_AVIS=CRITERES_AVIS, piece_l=piece_l, lits_l=lits_l,
@@ -1237,7 +1240,7 @@ def migrer():
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
-        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48"},
+        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24"},
         "reservation": {"paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
                         "preuve": "VARCHAR(200) DEFAULT ''", "confirmee_le": "TIMESTAMP",
@@ -1601,8 +1604,9 @@ def reserver(slug):
                 envoyer_courriel(r.email, "%s - %s" % (traduire("demande_envoyee", g.langue), r.numero),
                                  "%s %s.\n%s" % (traduire("demande_envoyee_texte", g.langue), r.numero, traduire("demande_suite", g.langue)))
             return redirect(url_for("confirmation", numero=r.numero))
+    concurrence = bool(devis) and any(x.statut == "en_attente" and x.arrivee < depart and x.depart > arrivee for x in m.reservations)
     return render_template("site/reserver.html", m=m, arrivee=arrivee, depart=depart, voyageurs=voyageurs,
-                           devis=devis, erreur=erreur, form=source)
+                           devis=devis, erreur=erreur, form=source, concurrence=concurrence)
 
 
 @app.route("/demande/<numero>")
@@ -1785,6 +1789,16 @@ def ical_export(slug, jeton):
                     headers={"Content-Disposition": "inline; filename=%s.ics" % m.slug})
 
 
+@app.route("/taches/echeances")
+def tache_echeances():
+    """Demandes sans reponse et confirmations non payees : a appeler toutes les heures (cle = SECRET_KEY tronquee)."""
+    if not hmac.compare_digest(request.args.get("cle") or "", cle_tache()):
+        abort(404)
+    expirees, liberees = appliquer_echeances()
+    return Response("expirees : %s\nliberees : %s" % (", ".join(r.numero for r in expirees) or "-", ", ".join(r.numero for r in liberees) or "-"),
+                    mimetype="text/plain; charset=utf-8")
+
+
 @app.route("/taches/synchroniser-ical")
 def tache_synchroniser_ical():
     """A appeler toutes les heures par une tache planifiee (cle = SECRET_KEY tronquee), ou a la main."""
@@ -1833,6 +1847,80 @@ def message_hote(r, lg="fr"):
                                                r.total, liens["accepter"], liens["refuser"])
 
 
+def demandes_concurrentes(r):
+    """Les autres demandes en attente sur la meme maison qui chevauchent ces dates."""
+    return [x for x in r.maison.reservations
+            if x.id != r.id and x.statut == "en_attente" and x.arrivee < r.depart and x.depart > r.arrivee]
+
+
+def confirmer_demande(r, par="l'hôte"):
+    """Passe une demande en « confirmee » si, et seulement si, les dates sont encore libres a cet instant
+    (autre reservation confirmee, blocage de l'hote, calendrier Airbnb/Booking relu). Les autres demandes
+    en attente sur les memes dates sont refusees et leurs clients prevenus. Retourne (ok, jours_en_conflit)."""
+    synchroniser_si_besoin(r.maison)
+    conflit = sorted(r.maison.jours_bloques(r.arrivee, r.depart))
+    if conflit:
+        return False, conflit
+    r.statut = "confirmee"
+    r.confirmee_le = r.modifie_le = datetime.utcnow()
+    ecartees = demandes_concurrentes(r)
+    for x in ecartees:
+        x.statut = "refusee"
+        x.modifie_le = datetime.utcnow()
+        x.note_interne = ((x.note_interne or "") + "\nRefusée automatiquement le %s : les dates ont été confirmées pour la demande %s (%s)."
+                          % (date.today().isoformat(), r.numero, par)).strip()
+    db.session.commit()
+    for x in ecartees:
+        prevenir_client(x, motif="dates_prises")
+    return True, []
+
+
+def appliquer_echeances():
+    """Les delais, comme sur les grandes plateformes : une demande sans reponse de l'hote expire,
+    une confirmation sans paiement declare libere les dates. Retourne (expirees, liberees)."""
+    maintenant = datetime.utcnow()
+    p = Parametres.query.first()
+    limite_reponse = maintenant - timedelta(hours=(p.delai_reponse_h if p else 24) or 24)
+    limite_paiement = maintenant - timedelta(hours=(p.delai_paiement_h if p else 48) or 48)
+    expirees = [r for r in Reservation.query.filter_by(statut="en_attente").all() if (r.cree_le or maintenant) < limite_reponse]
+    for r in expirees:
+        r.statut = "expiree"
+        r.modifie_le = maintenant
+        r.note_interne = ((r.note_interne or "") + "\nExpirée le %s : pas de réponse de l'hôte dans le délai." % date.today().isoformat()).strip()
+    liberees = [r for r in Reservation.query.filter_by(statut="confirmee").all()
+                if not r.paiement_declare_le and (r.confirmee_le or r.cree_le or maintenant) < limite_paiement and r.arrivee >= date.today()]
+    for r in liberees:
+        r.statut = "annulee"
+        r.modifie_le = maintenant
+        r.note_interne = ((r.note_interne or "") + "\nAnnulée le %s : paiement non reçu dans le délai, dates libérées." % date.today().isoformat()).strip()
+    if expirees or liberees:
+        db.session.commit()
+        for r in expirees:
+            prevenir_client(r, motif="expiree")
+        for r in liberees:
+            prevenir_client(r, motif="delai_paiement")
+            envoyer_courriel(g.parametres.notification_email or g.parametres.email if hasattr(g, "parametres") else (p.email if p else ""),
+                             "Dates libérées %s - %s" % (r.numero, r.maison.titre),
+                             "Le client n'a pas déclaré de paiement dans le délai : la réservation %s (%s -> %s) est annulée et les dates sont de nouveau libres."
+                             % (r.numero, r.arrivee, r.depart))
+    return expirees, liberees
+
+
+_derniere_echeance = {"quand": None}
+
+
+def echeances_si_besoin():
+    """Appelee a chaque visite : au plus une passe toutes les 10 minutes, pour ne pas dependre d'une tache planifiee."""
+    maintenant = datetime.utcnow()
+    if _derniere_echeance["quand"] and _derniere_echeance["quand"] > maintenant - timedelta(minutes=10):
+        return
+    _derniere_echeance["quand"] = maintenant
+    try:
+        appliquer_echeances()
+    except Exception:
+        db.session.rollback()
+
+
 def prevenir_hote(r):
     """Nouvelle demande : l'administrateur et, s'il a un compte, le proprietaire recoivent les liens Accepter / Refuser."""
     m = r.maison
@@ -1858,18 +1946,19 @@ def hote_decision(numero, jeton, decision):
         conflit = sorted(occupes)
     if request.method == "POST" and r.statut == "en_attente":
         if decision == "accepter":
-            r.statut = "confirmee"
-            r.confirmee_le = datetime.utcnow()
+            ok, conflit = confirmer_demande(r, par="l'hôte via le lien")
+            if not ok:
+                return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, conflit=conflit, bloque=True)
         else:
             r.statut = "refusee"
             r.note_interne = ((r.note_interne or "") + "\nRefusée par l'hôte via le lien, le %s." % date.today().isoformat()).strip()
-        r.modifie_le = datetime.utcnow()
-        db.session.commit()
+            r.modifie_le = datetime.utcnow()
+            db.session.commit()
         prevenir_client(r)
         envoyer_courriel(g.parametres.notification_email or g.parametres.email, "%s %s - %s" % (traduire("statut_" + r.statut, "fr"), r.numero, r.maison.titre),
                          "L'hôte a répondu depuis le lien : %s.\n%s -> %s, %s." % (traduire("statut_" + r.statut, "fr"), r.arrivee, r.depart, r.nom))
         return render_template("site/hote_decision.html", r=r, decision=decision, fait=True, conflit=[])
-    return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, conflit=conflit)
+    return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, conflit=conflit, bloque=False)
 
 
 @app.route("/favoris")
@@ -3082,7 +3171,7 @@ def admin_reservations():
     return render_template("admin/reservations.html", reservations=reservations, statut=statut, compteurs=compteurs, recherche=recherche)
 
 
-def prevenir_client(r):
+def prevenir_client(r, motif=""):
     """Un e-mail au client a chaque etape, avec le lien de suivi (comme les grandes plateformes)."""
     if not r.email:
         return
@@ -3091,6 +3180,8 @@ def prevenir_client(r):
     sujet = "%s %s - %s" % (traduire("statut_" + r.statut, lg), r.numero, r.maison.titre_l(lg))
     lignes = [traduire("mail_bonjour", lg) % r.nom, "", "%s : %s" % (r.maison.titre_l(lg), traduire("statut_" + r.statut, lg)),
               "%s -> %s" % (r.arrivee.isoformat(), r.depart.isoformat())]
+    if motif:
+        lignes += ["", traduire("mail_" + motif, lg), traduire("mail_autres_maisons", lg) + " " + racine_site() + url_for("maisons", destination=r.maison.destination.cle if r.maison.destination else None, arrivee=r.arrivee.isoformat(), depart=r.depart.isoformat())]
     if r.statut == "confirmee":
         lignes += ["", traduire("mail_payer", lg) % (r.a_payer, g.parametres.delai_paiement_h)]
         if g.parametres.rib:
@@ -3122,13 +3213,21 @@ def admin_reservation(reservation_id):
     if request.method == "POST":
         action = request.form.get("action")
         if action in STATUTS:
-            if action in STATUTS_BLOQUANTS and r.statut not in STATUTS_BLOQUANTS and not r.maison.disponible(r.arrivee, r.depart):
+            if action == "confirmee" and r.statut == "en_attente":
+                ok, conflit = confirmer_demande(r, par="l'équipe")
+                if ok:
+                    prevenir_client(r)
+                    flash("Demande confirmée. Le client reçoit les instructions de paiement.", "ok")
+                else:
+                    flash("Impossible : ces dates sont déjà prises (%s). Refusez la demande ou libérez les dates d'abord." % ", ".join(d.strftime("%d/%m") for d in conflit[:6]), "erreur")
+            elif action in STATUTS_BLOQUANTS and r.statut not in STATUTS_BLOQUANTS and not r.maison.disponible(r.arrivee, r.depart):
                 flash("Impossible : ces dates sont déjà prises par une autre réservation.", "erreur")
             else:
                 r.statut = action
                 r.modifie_le = datetime.utcnow()
                 if action == "confirmee" and not r.confirmee_le:
                     r.confirmee_le = datetime.utcnow()
+                db.session.commit()
                 prevenir_client(r)
                 flash("Statut mis à jour.", "ok")
         elif action == "note":
@@ -3527,6 +3626,7 @@ def admin_parametres():
             p.acompte_pct = max(0, min(100, entier(request.form.get("acompte_pct"), 30)))
             p.annulation_jours = max(0, min(90, entier(request.form.get("annulation_jours"), 7)))
             p.delai_paiement_h = max(1, min(240, entier(request.form.get("delai_paiement_h"), 48)))
+            p.delai_reponse_h = max(1, min(168, entier(request.form.get("delai_reponse_h"), 24)))
             db.session.commit()
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))

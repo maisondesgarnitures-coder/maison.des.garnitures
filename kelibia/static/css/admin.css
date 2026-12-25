@@ -140,3 +140,4 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 .bouton-whatsapp.bouton-petit { background: #25d366; color: #fff; border-color: #25d366; }
 
 .groupe-titre { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: #777; }
+.statut-expiree { background: #e9e4dc; color: #5c5244; }

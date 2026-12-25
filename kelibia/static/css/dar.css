@@ -950,3 +950,7 @@ html[dir="rtl"] .pourquoi li { padding-left: 0; padding-right: 22px; } html[dir=
 .dest-vide { text-align: center; padding: clamp(24px, 5vw, 48px) 16px; border: 1px dashed var(--fil); border-radius: var(--rayon); }
 .dest-vide .section-texte { max-width: 56ch; margin: 10px auto 18px; }
 @media (max-width: 760px) { .lieu-outils { grid-template-columns: 1fr; } .lieu-google iframe { height: 260px; } }
+.statut-expiree { background: #e9e4dc; color: #5c5244; }
+.avis-concurrence { margin: 8px 0 0; padding: 10px 14px; border-radius: var(--rayon-petit); background: #fff6e0; color: #7a5410; font-size: 14px; }
+.hote-encart { margin: 26px 0; padding: 16px 18px; border-left: 4px solid var(--mer); background: var(--mer-pale); border-radius: var(--rayon-petit); }
+.hote-encart p { margin: 4px 0 0; color: var(--encre-2); }

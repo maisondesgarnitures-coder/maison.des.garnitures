@@ -29,6 +29,7 @@
         {% else %}<a class="bouton bouton-ligne bouton-petit" href="{{ url_for('hote_etape', maison_id=m.id, etape='type') }}">{{ t('hote_modifier') }}</a>{% endif %}
         <a class="bouton bouton-ligne bouton-petit" href="{{ url_for('fiche', slug=m.slug) }}" target="_blank">{{ t('hote_apercu') }} ↗</a>
         <a class="bouton bouton-ligne bouton-petit" href="{{ url_for('admin_calendrier', maison_id=m.id) }}">{{ t('hote_calendrier') }}</a>
+        {% if parametres.whatsapp %}<a class="bouton bouton-ligne bouton-petit" href="{{ lien_whatsapp(parametres.whatsapp, t('hote_bloquer_msg') | format(m.titre)) }}" target="_blank" rel="noopener" title="{{ t('hote_bloquer_texte') }}">{{ t('hote_bloquer_wa') }} ↗</a>{% endif %}
         <a class="bouton bouton-ligne bouton-petit" href="{{ url_for('admin_reservations') }}">{{ t('hote_reservations') }}</a>
         {% if m.statut == 'publiee' %}<form method="post" action="{{ url_for('hote_retirer', maison_id=m.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="bouton bouton-ligne bouton-petit" type="submit">{{ t('hote_reactiver') if not m.actif else t('hote_pause') }}</button></form>{% endif %}
         {% if m.statut in ('brouillon', 'refusee') and not m.reservations %}<form method="post" action="{{ url_for('hote_supprimer', maison_id=m.id) }}" onsubmit="return confirm('{{ t('hote_supprimer_confirme') }}')"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="lien-discret" type="submit">{{ t('hote_supprimer') }}</button></form>{% endif %}
@@ -39,6 +40,13 @@
 </div>
 {% else %}
 <div class="hote-vide"><p>{{ t('hote_aucune') }}</p><a class="bouton bouton-plein" href="{{ url_for('hote_nouvelle_annonce') }}">{{ t('hote_commencer') }} →</a></div>
+{% endif %}
+
+{% if maisons %}
+<div class="hote-encart">
+  <b>{{ t('hote_bloquer_titre') }}</b>
+  <p>{{ t('hote_bloquer_texte') }}</p>
+</div>
 {% endif %}
 
 {% if arrivees %}

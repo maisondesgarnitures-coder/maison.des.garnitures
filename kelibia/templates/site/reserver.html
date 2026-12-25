@@ -24,6 +24,7 @@
       <div class="sejour-ligne"><div><b>{{ t('voyageurs') }}</b><span>{{ m.couchages }} {{ t('couchages') }} max.</span></div>
         <div class="compteur-mini"><button type="button" data-moins>−</button><input type="number" name="voyageurs" id="f-voyageurs" min="1" max="{{ m.couchages }}" value="{{ voyageurs }}" readonly><button type="button" data-plus>+</button></div></div>
       <p class="erreur" id="devis-erreur" {% if not erreur %}hidden{% endif %}>{{ erreur or '' }}</p>
+      {% if concurrence %}<p class="avis-concurrence">{{ t('concurrence_demande') | format(parametres.delai_reponse_h) }}</p>{% endif %}
     </section>
 
     <section class="confirmer-bloc">
