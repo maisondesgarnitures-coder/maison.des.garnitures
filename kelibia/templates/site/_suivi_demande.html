@@ -21,13 +21,16 @@
     <li class="{{ 'faite' if e >= 3 }} {{ 'active' if e == 2 }}"><span>3</span><div><b>{{ t('etape_paiement') }}</b>
       {% if e == 2 %}
         <div class="paiement-bloc">
-          <p class="paiement-montant">{{ t('payer_maintenant') | format(prix(r.a_payer), date_l(r.limite_paiement(parametres.delai_paiement_h).date(), true)) }}</p>
+          {% if r.paiement_echu %}<p class="paiement-montant paiement-echu">{{ t('delai_depasse') }}</p>
+          {% elif r.paiement_avant %}<p class="paiement-montant" data-compte-a-rebours="{{ r.paiement_avant.isoformat() }}Z" data-expire="{{ t('delai_depasse') }}">{{ t('payer_dans') | format(prix(r.a_payer)) }} <b class="compte-a-rebours">…</b></p>
+          {% else %}<p class="paiement-montant">{{ t('payer_maintenant') | format(prix(r.a_payer), date_l(r.limite_paiement(parametres.delai_paiement_h).date(), true)) }}</p>{% endif %}
           <dl class="paiement-moyens">
             {% if parametres.rib %}<div class="{{ 'prefere' if r.mode_paiement == 'virement' }}"><dt>{{ t('virement') }}</dt><dd><code>{{ parametres.rib }}</code></dd></div>{% endif %}
             {% if parametres.d17 %}<div class="{{ 'prefere' if r.mode_paiement == 'd17' }}"><dt>{{ t('d17_flouci') }}</dt><dd><code>{{ parametres.d17 }}</code></dd></div>{% endif %}
           </dl>
           <p class="paiement-ref">{{ t('reference_virement') | format(r.numero) }}</p>
-          {% if r.paiement_declare_le %}
+          {% if r.paiement_echu %}
+          {% elif r.paiement_declare_le %}
           <p class="paiement-ok">✓ {{ t('paiement_declare') | format(date_l(r.paiement_declare_le.date(), true)) }}</p>
           {% elif peut_agir %}
           <details class="preuve-form"><summary class="bouton bouton-plein bouton-petit">{{ t('jai_paye') }}</summary>

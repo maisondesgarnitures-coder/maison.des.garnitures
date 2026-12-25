@@ -958,3 +958,5 @@ html[dir="rtl"] .pourquoi li { padding-left: 0; padding-right: 22px; } html[dir=
 .encart-instantane { color: #0d5f93; font-weight: 600; }
 .choix-instantane { align-items: flex-start; } .choix-instantane small { display: block; color: var(--encre-2); font-size: 13px; line-height: 1.4; margin-top: 4px; }
 .champ-case { display: flex; align-items: center; gap: 8px; align-self: end; padding-bottom: 10px; font-weight: 600; color: #0d5f93; }
+.compte-a-rebours { font-variant-numeric: tabular-nums; font-size: 1.25em; color: #0d5f93; }
+.paiement-urgent .compte-a-rebours, .paiement-echu { color: #b42318; }

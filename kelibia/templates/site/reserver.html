@@ -4,7 +4,7 @@
 <section class="page-entete">
   <p class="fil"><a href="{{ url_for('fiche', slug=m.slug, arrivee=arrivee, depart=depart, voyageurs=voyageurs) }}">← {{ m.titre_l(langue) }}</a></p>
   <h1 class="page-titre">{{ t('confirmer_instantane_titre') if m.reservation_instantanee else t('confirmer_titre') }}</h1>
-  <p class="page-sous">{% if m.reservation_instantanee %}⚡ {{ t('instantane_paiement') | format(parametres.delai_paiement_h) }}{% else %}{{ t('pas_de_paiement_maintenant') | format(parametres.delai_paiement_h) }}{% endif %}</p>
+  <p class="page-sous">{% if m.reservation_instantanee %}⚡ {{ t('instantane_paiement') | format(parametres.delai_instantane_min) }}{% else %}{{ t('pas_de_paiement_maintenant') | format(parametres.delai_paiement_h) }}{% endif %}</p>
 </section>
 <div class="reservation">
   <form method="post" class="confirmer-form" id="form-reservation" data-url="{{ url_for('api_devis', slug=m.slug) }}">

@@ -166,6 +166,7 @@ class Parametres(db.Model):
     annulation_jours = db.Column(db.Integer, default=7)   # annulation gratuite jusqu'a N jours avant l'arrivee
     delai_paiement_h = db.Column(db.Integer, default=48)  # heures pour regler apres confirmation
     delai_reponse_h = db.Column(db.Integer, default=24)   # heures laissees a l'hote pour repondre a une demande
+    delai_instantane_min = db.Column(db.Integer, default=10)  # minutes laissees au client pour regler apres une reservation instantanee
 
 
 class Utilisateur(db.Model):
@@ -533,7 +534,7 @@ class Maison(db.Model):
         """Ensemble des dates (nuits) occupees entre debut inclus et fin exclu."""
         occupes = set()
         for r in self.reservations:
-            if r.statut in STATUTS_BLOQUANTS and r.arrivee < fin and r.depart > debut:
+            if r.statut in STATUTS_BLOQUANTS and r.arrivee < fin and r.depart > debut and not r.paiement_echu:
                 j = max(r.arrivee, debut)
                 while j < min(r.depart, fin):
                     occupes.add(j)
@@ -634,6 +635,7 @@ class Reservation(db.Model):
     paiement_choix = db.Column(db.String(10), default="acompte")   # acompte | total
     mode_paiement = db.Column(db.String(10), default="virement")   # virement | d17
     paiement_declare_le = db.Column(db.DateTime, nullable=True)
+    paiement_avant = db.Column(db.DateTime, nullable=True)   # date limite pour declarer le paiement ; passee, les dates sont liberees
     paiement_reference = db.Column(db.String(120), default="")
     preuve = db.Column(db.String(200), default="")
     confirmee_le = db.Column(db.DateTime, nullable=True)
@@ -658,9 +660,19 @@ class Reservation(db.Model):
     def solde_arrivee(self):
         return self.total - self.a_payer
 
-    def limite_paiement(self, heures):
+    def limite_paiement(self, heures=None):
+        if self.paiement_avant:
+            return self.paiement_avant
         base = self.confirmee_le or self.modifie_le or self.cree_le
+        if heures is None:
+            p = getattr(g, "parametres", None) or Parametres.query.first()
+            heures = p.delai_paiement_h if p else 48
         return base + timedelta(hours=heures or 48)
+
+    @property
+    def paiement_echu(self):
+        """Confirmee, paiement jamais declare, delai depasse : la reservation ne bloque plus les dates."""
+        return self.statut == "confirmee" and not self.paiement_declare_le and self.limite_paiement() < datetime.utcnow()
 
     @property
     def etape(self):
@@ -1069,6 +1081,11 @@ def equipement(cle, langue=None):
     return triplet[{"fr": 0, "ar": 1, "en": 2}[langue or g.langue]]
 
 
+def heure_tunis(dt):
+    """Un instant UTC ecrit a l'heure de Tunis (UTC+1, sans heure d'ete) : « 25/12 à 15:04 »."""
+    return (dt + timedelta(hours=1)).strftime("%d/%m à %H:%M")
+
+
 def date_l(d, longue=False, langue=None):
     if not d:
         return ""
@@ -1243,8 +1260,8 @@ def migrer():
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
-        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24"},
-        "reservation": {"paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
+        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10"},
+        "reservation": {"paiement_avant": "DATETIME", "paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
                         "preuve": "VARCHAR(200) DEFAULT ''", "confirmee_le": "TIMESTAMP",
                         "commission_pct": "INTEGER", "versement_montant": "INTEGER", "versement_le": "TIMESTAMP",
@@ -1605,7 +1622,7 @@ def reserver(slug):
             db.session.commit()
             session.setdefault("mes_demandes", [])
             session["mes_demandes"] = (session["mes_demandes"] + [r.numero])[-10:]
-            if m.reservation_instantanee and confirmer_demande(r, par="réservation instantanée")[0]:
+            if m.reservation_instantanee and confirmer_demande(r, par="réservation instantanée", instantane=True)[0]:
                 prevenir_hote(r)      # l'hote est informe d'une reservation ferme
                 prevenir_client(r)    # le client recoit tout de suite les instructions de paiement
             else:
@@ -1867,7 +1884,7 @@ def demandes_concurrentes(r):
             if x.id != r.id and x.statut == "en_attente" and x.arrivee < r.depart and x.depart > r.arrivee]
 
 
-def confirmer_demande(r, par="l'hôte"):
+def confirmer_demande(r, par="l'hôte", instantane=False):
     """Passe une demande en « confirmee » si, et seulement si, les dates sont encore libres a cet instant
     (autre reservation confirmee, blocage de l'hote, calendrier Airbnb/Booking relu). Les autres demandes
     en attente sur les memes dates sont refusees et leurs clients prevenus. Retourne (ok, jours_en_conflit)."""
@@ -1877,6 +1894,11 @@ def confirmer_demande(r, par="l'hôte"):
         return False, conflit
     r.statut = "confirmee"
     r.confirmee_le = r.modifie_le = datetime.utcnow()
+    p = Parametres.query.first()
+    if instantane:
+        r.paiement_avant = r.confirmee_le + timedelta(minutes=(p.delai_instantane_min if p else 10) or 10)
+    else:
+        r.paiement_avant = r.confirmee_le + timedelta(hours=(p.delai_paiement_h if p else 48) or 48)
     ecartees = demandes_concurrentes(r)
     for x in ecartees:
         x.statut = "refusee"
@@ -1895,14 +1917,13 @@ def appliquer_echeances():
     maintenant = datetime.utcnow()
     p = Parametres.query.first()
     limite_reponse = maintenant - timedelta(hours=(p.delai_reponse_h if p else 24) or 24)
-    limite_paiement = maintenant - timedelta(hours=(p.delai_paiement_h if p else 48) or 48)
     expirees = [r for r in Reservation.query.filter_by(statut="en_attente").all() if (r.cree_le or maintenant) < limite_reponse]
     for r in expirees:
         r.statut = "expiree"
         r.modifie_le = maintenant
         r.note_interne = ((r.note_interne or "") + "\nExpirée le %s : pas de réponse de l'hôte dans le délai." % date.today().isoformat()).strip()
     liberees = [r for r in Reservation.query.filter_by(statut="confirmee").all()
-                if not r.paiement_declare_le and (r.confirmee_le or r.cree_le or maintenant) < limite_paiement and r.arrivee >= date.today()]
+                if not r.paiement_declare_le and r.limite_paiement((p.delai_paiement_h if p else 48) or 48) < maintenant and r.arrivee >= date.today()]
     for r in liberees:
         r.statut = "annulee"
         r.modifie_le = maintenant
@@ -1924,9 +1945,9 @@ _derniere_echeance = {"quand": None}
 
 
 def echeances_si_besoin():
-    """Appelee a chaque visite : au plus une passe toutes les 10 minutes, pour ne pas dependre d'une tache planifiee."""
+    """Appelee a chaque visite : au plus une passe par minute, pour ne pas dependre d'une tache planifiee."""
     maintenant = datetime.utcnow()
-    if _derniere_echeance["quand"] and _derniere_echeance["quand"] > maintenant - timedelta(minutes=10):
+    if _derniere_echeance["quand"] and _derniere_echeance["quand"] > maintenant - timedelta(minutes=1):
         return
     _derniere_echeance["quand"] = maintenant
     try:
@@ -3203,7 +3224,7 @@ def prevenir_client(r, motif=""):
     if motif:
         lignes += ["", traduire("mail_" + motif, lg), traduire("mail_autres_maisons", lg) + " " + racine_site() + url_for("maisons", destination=r.maison.destination.cle if r.maison.destination else None, arrivee=r.arrivee.isoformat(), depart=r.depart.isoformat())]
     if r.statut == "confirmee":
-        lignes += ["", traduire("mail_payer", lg) % (r.a_payer, g.parametres.delai_paiement_h)]
+        lignes += ["", traduire("mail_payer_avant", lg) % (r.a_payer, heure_tunis(r.limite_paiement()))]
         if g.parametres.rib:
             lignes.append("RIB : " + g.parametres.rib)
         if g.parametres.d17:
@@ -3660,6 +3681,7 @@ def admin_parametres():
             p.annulation_jours = max(0, min(90, entier(request.form.get("annulation_jours"), 7)))
             p.delai_paiement_h = max(1, min(240, entier(request.form.get("delai_paiement_h"), 48)))
             p.delai_reponse_h = max(1, min(168, entier(request.form.get("delai_reponse_h"), 24)))
+            p.delai_instantane_min = max(5, min(1440, entier(request.form.get("delai_instantane_min"), 10)))
             db.session.commit()
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))

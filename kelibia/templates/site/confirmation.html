@@ -4,7 +4,7 @@
 <section class="confirmation">
   {% if r.etape == 2 and r.maison.reservation_instantanee and not r.paiement_declare_le %}<span class="confirmation-coche">✓</span>
   <h1 class="page-titre">{{ t('resa_confirmee_titre') }}</h1>
-  <p class="page-sous">{{ t('resa_confirmee_texte') }} <b class="numero">{{ r.numero }}</b>. {{ t('resa_confirmee_suite') }}</p>
+  <p class="page-sous">{{ t('resa_confirmee_texte') }} <b class="numero">{{ r.numero }}</b>. {{ t('resa_confirmee_suite') | format(parametres.delai_instantane_min) }}</p>
   {% elif r.etape == 1 %}<span class="confirmation-coche">✓</span>
   <h1 class="page-titre">{{ t('demande_envoyee') }}</h1>
   <p class="page-sous">{{ t('demande_envoyee_texte') }} <b class="numero">{{ r.numero }}</b>. {{ t('demande_suite') }}</p>

@@ -258,3 +258,18 @@
     });
   });
 })();
+
+// Compte a rebours du paiement (reservation instantanee) : mm:ss, puis le texte « delai depasse »
+(function () {
+  var el = document.querySelector("[data-compte-a-rebours]"); if (!el) return;
+  var fin = new Date(el.dataset.compteARebours).getTime(), aff = el.querySelector(".compte-a-rebours");
+  function deux(n) { return (n < 10 ? "0" : "") + n; }
+  function tic() {
+    var reste = Math.floor((fin - Date.now()) / 1000);
+    if (reste <= 0) { el.textContent = el.dataset.expire; el.classList.add("paiement-echu"); clearInterval(h); setTimeout(function () { location.reload(); }, 4000); return; }
+    var hh = Math.floor(reste / 3600), mm = Math.floor((reste % 3600) / 60), ss = reste % 60;
+    aff.textContent = (hh ? hh + " h " : "") + deux(mm) + ":" + deux(ss);
+    if (reste < 120) el.classList.add("paiement-urgent");
+  }
+  tic(); var h = setInterval(tic, 1000);
+})();
