@@ -33,6 +33,7 @@
     <h2>Changer le statut</h2>
     <form method="post" class="boutons-statut"><input type="hidden" name="csrf" value="{{ csrf }}">
       {% for s in STATUTS %}<button name="action" value="{{ s }}" class="bouton {% if s == r.statut %}bouton-actif{% else %}bouton-ligne{% endif %}" {% if s == r.statut %}disabled{% endif %}>{{ t('statut_' + s) }}</button>{% endfor %}
+      {% if r.statut in ('en_attente', 'confirmee', 'acompte') %}<button name="action" value="annulee_hote" class="bouton bouton-danger" onclick="return confirm('Annuler cette réservation au nom de l\'hôte ? Elle est comptée contre lui (2 = perte de la réservation instantanée) et le client est prévenu.')">Annulée par l'hôte</button>{% endif %}
     </form>
     <p><small>« Confirmée » envoie au client les instructions de paiement (RIB, D17, montant, délai). « Acompte reçu » lui confirme que le paiement est arrivé. Les deux bloquent les dates au calendrier ; une demande en attente ne bloque rien.</small></p>
     <h2>Note interne</h2>

@@ -22,6 +22,7 @@
     <select name="ambiance"><option value="">—</option>{% for a in AMBIANCES %}<option value="{{ a }}" {% if a == criteres.ambiance %}selected{% endif %}>{{ t('amb_' + a) }}</option>{% endfor %}</select></label>
   <label class="champ"><span>{{ t('trier') }}</span>
     <select name="tri">{% for v in ('pertinence', 'prix_asc', 'prix_desc', 'plage', 'note', 'recent') %}<option value="{{ v }}" {% if v == criteres.tri %}selected{% endif %}>{{ t('tri_' + v) }}</option>{% endfor %}</select></label>
+  <label class="champ champ-case"><input type="checkbox" name="instantane" value="1" {% if criteres.instantane %}checked{% endif %}> <span>⚡ {{ t('filtre_instantane') }}</span></label>
   <details class="filtres-plus" {% if criteres.equipements %}open{% endif %}>
     <summary>{{ t('filtres_plus') }}{% if criteres.equipements %} · {{ criteres.equipements | length }} {{ t('filtres_actifs') }}{% endif %}</summary>
     <fieldset class="filtres-equipements"><legend>{{ t('equipements_filtre') }}</legend>

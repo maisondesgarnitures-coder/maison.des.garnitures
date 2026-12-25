@@ -4,6 +4,7 @@
   <a class="carte-image" href="{{ url_for('fiche', slug=m.slug) }}{% if criteres is defined and criteres.arrivee and criteres.depart %}?arrivee={{ criteres.arrivee }}&depart={{ criteres.depart }}&voyageurs={{ criteres.voyageurs or 2 }}{% endif %}">
     <img src="{{ m.image_url() }}" alt="{{ m.titre_l(langue) }}" loading="lazy" width="800" height="560">
     {% if m.vedette %}<span class="ruban">★</span>{% endif %}
+    {% if m.reservation_instantanee %}<span class="badge-instantane" title="{{ t('instantane') }}">⚡ {{ t('instantane') }}</span>{% endif %}
   </a>
   <div class="carte-corps">
     <div class="carte-ligne">

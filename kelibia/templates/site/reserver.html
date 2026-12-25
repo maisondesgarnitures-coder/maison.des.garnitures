@@ -3,8 +3,8 @@
 {% block contenu %}
 <section class="page-entete">
   <p class="fil"><a href="{{ url_for('fiche', slug=m.slug, arrivee=arrivee, depart=depart, voyageurs=voyageurs) }}">← {{ m.titre_l(langue) }}</a></p>
-  <h1 class="page-titre">{{ t('confirmer_titre') }}</h1>
-  <p class="page-sous">{{ t('pas_de_paiement_maintenant') | format(parametres.delai_paiement_h) }}</p>
+  <h1 class="page-titre">{{ t('confirmer_instantane_titre') if m.reservation_instantanee else t('confirmer_titre') }}</h1>
+  <p class="page-sous">{% if m.reservation_instantanee %}⚡ {{ t('instantane_paiement') | format(parametres.delai_paiement_h) }}{% else %}{{ t('pas_de_paiement_maintenant') | format(parametres.delai_paiement_h) }}{% endif %}</p>
 </section>
 <div class="reservation">
   <form method="post" class="confirmer-form" id="form-reservation" data-url="{{ url_for('api_devis', slug=m.slug) }}">
@@ -24,7 +24,7 @@
       <div class="sejour-ligne"><div><b>{{ t('voyageurs') }}</b><span>{{ m.couchages }} {{ t('couchages') }} max.</span></div>
         <div class="compteur-mini"><button type="button" data-moins>−</button><input type="number" name="voyageurs" id="f-voyageurs" min="1" max="{{ m.couchages }}" value="{{ voyageurs }}" readonly><button type="button" data-plus>+</button></div></div>
       <p class="erreur" id="devis-erreur" {% if not erreur %}hidden{% endif %}>{{ erreur or '' }}</p>
-      {% if concurrence %}<p class="avis-concurrence">{{ t('concurrence_demande') | format(parametres.delai_reponse_h) }}</p>{% endif %}
+      {% if concurrence and not m.reservation_instantanee %}<p class="avis-concurrence">{{ t('concurrence_demande') | format(parametres.delai_reponse_h) }}</p>{% endif %}
     </section>
 
     <section class="confirmer-bloc">
@@ -62,7 +62,7 @@
       </ul>
     </section>
 
-    <button class="bouton bouton-plein bouton-large" type="submit">{{ t('confirmer_demande') }}</button>
+    <button class="bouton bouton-plein bouton-large" type="submit">{{ t('confirmer_instantane') if m.reservation_instantanee else t('confirmer_demande') }}</button>
     <small class="encart-note">{{ t('rien_maintenant') }}</small>
   </form>
 

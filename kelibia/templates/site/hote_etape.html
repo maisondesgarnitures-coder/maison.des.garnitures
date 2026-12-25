@@ -175,6 +175,9 @@
       <label class="champ"><span>{{ t('whatsapp_num') }}</span><input name="proprietaire_whatsapp" maxlength="30" value="{{ m.proprietaire_whatsapp }}" inputmode="tel"></label>
       <label class="champ"><span>{{ t('hote_delai') }}</span><select name="delai_reponse">{% for d in ('quelques minutes', 'quelques heures', 'dans la journée') %}<option {% if m.delai_reponse == d %}selected{% endif %}>{{ d }}</option>{% endfor %}</select></label>
     </div>
+    <div class="choix-grille">
+      <label class="choix choix-ligne choix-instantane"><input type="checkbox" name="reservation_instantanee" {% if m.reservation_instantanee %}checked{% endif %} {% if (m.annulations_hote or 0) >= 2 %}disabled{% endif %}><b>⚡ {{ t('hote_instantane') }}</b><small>{{ t('hote_instantane_retire') if (m.annulations_hote or 0) >= 2 else t('hote_instantane_d') }}</small></label>
+    </div>
     <h2 class="sous-titre">{{ t('langues_parlees') }}</h2>
     <div class="choix-grille choix-grille-serree">
       {% for code, nom in LANGUES_HOTE.items() %}<label class="choix choix-ligne"><input type="checkbox" name="langues" value="{{ code }}" {% if code in m.liste_langues %}checked{% endif %}><b>{{ nom }}</b></label>{% endfor %}

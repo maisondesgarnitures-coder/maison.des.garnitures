@@ -375,6 +375,8 @@ class Maison(db.Model):
     autour_json = db.Column(db.Text, default="[]")
     palette = db.Column(db.String(20), default="matin")
     vedette = db.Column(db.Boolean, default=False)
+    reservation_instantanee = db.Column(db.Boolean, default=True)  # comme Airbnb/Booking : le calendrier fait foi, la reservation est confirmee tout de suite
+    annulations_hote = db.Column(db.Integer, default=0)            # annulations d'une reservation confirmee par l'hote : a 2, l'instantane est retire
     actif = db.Column(db.Boolean, default=True)
     visitee_le = db.Column(db.Date)
     note_equipe = db.Column(db.Float, default=0)
@@ -1231,6 +1233,7 @@ def migrer():
                    "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
                    "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "langues": "VARCHAR(80) DEFAULT ''",
                    "verification_json": "TEXT DEFAULT '[]'", "distances_calculees": "BOOLEAN DEFAULT 0",
+                   "reservation_instantanee": "BOOLEAN DEFAULT 1", "annulations_hote": "INTEGER DEFAULT 0",
                    "km_plage": "REAL", "km_port": "REAL", "km_centre": "REAL",
                    "kmv_plage": "REAL", "kmv_port": "REAL", "kmv_centre": "REAL",
                    "voit_plage": "INTEGER", "voit_port": "INTEGER", "voit_centre": "INTEGER",
@@ -1395,6 +1398,7 @@ def rechercher(args):
     tri = args.get("tri", "pertinence")
     chambres = entier(args.get("chambres"), 0)
     equipements = [e for e in (args.getlist("equipement") if hasattr(args, "getlist") else []) if e in donnees.EQUIPEMENTS]
+    instantane = bool(args.get("instantane"))
 
     requete = maisons_actives()
     if voyageurs:
@@ -1413,6 +1417,8 @@ def rechercher(args):
         maisons = [m for m in maisons if ambiance in m.liste_ambiances]
     if equipements:
         maisons = [m for m in maisons if set(equipements) <= set(m.liste_equipements)]
+    if instantane:
+        maisons = [m for m in maisons if m.reservation_instantanee]
     resultats = []
     for m in maisons:
         info = dict(maison=m, devis=None, prix_affiche=m.prix_base)
@@ -1443,7 +1449,7 @@ def rechercher(args):
         return (not m.vedette, -(m.note_equipe or 0))
 
     resultats.sort(key=cle_tri)
-    criteres = dict(arrivee=arrivee, depart=depart, voyageurs=voyageurs, budget=budget, chambres=chambres, equipements=equipements,
+    criteres = dict(arrivee=arrivee, depart=depart, voyageurs=voyageurs, budget=budget, chambres=chambres, equipements=equipements, instantane=instantane,
                     ambiance=ambiance, quartier=quartier, destination=destination, tri=tri, type=type_logement)
     return resultats, criteres
 
@@ -1599,10 +1605,14 @@ def reserver(slug):
             db.session.commit()
             session.setdefault("mes_demandes", [])
             session["mes_demandes"] = (session["mes_demandes"] + [r.numero])[-10:]
-            prevenir_hote(r)
-            if r.email:
-                envoyer_courriel(r.email, "%s - %s" % (traduire("demande_envoyee", g.langue), r.numero),
-                                 "%s %s.\n%s" % (traduire("demande_envoyee_texte", g.langue), r.numero, traduire("demande_suite", g.langue)))
+            if m.reservation_instantanee and confirmer_demande(r, par="réservation instantanée")[0]:
+                prevenir_hote(r)      # l'hote est informe d'une reservation ferme
+                prevenir_client(r)    # le client recoit tout de suite les instructions de paiement
+            else:
+                prevenir_hote(r)
+                if r.email:
+                    envoyer_courriel(r.email, "%s - %s" % (traduire("demande_envoyee", g.langue), r.numero),
+                                     "%s %s.\n%s" % (traduire("demande_envoyee_texte", g.langue), r.numero, traduire("demande_suite", g.langue)))
             return redirect(url_for("confirmation", numero=r.numero))
     concurrence = bool(devis) and any(x.statut == "en_attente" and x.arrivee < depart and x.depart > arrivee for x in m.reservations)
     return render_template("site/reserver.html", m=m, arrivee=arrivee, depart=depart, voyageurs=voyageurs,
@@ -1841,7 +1851,11 @@ def liens_decision(r):
 
 
 def message_hote(r, lg="fr"):
-    """Le texte envoye a l'hote (e-mail, WhatsApp) : la demande en bref et les deux liens."""
+    """Le texte envoye a l'hote (e-mail, WhatsApp) : la demande en bref et les deux liens,
+    ou, en reservation instantanee, la reservation ferme et ce qu'il doit faire."""
+    if r.statut != "en_attente":
+        return traduire("hote_msg_confirmee", lg) % (r.maison.titre_l(lg), r.arrivee.isoformat(), r.depart.isoformat(), r.nuits, r.voyageurs,
+                                                     r.nom, r.telephone, r.total, racine_site() + url_for("admin_calendrier", maison_id=r.maison_id))
     liens = liens_decision(r)
     return traduire("hote_msg_demande", lg) % (r.maison.titre_l(lg), r.arrivee.isoformat(), r.depart.isoformat(), r.nuits, r.voyageurs,
                                                r.total, liens["accepter"], liens["refuser"])
@@ -1925,14 +1939,16 @@ def prevenir_hote(r):
     """Nouvelle demande : l'administrateur et, s'il a un compte, le proprietaire recoivent les liens Accepter / Refuser."""
     m = r.maison
     texte = message_hote(r)
-    corps = ("Nouvelle demande %s\nMaison : %s\nDu %s au %s (%d nuits), %d voyageurs\n%s, %s, %s\nTotal %d DT, acompte %d DT\n"
-             "Souhaite payer : %s par %s\n\n%s\n\n%s"
+    entete = "Réservation confirmée (instantanée) %s" if r.statut != "en_attente" else "Nouvelle demande %s"
+    corps = ((entete + "\nMaison : %s\nDu %s au %s (%d nuits), %d voyageurs\n%s, %s, %s\nTotal %d DT, acompte %d DT\n"
+             "Souhaite payer : %s par %s\n\n%s\n\n%s")
              % (r.numero, m.titre, r.arrivee, r.depart, r.nuits, r.voyageurs, r.nom, r.telephone, r.email, r.total, r.acompte,
                 "la totalité" if r.paiement_choix == "total" else "l'acompte", "D17/Flouci" if r.mode_paiement == "d17" else "virement",
                 r.message, texte))
-    envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Demande %s - %s" % (r.numero, m.titre), corps)
+    sujet = ("Réservation confirmée %s - %s" if r.statut != "en_attente" else "Demande %s - %s") % (r.numero, m.titre)
+    envoyer_courriel(g.parametres.notification_email or g.parametres.email, sujet, corps)
     if m.utilisateur_id and m.utilisateur and m.utilisateur.email and m.utilisateur.email != (g.parametres.notification_email or g.parametres.email):
-        envoyer_courriel(m.utilisateur.email, "%s - %s" % (traduire("hote_msg_sujet", "fr"), m.titre), texte)
+        envoyer_courriel(m.utilisateur.email, "%s - %s" % (traduire("hote_msg_confirmee_sujet" if r.statut != "en_attente" else "hote_msg_sujet", "fr"), m.titre), texte)
 
 
 @app.route("/hote/demande/<numero>/<jeton>/<decision>", methods=["GET", "POST"])
@@ -2610,6 +2626,8 @@ def hote_etape(maison_id, etape):
             m.proprietaire_whatsapp = (f.get("proprietaire_whatsapp") or "").strip()[:30]
             m.delai_reponse = (f.get("delai_reponse") or "quelques heures").strip()[:30]
             m.langues = ",".join(c for c in f.getlist("langues") if c in LANGUES_HOTE)
+            if (m.annulations_hote or 0) < 2:
+                m.reservation_instantanee = bool(f.get("reservation_instantanee"))
         elif etape == "verif":
             if manques_annonce(m):
                 flash(traduire("hote_incomplet", g.langue), "erreur")
@@ -3020,6 +3038,8 @@ def admin_maison_form(maison_id=None):
         if g.utilisateur.role == "admin":
             m.verification_json = json.dumps([v for v in f.getlist("verifications") if v in VERIFICATIONS])
         m.vedette = bool(f.get("vedette")) if g.utilisateur.role == "admin" else m.vedette
+        if g.utilisateur.role == "admin" or (m.annulations_hote or 0) < 2:
+            m.reservation_instantanee = bool(f.get("reservation_instantanee"))
         if g.utilisateur.role == "admin":
             m.actif = bool(f.get("actif"))
             if m.actif:
@@ -3212,7 +3232,20 @@ def admin_reservation(reservation_id):
     maison_visible_ou_404(r.maison_id)
     if request.method == "POST":
         action = request.form.get("action")
-        if action in STATUTS:
+        if action == "annulee_hote" and r.statut in STATUTS_BLOQUANTS + ("en_attente",):
+            m_ = r.maison
+            m_.annulations_hote = (m_.annulations_hote or 0) + 1
+            r.statut = "annulee"
+            r.modifie_le = datetime.utcnow()
+            r.note_interne = ((r.note_interne or "") + "\nAnnulée par l'hôte le %s (annulation n°%d de cet hôte)." % (date.today().isoformat(), m_.annulations_hote)).strip()
+            retire = False
+            if m_.annulations_hote >= 2 and m_.reservation_instantanee:
+                m_.reservation_instantanee = False
+                retire = True
+            db.session.commit()
+            prevenir_client(r, motif="annulee_hote")
+            flash("Réservation annulée par l'hôte, le client est prévenu." + (" C'est sa 2e annulation : la réservation instantanée lui est retirée, ses prochaines demandes passeront par acceptation." if retire else ""), "ok")
+        elif action in STATUTS:
             if action == "confirmee" and r.statut == "en_attente":
                 ok, conflit = confirmer_demande(r, par="l'équipe")
                 if ok:

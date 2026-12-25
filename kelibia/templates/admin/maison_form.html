@@ -19,6 +19,7 @@
       <label>Palette de l'illustration<select name="palette">{% for p in palettes %}<option value="{{ p }}" {% if m and m.palette == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
       <label class="case"><input type="checkbox" name="actif" {% if not m or m.actif %}checked{% endif %}> En ligne</label>
       {% if utilisateur.role == 'admin' %}<label class="case"><input type="checkbox" name="vedette" {% if m and m.vedette %}checked{% endif %}> Maison vedette (accueil)</label>{% endif %}
+      <label class="case"><input type="checkbox" name="reservation_instantanee" {% if (m and m.reservation_instantanee) or not m %}checked{% endif %}> ⚡ Réservation instantanée{% if m and m.annulations_hote %} <small>({{ m.annulations_hote }} annulation(s) de l'hôte)</small>{% endif %}</label>
     </div>
     <label>Accroche (français)<input name="accroche" maxlength="300" value="{{ m.accroche if m else '' }}"></label>
     <label>Accroche (arabe)<input name="accroche_ar" dir="rtl" maxlength="300" value="{{ m.accroche_ar if m else '' }}"></label>
