@@ -215,6 +215,7 @@ html.moment-nuit .recherche { background: rgba(22, 36, 58, .9); border-color: rg
 .popup-maison b { display: block; font-family: var(--serif); font-size: 17px; font-weight: 600; padding: 10px 12px 0; }
 .popup-maison p { margin: 3px 12px 6px; font-size: 13px; color: var(--encre-2); }
 .popup-maison small { display: block; padding: 0 12px; color: var(--encre-3); font-size: 12px; }
+.popup-maison .popup-plage { color: var(--mer); font-weight: 600; margin-top: 2px; }
 .popup-liens { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 12px; }
 .popup-liens .lien-maps { margin: 0; font-size: 13px; }
 .popup-dar .leaflet-popup-close-button { color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.6); font-size: 22px; padding: 4px 6px 0 0; }

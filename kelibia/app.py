@@ -1032,7 +1032,8 @@ PHOTOS_CREDITS = [
 def fiche_carte(m):
     """Ce que la vraie carte a besoin de savoir d'une maison."""
     return {"lat": m.lat, "lng": m.lng, "titre": m.titre_l(g.langue), "accroche": m.accroche_l(g.langue),
-            "prix": m.prix_base, "couchages": m.couchages, "plage": m.min_plage, "vedette": bool(m.vedette),
+            "prix": m.prix_base, "couchages": "%d %s" % (m.couchages, traduire("voyageurs", g.langue).lower()) if m.couchages else "",
+            "plage": m.trajet_court("plage", g.langue) or "", "vedette": bool(m.vedette),
             "image": m.image_url(), "url": url_for("fiche", slug=m.slug)}
 
 

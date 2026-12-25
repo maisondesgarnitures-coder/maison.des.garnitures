@@ -36,7 +36,7 @@
         (m.image ? "<a href=\"" + echapper(m.url) + "\"><img src=\"" + echapper(m.image) + "\" alt=\"\" loading=\"lazy\"></a>" : "") +
         "<b>" + echapper(m.titre) + "</b>" +
         "<p>" + echapper(m.accroche) + "</p>" +
-        "<small>" + echapper(m.prix) + " " + echapper(d.tnd) + " / " + echapper(d.nuit) + (m.couchages ? " · " + echapper(m.couchages) : "") + (m.plage ? " · ≈ " + echapper(m.plage) + " min" : "") + "</small>" +
+        "<small>" + echapper(m.prix) + " " + echapper(d.tnd) + " / " + echapper(d.nuit) + (m.couchages ? " · " + echapper(m.couchages) : "") + "</small>" + (m.plage ? "<small class=\"popup-plage\">" + echapper(m.plage) + "</small>" : "") +
         "<span class=\"popup-liens\"><a class=\"bouton bouton-plein bouton-petit\" href=\"" + echapper(m.url) + "\">" + echapper(d.voir) + "</a>" +
         "<a class=\"lien-maps\" href=\"" + dir + "\" target=\"_blank\" rel=\"noopener\">" + echapper(d.itineraire) + " ↗</a></span></div>",
         { maxWidth: 280, minWidth: 220, className: "popup-dar" });

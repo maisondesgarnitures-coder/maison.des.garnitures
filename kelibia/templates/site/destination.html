@@ -40,53 +40,6 @@
   {% if d.legende_l(langue) %}<p class="hero-photo-legende">{{ d.legende_l(langue) }}</p>{% endif %}
 </section>
 
-{% if d.liste_vitrine or d.texte_l(langue) %}
-<section class="section section-ete">
-  <div class="ete-entete">
-    <p class="surtitre">{{ t('ete_sur') }}</p>
-    <h2 class="section-titre">{{ d.accroche_l(langue) or t('ete_titre') }}</h2>
-    {% if d.texte_l(langue) %}<p class="section-texte">{{ d.texte_l(langue) }}</p>{% endif %}
-  </div>
-  {% if d.liste_vitrine %}
-  <div class="ete">
-    {% for c in d.liste_vitrine %}
-    <a class="ete-carte" href="{{ lien_vitrine(d, c) }}">
-      {% if c.photo %}<img src="{{ url_for('static', filename='img/' + c.photo) if '/' in c.photo else url_for('static', filename='img/destinations/' + c.photo) }}" alt="{{ vitrine_l(c, 'titre') }}" width="900" height="1100" loading="lazy">{% else %}<span class="ete-vide" aria-hidden="true"></span>{% endif %}
-      <span class="ete-legende"><b>{{ vitrine_l(c, 'titre') }}</b><span>{{ vitrine_l(c, 'texte') }}</span>{% if vitrine_l(c, 'lien') %}<i>{{ vitrine_l(c, 'lien') }} →</i>{% endif %}</span>
-    </a>
-    {% endfor %}
-  </div>
-  {% endif %}
-</section>
-{% endif %}
-
-{% if adresses %}
-<section class="section section-adresses" id="decouvrir">
-  <div class="section-entete">
-    <div><h2 class="section-titre">{{ t('decouvrir_titre') | format(d.nom_l(langue)) }}</h2><p class="section-texte">{{ t('decouvrir_texte') }}</p></div>
-  </div>
-  <nav class="adresses-onglets" aria-label="{{ t('decouvrir_titre') | format(d.nom_l(langue)) }}">
-    {% for cat, liste in adresses %}<a href="#adresses-{{ cat }}" class="adresse-onglet adresse-onglet-{{ cat }}">{{ t('cat_' + cat) }} <small>{{ liste | length }}</small></a>{% endfor %}
-  </nav>
-  {% for cat, liste in adresses %}
-  <div class="adresses-groupe" id="adresses-{{ cat }}">
-    <h3 class="adresses-titre"><span class="adresse-ico adresse-ico-{{ cat }}" aria-hidden="true"></span>{{ t('cat_' + cat) }}</h3>
-    <div class="adresses-defile">
-      {% for a, km in liste %}
-      <article class="adresse">
-        <b>{{ a.nom_l(langue) }}</b>
-        {% if a.detail_texte() %}<span class="adresse-detail">{{ a.detail_texte() }}</span>{% endif %}
-        {% if km is not none %}<span class="adresse-km">{{ t('du_centre') | format((km * 1000) | round | int ~ ' m' if km < 1 else km_texte(km, langue) ~ ' km') }}</span>{% endif %}
-        <span class="adresse-liens"><a href="{{ a.lien_google() }}" target="_blank" rel="noopener">{{ t('voir_google') }} ↗</a>{% if a.telephone %} · <a href="tel:{{ a.telephone | replace(' ', '') }}">{{ t('appeler') }}</a>{% endif %}{% if a.site_web %} · <a href="{{ a.site_web }}" target="_blank" rel="noopener nofollow">{{ t('site_web') }}</a>{% endif %}</span>
-      </article>
-      {% endfor %}
-    </div>
-  </div>
-  {% endfor %}
-  <p class="aide">{{ t('adresses_source') }}</p>
-</section>
-{% endif %}
-
 <section class="section section-cote">
   <div class="section-entete">
     <div><h2 class="section-titre">{{ t('section_cote') }}</h2><p class="section-texte">{{ t('section_cote_texte') }}</p></div>
@@ -116,6 +69,26 @@
 </section>
 {% endif %}
 
+{% if d.liste_vitrine or d.texte_l(langue) %}
+<section class="section section-ete">
+  <div class="ete-entete">
+    <p class="surtitre">{{ t('ete_sur') }}</p>
+    <h2 class="section-titre">{{ d.accroche_l(langue) or t('ete_titre') }}</h2>
+    {% if d.texte_l(langue) %}<p class="section-texte">{{ d.texte_l(langue) }}</p>{% endif %}
+  </div>
+  {% if d.liste_vitrine %}
+  <div class="ete">
+    {% for c in d.liste_vitrine %}
+    <a class="ete-carte" href="{{ lien_vitrine(d, c) }}">
+      {% if c.photo %}<img src="{{ url_for('static', filename='img/' + c.photo) if '/' in c.photo else url_for('static', filename='img/destinations/' + c.photo) }}" alt="{{ vitrine_l(c, 'titre') }}" width="900" height="1100" loading="lazy">{% else %}<span class="ete-vide" aria-hidden="true"></span>{% endif %}
+      <span class="ete-legende"><b>{{ vitrine_l(c, 'titre') }}</b><span>{{ vitrine_l(c, 'texte') }}</span>{% if vitrine_l(c, 'lien') %}<i>{{ vitrine_l(c, 'lien') }} →</i>{% endif %}</span>
+    </a>
+    {% endfor %}
+  </div>
+  {% endif %}
+</section>
+{% endif %}
+
 {% if quartiers %}
 <section class="section">
   <h2 class="section-titre">{{ t('quartiers_titre') }}</h2>
@@ -129,6 +102,33 @@
     </a>
     {% endfor %}
   </div>
+</section>
+{% endif %}
+
+{% if adresses %}
+<section class="section section-adresses" id="decouvrir">
+  <div class="section-entete">
+    <div><h2 class="section-titre">{{ t('decouvrir_titre') | format(d.nom_l(langue)) }}</h2><p class="section-texte">{{ t('decouvrir_texte') }}</p></div>
+  </div>
+  <nav class="adresses-onglets" aria-label="{{ t('decouvrir_titre') | format(d.nom_l(langue)) }}">
+    {% for cat, liste in adresses %}<a href="#adresses-{{ cat }}" class="adresse-onglet adresse-onglet-{{ cat }}">{{ t('cat_' + cat) }} <small>{{ liste | length }}</small></a>{% endfor %}
+  </nav>
+  {% for cat, liste in adresses %}
+  <div class="adresses-groupe" id="adresses-{{ cat }}">
+    <h3 class="adresses-titre"><span class="adresse-ico adresse-ico-{{ cat }}" aria-hidden="true"></span>{{ t('cat_' + cat) }}</h3>
+    <div class="adresses-defile">
+      {% for a, km in liste %}
+      <article class="adresse">
+        <b>{{ a.nom_l(langue) }}</b>
+        {% if a.detail_texte() %}<span class="adresse-detail">{{ a.detail_texte() }}</span>{% endif %}
+        {% if km is not none %}<span class="adresse-km">{{ t('du_centre') | format((km * 1000) | round | int ~ ' m' if km < 1 else km_texte(km, langue) ~ ' km') }}</span>{% endif %}
+        <span class="adresse-liens"><a href="{{ a.lien_google() }}" target="_blank" rel="noopener">{{ t('voir_google') }} ↗</a>{% if a.telephone %} · <a href="tel:{{ a.telephone | replace(' ', '') }}">{{ t('appeler') }}</a>{% endif %}{% if a.site_web %} · <a href="{{ a.site_web }}" target="_blank" rel="noopener nofollow">{{ t('site_web') }}</a>{% endif %}</span>
+      </article>
+      {% endfor %}
+    </div>
+  </div>
+  {% endfor %}
+  <p class="aide">{{ t('adresses_source') }}</p>
 </section>
 {% endif %}
 
