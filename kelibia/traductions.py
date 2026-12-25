@@ -90,7 +90,7 @@ TEXTES = {
     "carte_plan": ("Plan", "خريطة", "Map"),
     "carte_satellite": ("Satellite", "قمر صناعي", "Satellite"),
     "carte_google": ("Ouvrir dans Google Maps", "فتح في خرائط غوغل", "Open in Google Maps"),
-    "carte_itineraire": ("Itinéraire", "الاتجاهات", "Directions"),
+    "carte_itineraire": ("Itinéraire vers la maison", "الطريق إلى المنزل", "Directions to the house"),
     "carte_legende": ("Chaque étiquette est une maison, au prix de la nuit. Touchez-la pour la voir, ou lancez l'itinéraire dans Google Maps.",
                       "كل بطاقة هي بيت بسعر الليلة. المسها لرؤيته أو افتح الاتجاهات في خرائط غوغل.",
                       "Each label is a house, with its nightly price. Tap it to see it, or open directions in Google Maps."),
