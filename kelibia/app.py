@@ -743,10 +743,17 @@ class Adresse(db.Model):
     destination = db.relationship("Destination", backref=db.backref("adresses", cascade="all, delete-orphan"))
 
     def nom_l(self, langue):
-        return (getattr(self, "nom_" + langue, "") or self.nom) if langue != "fr" else self.nom
+        if langue == "ar":
+            return self.nom_ar or self.nom
+        if langue == "en" and self.nom_en:
+            return self.nom_en
+        if re.search(r"[\u0600-\u06FF]", self.nom or "") and (self.nom_en or ""):  # nom arabe seulement : on prefere l'ecriture latine
+            return self.nom_en
+        return self.nom
 
     def detail_texte(self):
-        return (self.detail or "").replace(";", ", ").replace("_", " ")
+        d = (self.detail or "").replace(";", ", ").replace("_", " ")
+        return "" if d in ("restaurant", "cafe", "fast food", "attraction", "yes") else d
 
     def lien_google(self):
         ville = self.destination.nom if self.destination else "Tunisie"
