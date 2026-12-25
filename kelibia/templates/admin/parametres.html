@@ -21,6 +21,15 @@
   <div class="grille-champs"><label>Annulation gratuite jusqu'à (jours avant l'arrivée)<input type="number" name="annulation_jours" min="0" max="90" value="{{ p.annulation_jours }}"></label><label>Délai de paiement après confirmation (heures)<input type="number" name="delai_paiement_h" min="1" max="240" value="{{ p.delai_paiement_h }}"></label><label>Délai de réponse de l'hôte (heures)<input type="number" name="delai_reponse_h" min="1" max="168" value="{{ p.delai_reponse_h }}"></label><label>Réservation instantanée : délai pour payer (minutes)<input type="number" name="delai_instantane_min" min="5" max="1440" value="{{ p.delai_instantane_min }}"></label></div>
   <label>RIB pour l'acompte<input name="rib" value="{{ p.rib }}"></label>
   <label>Numéro D17 / Flouci<input name="d17" value="{{ p.d17 }}"></label>
+  <h3 class="sous-titre">Paiement par carte bancaire</h3>
+  <p class="aide">Pour encaisser Visa, Mastercard, cartes tunisiennes et e-DINAR directement sur le site, il faut un compte chez une passerelle de paiement tunisienne (gratuit à ouvrir, commission d'environ 1,5 à 3 % par paiement, patente ou registre de commerce et RIB demandés) : <a href="https://konnect.network" target="_blank" rel="noopener">Konnect</a> (recommandé : cartes, e-DINAR et Flouci) ou <a href="https://www.paymee.tn" target="_blank" rel="noopener">Paymee</a>. Une fois le compte ouvert, collez la clé API ci-dessous. Laissez « Mode test » coché pour essayer sans vrai débit, puis décochez quand la passerelle a validé votre compte.</p>
+  <div class="grille-champs">
+    <label>Passerelle<select name="paiement_fournisseur"><option value="" {% if not p.paiement_fournisseur %}selected{% endif %}>Désactivé (virement et D17 seulement)</option>{% for cle, f in FOURNISSEURS_PAIEMENT.items() %}<option value="{{ cle }}" {% if p.paiement_fournisseur == cle %}selected{% endif %}>{{ f.nom }} — {{ f.moyens }}</option>{% endfor %}</select></label>
+    <label>Clé API<input name="paiement_cle" value="{{ p.paiement_cle }}" autocomplete="off"></label>
+    <label>Identifiant du portefeuille (Konnect, « receiverWalletId »)<input name="paiement_wallet" value="{{ p.paiement_wallet }}"></label>
+  </div>
+  <label class="case"><input type="checkbox" name="paiement_test" {% if p.paiement_test %}checked{% endif %}> Mode test (bac à sable de la passerelle, aucun vrai débit)</label>
+  {% if p.paiement_fournisseur %}<p class="aide">Adresse de notification (webhook) à indiquer chez {{ FOURNISSEURS_PAIEMENT[p.paiement_fournisseur].nom }} si elle est demandée : <code>{{ racine }}/api/paiement/{{ p.paiement_fournisseur }}</code></p>{% endif %}
   <label>Google Analytics (G-…)<input name="google_analytics_id" value="{{ p.google_analytics_id }}"></label>
   <label>Pixel Meta<input name="pixel_meta_id" value="{{ p.pixel_meta_id }}"></label>
   <button class="bouton">Enregistrer</button>

@@ -960,3 +960,7 @@ html[dir="rtl"] .pourquoi li { padding-left: 0; padding-right: 22px; } html[dir=
 .champ-case { display: flex; align-items: center; gap: 8px; align-self: end; padding-bottom: 10px; font-weight: 600; color: #0d5f93; }
 .compte-a-rebours { font-variant-numeric: tabular-nums; font-size: 1.25em; color: #0d5f93; }
 .paiement-urgent .compte-a-rebours, .paiement-echu { color: #b42318; }
+.payer-carte { margin: 10px 0 14px; } .payer-carte small { display: block; margin-top: 6px; color: var(--encre-2); }
+.ou-autrement { display: flex; align-items: center; gap: 12px; color: var(--encre-2); font-size: 13px; margin: 8px 0; }
+.ou-autrement::before, .ou-autrement::after { content: ""; flex: 1; border-top: 1px solid var(--trait); }
+.ico-carte { -webkit-mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="4" y="9" width="32" height="22" rx="3" fill="none" stroke="black" stroke-width="2.5"/><path d="M4 16h32" stroke="black" stroke-width="4"/><path d="M9 25h8" stroke="black" stroke-width="2.5" stroke-linecap="round"/></svg>'); mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="4" y="9" width="32" height="22" rx="3" fill="none" stroke="black" stroke-width="2.5"/><path d="M4 16h32" stroke="black" stroke-width="4"/><path d="M9 25h8" stroke="black" stroke-width="2.5" stroke-linecap="round"/></svg>'); }

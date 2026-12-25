@@ -24,6 +24,14 @@
           {% if r.paiement_echu %}<p class="paiement-montant paiement-echu">{{ t('delai_depasse') }}</p>
           {% elif r.paiement_avant %}<p class="paiement-montant" data-compte-a-rebours="{{ r.paiement_avant.isoformat() }}Z" data-expire="{{ t('delai_depasse') }}">{{ t('payer_dans') | format(prix(r.a_payer)) }} <b class="compte-a-rebours">…</b></p>
           {% else %}<p class="paiement-montant">{{ t('payer_maintenant') | format(prix(r.a_payer), date_l(r.limite_paiement(parametres.delai_paiement_h).date(), true)) }}</p>{% endif %}
+          {% if peut_agir and paiement_en_ligne_actif() and not r.paiement_declare_le and not r.paiement_echu %}
+          <form method="post" action="{{ url_for('demande_payer_en_ligne', numero=r.numero) }}" class="payer-carte">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <button class="bouton bouton-plein bouton-large" type="submit">💳 {{ t('payer_par_carte') }} · {{ prix(r.a_payer) }} {{ t('tnd') }}</button>
+            <small>{{ t('payer_par_carte_d') }}{% if parametres.paiement_test %} {{ t('paiement_test_avis') }}{% endif %}</small>
+          </form>
+          <p class="ou-autrement"><span>{{ t('ou_autrement') }}</span></p>
+          {% endif %}
           <dl class="paiement-moyens">
             {% if parametres.rib %}<div class="{{ 'prefere' if r.mode_paiement == 'virement' }}"><dt>{{ t('virement') }}</dt><dd><code>{{ parametres.rib }}</code></dd></div>{% endif %}
             {% if parametres.d17 %}<div class="{{ 'prefere' if r.mode_paiement == 'd17' }}"><dt>{{ t('d17_flouci') }}</dt><dd><code>{{ parametres.d17 }}</code></dd></div>{% endif %}

@@ -157,6 +157,11 @@ class Parametres(db.Model):
     acompte_pct = db.Column(db.Integer, default=ACOMPTE_PCT)
     rib = db.Column(db.String(200), default="")
     d17 = db.Column(db.String(60), default="")
+    # Paiement par carte bancaire en ligne (Visa, Mastercard, cartes tunisiennes, e-DINAR, Flouci) via une passerelle tunisienne
+    paiement_fournisseur = db.Column(db.String(20), default="")   # "" (desactive) | konnect | paymee
+    paiement_cle = db.Column(db.String(200), default="")          # cle API donnee par la passerelle
+    paiement_wallet = db.Column(db.String(100), default="")       # Konnect : identifiant du portefeuille receveur
+    paiement_test = db.Column(db.Boolean, default=True)           # bac a sable (aucun vrai debit) tant que le compte n'est pas valide
     notification_email = db.Column(db.String(120), default="")
     google_analytics_id = db.Column(db.String(40), default="")
     pixel_meta_id = db.Column(db.String(40), default="")
@@ -637,6 +642,7 @@ class Reservation(db.Model):
     paiement_declare_le = db.Column(db.DateTime, nullable=True)
     paiement_avant = db.Column(db.DateTime, nullable=True)   # date limite pour declarer le paiement ; passee, les dates sont liberees
     paiement_reference = db.Column(db.String(120), default="")
+    paiement_en_ligne_ref = db.Column(db.String(120), default="")   # reference de la session de paiement par carte en cours
     preuve = db.Column(db.String(200), default="")
     confirmee_le = db.Column(db.DateTime, nullable=True)
     commission_pct = db.Column(db.Integer, nullable=True)        # figee a la creation, sinon celle des parametres
@@ -1155,7 +1161,7 @@ def injecter():
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
-                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp,
+                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp, paiement_en_ligne_actif=paiement_en_ligne_actif, FOURNISSEURS_PAIEMENT=FOURNISSEURS_PAIEMENT,
                 STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE,
                 GROUPES_EQUIPEMENTS=donnees.GROUPES_EQUIPEMENTS, EQUIPEMENTS_ATTENDUS=donnees.EQUIPEMENTS_ATTENDUS, REGLES_MAISON=REGLES_MAISON, VERIFICATIONS=VERIFICATIONS,
                 LANGUES_HOTE=LANGUES_HOTE, CRITERES_AVIS=CRITERES_AVIS, piece_l=piece_l, lits_l=lits_l,
@@ -1260,8 +1266,9 @@ def migrer():
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
-        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10"},
-        "reservation": {"paiement_avant": "DATETIME", "paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
+        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10",
+                       "paiement_fournisseur": "VARCHAR(20) DEFAULT ''", "paiement_cle": "VARCHAR(200) DEFAULT ''", "paiement_wallet": "VARCHAR(100) DEFAULT ''", "paiement_test": "BOOLEAN DEFAULT 1"},
+        "reservation": {"paiement_avant": "DATETIME", "paiement_en_ligne_ref": "VARCHAR(120) DEFAULT ''", "paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
                         "preuve": "VARCHAR(200) DEFAULT ''", "confirmee_le": "TIMESTAMP",
                         "commission_pct": "INTEGER", "versement_montant": "INTEGER", "versement_le": "TIMESTAMP",
@@ -1616,7 +1623,7 @@ def reserver(slug):
                             email=email, message=(request.form.get("message") or "").strip()[:2000],
                             langue=g.langue, total=devis["total"], acompte=devis["acompte"],
                             paiement_choix="total" if request.form.get("paiement_choix") == "total" else "acompte",
-                            mode_paiement="d17" if request.form.get("mode_paiement") == "d17" else "virement",
+                            mode_paiement=request.form.get("mode_paiement") if request.form.get("mode_paiement") in ("d17", "carte") else "virement",
                             commission_pct=g.parametres.commission)
             db.session.add(r)
             db.session.commit()
@@ -1654,6 +1661,156 @@ def demande_du_client(numero):
     return r
 
 
+# ---------------------------------------------------------------------------
+# Paiement par carte bancaire : Konnect (konnect.network) ou Paymee (paymee.tn), les passerelles
+# tunisiennes. Le site cree une session de paiement, envoie le client sur la page securisee de la
+# passerelle, puis celle-ci nous rappelle (webhook) et le client revient : la reservation passe
+# « Paiement recu » sans intervention. Aucune donnee de carte ne transite par le site.
+# ---------------------------------------------------------------------------
+FOURNISSEURS_PAIEMENT = {
+    "konnect": {"nom": "Konnect", "prod": "https://api.konnect.network/api/v2", "test": "https://api.preprod.konnect.network/api/v2",
+                "inscription": "https://konnect.network", "moyens": "Visa, Mastercard, cartes bancaires tunisiennes, e-DINAR, Flouci/Konnect"},
+    "paymee": {"nom": "Paymee", "prod": "https://app.paymee.tn/api/v2", "test": "https://sandbox.paymee.tn/api/v2",
+               "inscription": "https://www.paymee.tn", "moyens": "Visa, Mastercard, cartes bancaires tunisiennes"},
+}
+NOMS_MODES_PAIEMENT = {"virement": "virement", "d17": "D17/Flouci", "carte": "carte bancaire"}
+
+
+def paiement_en_ligne_actif(p=None):
+    p = p or getattr(g, "parametres", None) or Parametres.query.first()
+    return bool(p and p.paiement_fournisseur in FOURNISSEURS_PAIEMENT and p.paiement_cle)
+
+
+def appel_api_paiement(url, entetes, corps=None, methode=None):
+    """Un appel HTTP JSON vers la passerelle (isole pour les tests)."""
+    donnees = json.dumps(corps).encode("utf-8") if corps is not None else None
+    req = Request(url, data=donnees, method=methode or ("POST" if donnees else "GET"),
+                  headers=dict({"Content-Type": "application/json", "Accept": "application/json"}, **entetes))
+    with urlopen(req, timeout=25) as rep:
+        return json.loads(rep.read().decode("utf-8") or "{}")
+
+
+def creer_paiement_en_ligne(r):
+    """Cree la session de paiement chez la passerelle et retourne (url_de_paiement, reference)."""
+    p = g.parametres
+    f = FOURNISSEURS_PAIEMENT[p.paiement_fournisseur]
+    base = f["test"] if p.paiement_test else f["prod"]
+    racine = racine_site()
+    retour = racine + url_for("paiement_retour", numero=r.numero)
+    prenom, _, nom = (r.nom or "Client").strip().partition(" ")
+    if p.paiement_fournisseur == "konnect":
+        rep = appel_api_paiement(base + "/payments/init-payment", {"x-api-key": p.paiement_cle}, {
+            "receiverWalletId": p.paiement_wallet, "token": "TND", "amount": int(round(r.a_payer * 1000)), "type": "immediate",
+            "description": "%s %s - %s" % (p.nom_site, r.numero, r.maison.titre), "lifespan": 30, "checkoutForm": False,
+            "acceptedPaymentMethods": ["bank_card", "wallet", "e-DINAR"], "addPaymentFeesToAmount": False,
+            "firstName": prenom[:50], "lastName": (nom or "-")[:50], "phoneNumber": r.telephone[:20], "email": r.email or "",
+            "orderId": r.numero, "webhook": racine + url_for("paiement_webhook", fournisseur="konnect"), "silentWebhook": True,
+            "successUrl": retour, "failUrl": retour + "?echec=1", "theme": "light"})
+        return rep["payUrl"], rep["paymentRef"]
+    rep = appel_api_paiement(base + "/payments/create", {"Authorization": "Token " + p.paiement_cle}, {
+        "amount": float(r.a_payer), "note": "%s %s" % (p.nom_site, r.numero), "first_name": prenom[:50], "last_name": (nom or "-")[:50],
+        "email": r.email or "client@%s" % (request.host.split(":")[0] if request else "dartounes.tn"), "phone": r.telephone[:20],
+        "return_url": retour, "cancel_url": retour + "?echec=1", "webhook_url": racine + url_for("paiement_webhook", fournisseur="paymee"),
+        "order_id": r.numero})
+    if not rep.get("status"):
+        raise RuntimeError(rep.get("message") or "Paymee : refus")
+    return rep["data"]["payment_url"], rep["data"]["token"]
+
+
+def verifier_paiement_en_ligne(r):
+    """Demande a la passerelle si la session de paiement de r est reglee. Retourne True/False."""
+    p = g.parametres
+    f = FOURNISSEURS_PAIEMENT[p.paiement_fournisseur]
+    base = f["test"] if p.paiement_test else f["prod"]
+    if not r.paiement_en_ligne_ref:
+        return False
+    if p.paiement_fournisseur == "konnect":
+        rep = appel_api_paiement(base + "/payments/" + r.paiement_en_ligne_ref, {"x-api-key": p.paiement_cle})
+        return (rep.get("payment") or {}).get("status") == "completed"
+    rep = appel_api_paiement(base + "/payments/" + r.paiement_en_ligne_ref + "/check", {"Authorization": "Token " + p.paiement_cle})
+    return bool(rep.get("status")) and bool((rep.get("data") or {}).get("payment_status"))
+
+
+def enregistrer_paiement_carte(r):
+    """La passerelle confirme : paiement recu, sejour garanti, hote et client prevenus."""
+    if r.statut in ("acompte", "terminee"):
+        return
+    maintenant = datetime.utcnow()
+    r.statut = "acompte"
+    r.mode_paiement = "carte"
+    r.paiement_declare_le = r.paiement_declare_le or maintenant
+    r.paiement_reference = ("Carte %s" % r.paiement_en_ligne_ref)[:120]
+    r.modifie_le = maintenant
+    r.note_interne = ((r.note_interne or "") + "\nPaiement par carte confirmé par %s le %s (réf. %s)."
+                      % (FOURNISSEURS_PAIEMENT.get(g.parametres.paiement_fournisseur, {}).get("nom", "la passerelle"), maintenant.strftime("%Y-%m-%d %H:%M"), r.paiement_en_ligne_ref)).strip()
+    db.session.commit()
+    prevenir_client(r)
+    envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Paiement carte reçu %s - %s" % (r.numero, r.maison.titre),
+                     "%s a payé %d DT par carte bancaire pour %s (%s -> %s). Référence : %s. La réservation est passée en « Paiement reçu »."
+                     % (r.nom, r.a_payer, r.maison.titre, r.arrivee, r.depart, r.paiement_en_ligne_ref))
+
+
+@app.route("/demande/<numero>/payer-en-ligne", methods=["POST"])
+def demande_payer_en_ligne(numero):
+    r = demande_du_client(numero)
+    if r.statut != "confirmee" or not paiement_en_ligne_actif():
+        return redirect(url_for("confirmation", numero=r.numero))
+    try:
+        url_paiement, ref = creer_paiement_en_ligne(r)
+    except Exception as e:
+        app.logger.warning("Paiement en ligne impossible pour %s : %s", r.numero, e)
+        flash(traduire("carte_indisponible", g.langue), "erreur")
+        return redirect(url_for("confirmation", numero=r.numero))
+    r.paiement_en_ligne_ref = ref[:120]
+    r.mode_paiement = "carte"
+    r.modifie_le = datetime.utcnow()
+    db.session.commit()
+    return redirect(url_paiement)
+
+
+@app.route("/paiement/retour/<numero>")
+def paiement_retour(numero):
+    """Le client revient de la page de la passerelle : on verifie aupres d'elle, jamais sur la seule parole de l'URL."""
+    r = Reservation.query.filter_by(numero=numero).first_or_404()
+    session.setdefault("mes_demandes", [])
+    if numero not in session["mes_demandes"]:
+        session["mes_demandes"] = (session["mes_demandes"] + [numero])[-10:]
+    if r.statut == "confirmee" and paiement_en_ligne_actif():
+        try:
+            if verifier_paiement_en_ligne(r):
+                enregistrer_paiement_carte(r)
+                flash(traduire("carte_reussie", g.langue), "ok")
+            elif request.args.get("echec"):
+                flash(traduire("carte_echec", g.langue), "erreur")
+            else:
+                flash(traduire("carte_en_cours", g.langue), "ok")
+        except Exception as e:
+            app.logger.warning("Verification paiement %s : %s", numero, e)
+            flash(traduire("carte_en_cours", g.langue), "ok")
+    return redirect(url_for("confirmation", numero=r.numero))
+
+
+@app.route("/api/paiement/<fournisseur>", methods=["GET", "POST"])
+def paiement_webhook(fournisseur):
+    """Appele par la passerelle quand un paiement aboutit. On retrouve la reservation par la reference
+    et l'on reverifie aupres de la passerelle avant d'y croire."""
+    if fournisseur not in FOURNISSEURS_PAIEMENT or not paiement_en_ligne_actif():
+        abort(404)
+    corps = request.get_json(silent=True) or {}
+    ref = request.args.get("payment_ref") or corps.get("token") or corps.get("payment_ref") or ""
+    numero = corps.get("order_id") or ""
+    r = (Reservation.query.filter_by(paiement_en_ligne_ref=ref).first() if ref else None) or (Reservation.query.filter_by(numero=numero).first() if numero else None)
+    if not r:
+        return jsonify(ok=False), 404
+    try:
+        if r.statut == "confirmee" and verifier_paiement_en_ligne(r):
+            enregistrer_paiement_carte(r)
+    except Exception as e:
+        app.logger.warning("Webhook paiement %s : %s", fournisseur, e)
+        return jsonify(ok=False), 502
+    return jsonify(ok=True, statut=r.statut)
+
+
 @app.route("/demande/<numero>/paiement", methods=["POST"])
 def demande_paiement(numero):
     """Le client dit qu'il a paye : reference et, s'il veut, la photo du recu."""
@@ -1674,7 +1831,7 @@ def demande_paiement(numero):
     db.session.commit()
     envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Paiement déclaré %s - %s" % (r.numero, r.maison.titre),
                      "%s dit avoir payé %d DT (%s) pour la demande %s.\nRéférence : %s\nPreuve jointe : %s\n\nÀ vérifier puis passer en « Acompte reçu » dans l'administration."
-                     % (r.nom, r.a_payer, "D17/Flouci" if r.mode_paiement == "d17" else "virement", r.numero, r.paiement_reference or "-", "oui" if r.preuve else "non"))
+                     % (r.nom, r.a_payer, NOMS_MODES_PAIEMENT.get(r.mode_paiement, "virement"), r.numero, r.paiement_reference or "-", "oui" if r.preuve else "non"))
     flash(traduire("paiement_declare_merci", g.langue), "ok")
     return redirect(url_for("confirmation", numero=r.numero))
 
@@ -1964,7 +2121,7 @@ def prevenir_hote(r):
     corps = ((entete + "\nMaison : %s\nDu %s au %s (%d nuits), %d voyageurs\n%s, %s, %s\nTotal %d DT, acompte %d DT\n"
              "Souhaite payer : %s par %s\n\n%s\n\n%s")
              % (r.numero, m.titre, r.arrivee, r.depart, r.nuits, r.voyageurs, r.nom, r.telephone, r.email, r.total, r.acompte,
-                "la totalité" if r.paiement_choix == "total" else "l'acompte", "D17/Flouci" if r.mode_paiement == "d17" else "virement",
+                "la totalité" if r.paiement_choix == "total" else "l'acompte", NOMS_MODES_PAIEMENT.get(r.mode_paiement, "virement"),
                 r.message, texte))
     sujet = ("Réservation confirmée %s - %s" if r.statut != "en_attente" else "Demande %s - %s") % (r.numero, m.titre)
     envoyer_courriel(g.parametres.notification_email or g.parametres.email, sujet, corps)
@@ -3674,8 +3831,10 @@ def admin_parametres():
                 return redirect(url_for("admin_parametres"))
         elif g.utilisateur.role == "admin":
             for champ in ("nom_site", "sous_titre", "sous_titre_ar", "url_site", "whatsapp", "telephone", "email", "adresse", "instagram", "facebook", "rib", "d17",
-                          "notification_email", "google_analytics_id", "pixel_meta_id"):
+                          "notification_email", "google_analytics_id", "pixel_meta_id", "paiement_cle", "paiement_wallet"):
                 setattr(p, champ, (request.form.get(champ) or "").strip())
+            p.paiement_fournisseur = request.form.get("paiement_fournisseur") if request.form.get("paiement_fournisseur") in FOURNISSEURS_PAIEMENT else ""
+            p.paiement_test = bool(request.form.get("paiement_test"))
             p.commission = max(0, min(100, entier(request.form.get("commission"), 12)))
             p.acompte_pct = max(0, min(100, entier(request.form.get("acompte_pct"), 30)))
             p.annulation_jours = max(0, min(90, entier(request.form.get("annulation_jours"), 7)))
@@ -3685,7 +3844,7 @@ def admin_parametres():
             db.session.commit()
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))
-    return render_template("admin/parametres.html", p=p, erreur=erreur)
+    return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site())
 
 
 def cle_proprietaire(m):

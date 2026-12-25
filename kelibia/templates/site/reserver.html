@@ -38,7 +38,8 @@
     <section class="confirmer-bloc">
       <h2>{{ t('moyen_paiement') }}</h2>
       <div class="choix-pile">
-        <label class="choix choix-paiement"><input type="radio" name="mode_paiement" value="virement" {% if form.get('mode_paiement', 'virement') != 'd17' %}checked{% endif %}><i class="ico-paiement ico-banque"></i><div><b>{{ t('virement') }}</b><span>{{ t('virement_d') }}</span></div></label>
+        {% if paiement_en_ligne_actif() %}<label class="choix choix-paiement"><input type="radio" name="mode_paiement" value="carte" {% if form.get('mode_paiement', 'carte') == 'carte' %}checked{% endif %}><i class="ico-paiement ico-carte"></i><div><b>{{ t('carte_bancaire') }}</b><span>{{ t('carte_d') }}</span></div></label>{% endif %}
+        <label class="choix choix-paiement"><input type="radio" name="mode_paiement" value="virement" {% if form.get('mode_paiement', 'carte' if paiement_en_ligne_actif() else 'virement') == 'virement' %}checked{% endif %}><i class="ico-paiement ico-banque"></i><div><b>{{ t('virement') }}</b><span>{{ t('virement_d') }}</span></div></label>
         <label class="choix choix-paiement"><input type="radio" name="mode_paiement" value="d17" {% if form.get('mode_paiement') == 'd17' %}checked{% endif %}><i class="ico-paiement ico-mobile"></i><div><b>{{ t('d17_flouci') }}</b><span>{{ t('d17_d') }}</span></div></label>
       </div>
     </section>
