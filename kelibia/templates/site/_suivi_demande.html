@@ -6,8 +6,13 @@
     <div>
       <small>{{ r.maison.quartier.nom_l(langue) if r.maison.quartier }} · <span class="numero">{{ r.numero }}</span></small>
       <b>{{ r.maison.titre_l(langue) }}</b>
+      {% if r.maison.annuelle %}
+      <p>{{ t('mode_annee') }} · {{ t('date_entree') }} : {{ date_l(r.arrivee, true) }}</p>
+      <p>{{ t('frais_service') }} : <b>{{ prix(r.a_payer) }} {{ t('tnd') }}</b> · {{ t('loyer_au_proprietaire') }} : <b>{{ prix(r.maison.prix_mois or r.maison.prix_base) }} {{ t('tnd') }}</b></p>
+      {% else %}
       <p>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }} · {{ r.nuits }} {{ t('nuits') }} · {{ r.voyageurs }} {{ t('voyageur_s') }}</p>
       <p>{{ t('total_court') }} : <b>{{ prix(r.total) }} {{ t('tnd') }}</b> · {{ t('a_payer_apres') }} : <b>{{ prix(r.a_payer) }} {{ t('tnd') }}</b>{% if r.solde_arrivee %} · {{ t('solde') }} : <b>{{ prix(r.solde_arrivee) }} {{ t('tnd') }}</b>{% endif %}</p>
+      {% endif %}
       <p class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</p>
     </div>
   </div>

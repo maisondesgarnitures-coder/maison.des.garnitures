@@ -172,6 +172,7 @@ class Parametres(db.Model):
     delai_paiement_h = db.Column(db.Integer, default=48)  # heures pour regler apres confirmation
     delai_reponse_h = db.Column(db.Integer, default=24)   # heures laissees a l'hote pour repondre a une demande
     delai_instantane_min = db.Column(db.Integer, default=10)  # minutes laissees au client pour regler apres une reservation instantanee
+    frais_annee_pct = db.Column(db.Integer, default=50)  # location a l'annee : frais du site, en % du loyer mensuel, percus une seule fois
 
 
 class Utilisateur(db.Model):
@@ -375,6 +376,10 @@ class Maison(db.Model):
     # Periode de location : beaucoup d'hotes ne louent que l'ete. dispo_debut / dispo_fin bornent la
     # premiere et la derniere nuit possibles ; saison_debut / saison_fin ("MM-JJ") decrivent une saison
     # qui revient chaque annee (ex. 06-15 -> 09-15). Vides : toute l'annee.
+    # Mode de location : "nuit" (vacances, prix par nuit) ou "annee" (location longue duree, loyer mensuel ;
+    # le site percoit une seule fois des frais egaux a une part du loyer mensuel, voir Parametres.frais_annee_pct)
+    mode_location = db.Column(db.String(10), default="nuit")
+    meuble = db.Column(db.Boolean, default=True)   # location a l'annee : meublee ou non
     dispo_debut = db.Column(db.Date, nullable=True)
     dispo_fin = db.Column(db.Date, nullable=True)
     saison_debut = db.Column(db.String(5), default="")
@@ -547,6 +552,27 @@ class Maison(db.Model):
         if debut <= jour <= fin:
             return self.prix_haute or self.prix_base
         return self.prix_base
+
+    @property
+    def annuelle(self):
+        return self.mode_location == "annee"
+
+    @property
+    def frais_annuels(self):
+        """Location a l'annee : ce que le locataire regle au site, une seule fois (une part du loyer mensuel)."""
+        pct = g.parametres.frais_annee_pct if getattr(g, "parametres", None) and g.parametres.frais_annee_pct is not None else 50
+        return int(round((self.prix_mois or self.prix_base or 0) * pct / 100.0))
+
+    @property
+    def louee(self):
+        """Location a l'annee : un locataire a-t-il deja reserve la maison ?"""
+        return any(r.statut in STATUTS_BLOQUANTS and not r.paiement_echu and r.depart > date.today() for r in self.reservations)
+
+    def devis_annuel(self, arrivee):
+        """Location a l'annee : le « devis » tient dans les frais, regles une fois ; le loyer se regle au proprietaire."""
+        frais = self.frais_annuels
+        return dict(nuits=365, total=frais, acompte=frais, solde=0, detail=[], remise_mois=0, moyenne=self.prix_mois or self.prix_base,
+                    loyer=self.prix_mois or self.prix_base, frais=frais, arrivee=arrivee, depart=arrivee + timedelta(days=365))
 
     def en_saison(self, j):
         """La nuit j est-elle dans la periode ou l'hote loue ?"""
@@ -1367,7 +1393,8 @@ def migrer():
         "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
                    "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
                    "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "details_json": "TEXT DEFAULT '{}'",
-                   "dispo_debut": "DATE", "dispo_fin": "DATE", "saison_debut": "VARCHAR(5) DEFAULT ''", "saison_fin": "VARCHAR(5) DEFAULT ''", "langues": "VARCHAR(80) DEFAULT ''",
+                   "dispo_debut": "DATE", "dispo_fin": "DATE", "saison_debut": "VARCHAR(5) DEFAULT ''", "saison_fin": "VARCHAR(5) DEFAULT ''",
+                   "mode_location": "VARCHAR(10) DEFAULT 'nuit'", "meuble": "BOOLEAN DEFAULT 1", "langues": "VARCHAR(80) DEFAULT ''",
                    "verification_json": "TEXT DEFAULT '[]'", "distances_calculees": "BOOLEAN DEFAULT 0",
                    "reservation_instantanee": "BOOLEAN DEFAULT 1", "annulations_hote": "INTEGER DEFAULT 0",
                    "km_plage": "REAL", "km_port": "REAL", "km_centre": "REAL",
@@ -1379,7 +1406,7 @@ def migrer():
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
-        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10",
+        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10", "frais_annee_pct": "INTEGER DEFAULT 50",
                        "paiement_fournisseur": "VARCHAR(20) DEFAULT ''", "paiement_cle": "VARCHAR(200) DEFAULT ''", "paiement_wallet": "VARCHAR(100) DEFAULT ''", "paiement_test": "BOOLEAN DEFAULT 1"},
         "reservation": {"paiement_avant": "DATETIME", "paiement_en_ligne_ref": "VARCHAR(120) DEFAULT ''", "paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
@@ -1501,8 +1528,14 @@ with app.app_context():
 # Recherche
 # ---------------------------------------------------------------------------
 
-def maisons_actives():
-    return Maison.query.filter_by(actif=True)
+def maisons_actives(mode="nuit"):
+    """Les annonces publiees. Par defaut celles de vacances (par nuit) ; "annee" pour la location a l'annee ; None pour toutes."""
+    requete = Maison.query.filter_by(actif=True)
+    if mode == "nuit":
+        requete = requete.filter(or_(Maison.mode_location.is_(None), Maison.mode_location != "annee"))
+    elif mode == "annee":
+        requete = requete.filter(Maison.mode_location == "annee")
+    return requete
 
 
 def destinations_actives():
@@ -1536,8 +1569,14 @@ def rechercher(args):
     chambres = entier(args.get("chambres"), 0)
     equipements = [e for e in (args.getlist("equipement") if hasattr(args, "getlist") else []) if e in donnees.EQUIPEMENTS]
     instantane = bool(args.get("instantane"))
+    mode = "annee" if args.get("mode") == "annee" else "nuit"
+    meuble = args.get("meuble") if args.get("meuble") in ("1", "0") else ""
+    if mode == "annee":
+        arrivee = depart = None   # pas de sejour : on cherche un logement, pas des nuits
 
-    requete = maisons_actives()
+    requete = maisons_actives(mode)
+    if mode == "annee" and meuble:
+        requete = requete.filter(Maison.meuble.is_(meuble == "1"))
     if voyageurs:
         requete = requete.filter(Maison.couchages >= voyageurs)
     if destination:
@@ -1587,7 +1626,7 @@ def rechercher(args):
 
     resultats.sort(key=cle_tri)
     criteres = dict(arrivee=arrivee, depart=depart, voyageurs=voyageurs, budget=budget, chambres=chambres, equipements=equipements, instantane=instantane,
-                    ambiance=ambiance, quartier=quartier, destination=destination, tri=tri, type=type_logement)
+                    ambiance=ambiance, quartier=quartier, destination=destination, tri=tri, type=type_logement, mode=mode, meuble=meuble)
     return resultats, criteres
 
 
@@ -1662,7 +1701,9 @@ def fiche(slug):
     depart = lire_date(request.args.get("depart"))
     devis = None
     erreur = None
-    if arrivee and depart and depart > arrivee:
+    if m.annuelle:
+        arrivee = depart = None
+    elif arrivee and depart and depart > arrivee:
         if not m.disponible(arrivee, depart):
             erreur = traduire("dates_indispo", g.langue)
         else:
@@ -1670,7 +1711,7 @@ def fiche(slug):
             if devis["nuits"] < m.sejour_min:
                 erreur = traduire("sejour_trop_court", g.langue)
                 devis = None
-    voisines = [x for x in maisons_actives().filter(Maison.id != m.id, Maison.destination_id == m.destination_id).all()
+    voisines = [x for x in maisons_actives(m.mode_location or "nuit").filter(Maison.id != m.id, Maison.destination_id == m.destination_id).all()
                 if x.quartier_id == m.quartier_id or set(x.liste_ambiances) & set(m.liste_ambiances)][:3]
     experiences = Experience.query.filter_by(actif=True, quartier_cle=m.quartier.cle if m.quartier else "").order_by(Experience.ordre).limit(3).all()
     texte_wa = "%s, %s « %s » (%s)." % (
@@ -1712,7 +1753,15 @@ def reserver(slug):
     voyageurs = entier(source.get("voyageurs"), 2)
     devis = None
     erreur = None
-    if arrivee and depart and depart > arrivee:
+    if m.annuelle:
+        # Location a l'annee : une date d'entree souhaitee, un an de location, des frais regles une fois
+        depart = arrivee + timedelta(days=365) if arrivee else None
+        if arrivee:
+            if arrivee < date.today() or m.louee or not m.disponible(arrivee, depart):
+                erreur = traduire("annee_deja_louee", g.langue) if m.louee else traduire("dates_indispo", g.langue)
+            else:
+                devis = m.devis_annuel(arrivee)
+    elif arrivee and depart and depart > arrivee:
         if request.method == "POST":
             synchroniser_si_besoin(m)
         if arrivee < date.today():
@@ -1735,14 +1784,14 @@ def reserver(slug):
                             voyageurs=max(1, min(voyageurs, m.couchages)), nom=nom, telephone=telephone,
                             email=email, message=(request.form.get("message") or "").strip()[:2000],
                             langue=g.langue, total=devis["total"], acompte=devis["acompte"],
-                            paiement_choix="total" if request.form.get("paiement_choix") == "total" else "acompte",
+                            paiement_choix="total" if request.form.get("paiement_choix") == "total" and not m.annuelle else "acompte",
                             mode_paiement=request.form.get("mode_paiement") if request.form.get("mode_paiement") in ("d17", "carte") else "virement",
-                            commission_pct=g.parametres.commission)
+                            commission_pct=100 if m.annuelle else g.parametres.commission)
             db.session.add(r)
             db.session.commit()
             session.setdefault("mes_demandes", [])
             session["mes_demandes"] = (session["mes_demandes"] + [r.numero])[-10:]
-            if m.reservation_instantanee and confirmer_demande(r, par="réservation instantanée", instantane=True)[0]:
+            if m.reservation_instantanee and not m.annuelle and confirmer_demande(r, par="réservation instantanée", instantane=True)[0]:
                 prevenir_hote(r)      # l'hote est informe d'une reservation ferme
                 prevenir_client(r)    # le client recoit tout de suite les instructions de paiement
             else:
@@ -2831,6 +2880,9 @@ def hote_etape(maison_id, etape):
         if etape == "type":
             if f.get("type_logement") in TYPES_LOGEMENT:
                 m.type_logement = f.get("type_logement")
+            if f.get("mode_location") in ("nuit", "annee"):
+                m.mode_location = f.get("mode_location")
+            m.meuble = f.get("meuble") != "0" if m.annuelle else True
             d = Destination.query.filter_by(cle=f.get("destination") or "", active=True).first()
             if d:
                 m.destination_id = d.id
@@ -2908,6 +2960,16 @@ def hote_etape(maison_id, etape):
             m.description_ar = (f.get("description_ar") or "").strip()[:6000]
             m.accroche_en = (f.get("accroche_en") or "").strip()[:300]
             m.description_en = (f.get("description_en") or "").strip()[:6000]
+        elif etape == "prix" and m.annuelle:
+            # Location a l'annee : le loyer mensuel suffit ; il sert aussi de prix de reference pour le tri et le budget
+            m.prix_mois = max(0, min(1000000, entier(f.get("prix_mois"), 0)))
+            m.prix_base = m.prix_haute = m.prix_mois
+            m.sejour_min = 1
+            m.reservation_instantanee = False
+            m.proprietaire_whatsapp = (f.get("proprietaire_whatsapp") or "").strip()[:30]
+            m.delai_reponse = (f.get("delai_reponse") or "quelques heures").strip()[:30]
+            m.dispo_debut = lire_date(f.get("dispo_debut"))
+            m.langues = ",".join(c for c in f.getlist("langues") if c in LANGUES_HOTE)
         elif etape == "prix":
             m.prix_base = max(0, min(100000, entier(f.get("prix_base"), 0)))
             m.prix_haute = max(0, min(100000, entier(f.get("prix_haute"), 0))) or m.prix_base
@@ -3028,7 +3090,7 @@ def sitemap():
     for d in destinations_actives():
         urls += [racine + url_for("destination_page", cle=d.cle), racine + url_for("cote_destination", cle=d.cle),
                  racine + url_for("passeport_destination", cle=d.cle)]
-    urls += [racine + url_for("fiche", slug=m.slug) for m in maisons_actives().all()]
+    urls += [racine + url_for("fiche", slug=m.slug) for m in maisons_actives(None).all()]
     corps = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n'
     corps += "".join("<url><loc>%s</loc></url>\n" % u for u in urls) + "</urlset>"
     return Response(corps, mimetype="application/xml")
@@ -3094,7 +3156,7 @@ def hote_api_position():
 @app.route("/api/maisons")
 def api_maisons():
     liste = []
-    for m in maisons_actives().all():
+    for m in maisons_actives(None).all():
         liste.append(dict(slug=m.slug, titre=m.titre_l(g.langue), accroche=m.accroche_l(g.langue),
                           x=m.cote_x, y=m.cote_y, prix=m.prix_base, couchages=m.couchages, chambres=m.chambres,
                           min_plage=m.min_plage, quartier=m.quartier.cle if m.quartier else "",
@@ -3128,6 +3190,10 @@ def api_devis(slug):
     m = Maison.query.filter_by(slug=slug).first_or_404()
     arrivee = lire_date(request.args.get("arrivee"))
     depart = lire_date(request.args.get("depart"))
+    if m.annuelle and arrivee:
+        d = m.devis_annuel(arrivee)
+        d.pop("detail")
+        return jsonify(d)
     if not (arrivee and depart and depart > arrivee):
         return jsonify(dict(erreur="dates")), 400
     if not m.disponible(arrivee, depart):
@@ -3329,6 +3395,11 @@ def admin_maison_form(maison_id=None):
         m.lits_json = lignes_vers_json(f.get("lits"), 4)
         m.details_json = json.dumps(lire_details_equipements(f))
         lire_periode(m, f)
+        if f.get("mode_location") in ("nuit", "annee"):
+            m.mode_location = f.get("mode_location")
+        m.meuble = f.get("meuble") != "0"
+        if m.annuelle and m.prix_mois:
+            m.prix_base = m.prix_haute = m.prix_mois
         m.regles_json = json.dumps({k: bool(f.get("regle_" + k)) for k in REGLES_MAISON})
         m.langues = ",".join(c for c in f.getlist("langues") if c in LANGUES_HOTE)
         m.visitee_le = lire_date(f.get("visitee_le"))
@@ -3960,6 +4031,7 @@ def admin_parametres():
             p.delai_paiement_h = max(1, min(240, entier(request.form.get("delai_paiement_h"), 48)))
             p.delai_reponse_h = max(1, min(168, entier(request.form.get("delai_reponse_h"), 24)))
             p.delai_instantane_min = max(5, min(1440, entier(request.form.get("delai_instantane_min"), 10)))
+            p.frais_annee_pct = max(0, min(200, entier(request.form.get("frais_annee_pct"), 50)))
             db.session.commit()
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))

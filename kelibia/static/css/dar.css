@@ -971,3 +971,10 @@ html[dir="rtl"] .pourquoi li { padding-left: 0; padding-right: 22px; } html[dir=
 .precision .champ { margin: 0; min-width: 180px; }
 .equip-detail { color: var(--encre-2); font-weight: 600; margin-inline-start: 4px; }
 .saison-champs { margin: -6px 0 14px; padding: 12px 14px; border: 1px dashed var(--trait); border-radius: 10px; background: #fff; }
+.onglets-mode { display: flex; gap: 6px; margin: 0 0 14px; }
+.onglets-mode a { padding: 9px 18px; border-radius: 999px; border: 1px solid var(--trait); color: var(--encre); text-decoration: none; font-weight: 600; background: #fff; }
+.onglets-mode a[aria-current] { background: var(--encre); color: #fff; border-color: var(--encre); }
+.badge-annee { background: #2f5d50; }
+.choix-mode .choix small { display: block; font-weight: 400; color: var(--encre-2); font-size: 13px; margin-top: 2px; }
+.encart-annee .champ { margin-bottom: 10px; }
+.encart-louee { color: #a33; font-weight: 600; }

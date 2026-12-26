@@ -288,3 +288,9 @@
   var radios = document.querySelectorAll("input[data-saison]"), bloc = document.getElementById("saison-champs"); if (!radios.length || !bloc) return;
   radios.forEach(function (r) { r.addEventListener("change", function () { bloc.hidden = !document.querySelector("input[data-saison='on']").checked; }); });
 })();
+
+// Etape type de l'hote : la question « meuble ? » n'apparait que pour une location a l'annee
+(function () {
+  var radios = document.querySelectorAll("input[data-mode]"), bloc = document.getElementById("bloc-meuble"); if (!radios.length || !bloc) return;
+  radios.forEach(function (r) { r.addEventListener("change", function () { bloc.hidden = !document.querySelector("input[data-mode='annee']").checked; }); });
+})();

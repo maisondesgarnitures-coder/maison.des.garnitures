@@ -3,16 +3,20 @@
 {% block contenu %}
 <section class="page-entete">
   <p class="fil"><a href="{{ url_for('fiche', slug=m.slug, arrivee=arrivee, depart=depart, voyageurs=voyageurs) }}">← {{ m.titre_l(langue) }}</a></p>
-  <h1 class="page-titre">{{ t('confirmer_instantane_titre') if m.reservation_instantanee else t('confirmer_titre') }}</h1>
-  <p class="page-sous">{% if m.reservation_instantanee %}⚡ {{ t('instantane_paiement') | format(parametres.delai_instantane_min) }}{% else %}{{ t('pas_de_paiement_maintenant') | format(parametres.delai_paiement_h) }}{% endif %}</p>
+  <h1 class="page-titre">{{ t('demander_louer') if m.annuelle else (t('confirmer_instantane_titre') if m.reservation_instantanee else t('confirmer_titre')) }}</h1>
+  <p class="page-sous">{% if m.annuelle %}{{ t('annee_suite') }}{% elif m.reservation_instantanee %}⚡ {{ t('instantane_paiement') | format(parametres.delai_instantane_min) }}{% else %}{{ t('pas_de_paiement_maintenant') | format(parametres.delai_paiement_h) }}{% endif %}</p>
 </section>
 <div class="reservation">
-  <form method="post" class="confirmer-form" id="form-reservation" data-url="{{ url_for('api_devis', slug=m.slug) }}">
+  <form method="post" class="confirmer-form" {% if not m.annuelle %}id="form-reservation" data-url="{{ url_for('api_devis', slug=m.slug) }}"{% endif %}>
     <input type="hidden" name="csrf" value="{{ csrf }}">
 
     <section class="confirmer-bloc">
       <h2>{{ t('votre_sejour') }}</h2>
-      {% if devis %}
+      {% if m.annuelle %}
+      <div class="formulaire-dates">
+        <label class="champ"><span>{{ t('date_entree') }}</span><input type="date" name="arrivee" value="{{ arrivee or '' }}" min="{{ aujourd_hui }}" required></label>
+      </div>
+      {% elif devis %}
       <div class="sejour-ligne"><div><b>{{ t('vos_dates') }}</b><span>{{ date_l(arrivee, true) }} → {{ date_l(depart, true) }} · {{ devis.nuits }} {{ t('nuits') }}</span></div><a class="lien-discret" href="{{ url_for('fiche', slug=m.slug, arrivee=arrivee, depart=depart, voyageurs=voyageurs) }}#encart">{{ t('modifier') }}</a></div>
       <input type="hidden" name="arrivee" value="{{ arrivee }}"><input type="hidden" name="depart" value="{{ depart }}">
       {% else %}
@@ -21,19 +25,20 @@
         <label class="champ"><span>{{ t('depart') }}</span><input type="date" name="depart" id="f-depart" value="{{ depart or '' }}" min="{{ aujourd_hui }}" required></label>
       </div>
       {% endif %}
-      <div class="sejour-ligne"><div><b>{{ t('voyageurs') }}</b><span>{{ m.couchages }} {{ t('couchages') }} max.</span></div>
+      {% if not m.annuelle %}<div class="sejour-ligne"><div><b>{{ t('voyageurs') }}</b><span>{{ m.couchages }} {{ t('couchages') }} max.</span></div>
         <div class="compteur-mini"><button type="button" data-moins>−</button><input type="number" name="voyageurs" id="f-voyageurs" min="1" max="{{ m.couchages }}" value="{{ voyageurs }}" readonly><button type="button" data-plus>+</button></div></div>
+      {% endif %}
       <p class="erreur" id="devis-erreur" {% if not erreur %}hidden{% endif %}>{{ erreur or '' }}</p>
       {% if concurrence and not m.reservation_instantanee %}<p class="avis-concurrence">{{ t('concurrence_demande') | format(parametres.delai_reponse_h) }}</p>{% endif %}
     </section>
 
-    <section class="confirmer-bloc">
+    {% if not m.annuelle %}<section class="confirmer-bloc">
       <h2>{{ t('comment_payer') }}</h2>
       <div class="choix-pile">
         <label class="choix choix-paiement"><input type="radio" name="paiement_choix" value="acompte" {% if form.get('paiement_choix', 'acompte') != 'total' %}checked{% endif %}><div><b>{{ t('payer_acompte') }} ({{ parametres.acompte_pct }} %)</b><span>{% if devis %}{{ t('payer_acompte_d') | format(prix(devis.acompte), prix(devis.solde)) }}{% else %}{{ t('solde') }}{% endif %}</span></div></label>
         <label class="choix choix-paiement"><input type="radio" name="paiement_choix" value="total" {% if form.get('paiement_choix') == 'total' %}checked{% endif %}><div><b>{{ t('payer_tout') }}</b><span>{% if devis %}{{ t('payer_tout_d') | format(prix(devis.total)) }}{% endif %}</span></div></label>
       </div>
-    </section>
+    </section>{% endif %}
 
     <section class="confirmer-bloc">
       <h2>{{ t('moyen_paiement') }}</h2>
@@ -74,7 +79,12 @@
     </div>
     <h3 class="sous-titre">{{ t('recap') }}</h3>
     <div class="devis" id="devis" {% if not devis %}hidden{% endif %}>
-      {% if devis %}
+      {% if devis and m.annuelle %}
+      <p><span>{{ t('date_entree') }}</span><b>{{ date_l(arrivee, true) }}</b></p>
+      <p><span>{{ t('loyer_au_proprietaire') }}</span><b>{{ prix(devis.loyer) }} {{ t('tnd') }}</b></p>
+      <p class="devis-total"><span>{{ t('frais_service') }}</span><b>{{ prix(devis.frais) }} {{ t('tnd') }}</b></p>
+      <p class="devis-acompte"><span>{{ t('a_payer_apres') }}</span><b>{{ prix(devis.frais) }} {{ t('tnd') }}</b></p>
+      {% elif devis %}
       <p><span>{{ t('prix_fois_nuits') | format(prix(devis.moyenne), devis.nuits) }}</span><b>{{ prix(devis.total + (devis.remise_mois or 0)) }} {{ t('tnd') }}</b></p>
       {% if devis.remise_mois %}<p class="devis-remise"><span>{{ 'Tarif au mois appliqué' if langue == 'fr' else ('Monthly rate applied' if langue == 'en' else 'طُبّق السعر الشهري') }}</span><b>− {{ prix(devis.remise_mois) }} {{ t('tnd') }}</b></p>{% endif %}
       <p class="devis-total"><span>{{ t('total_court') }}</span><b>{{ prix(devis.total) }} {{ t('tnd') }}</b></p>
@@ -82,7 +92,7 @@
       <p class="devis-solde"><span>{{ t('solde') }}</span><b id="recap-solde" data-acompte="{{ prix(devis.solde) }}" data-total="0">{{ prix(devis.solde) }} {{ t('tnd') }}</b></p>
       {% endif %}
     </div>
-    <small class="encart-note">{{ t('tout_compris') }}</small>
+    <small class="encart-note">{% if m.annuelle %}{{ t('frais_service_d') | format(parametres.frais_annee_pct) }}{% else %}{{ t('tout_compris') }}{% endif %}</small>
   </aside>
 </div>
 {% endblock %}
