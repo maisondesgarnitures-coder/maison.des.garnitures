@@ -276,7 +276,7 @@ EXPERIENCES = [
 ]
 
 EQUIPEMENTS = {
-    "wifi": ("Wi-Fi fibre", "واي فاي ألياف", "Fibre Wi-Fi"),
+    "wifi": ("Wi-Fi", "واي فاي", "Wi-Fi"),
     "clim": ("Climatisation", "تكييف", "Air conditioning"),
     "cuisine": ("Cuisine équipée", "مطبخ مجهز", "Full kitchen"),
     "terrasse": ("Terrasse", "شرفة", "Terrace"),
@@ -293,6 +293,8 @@ EQUIPEMENTS = {
     "animaux": ("Animaux acceptés", "الحيوانات مقبولة", "Pets welcome"),
     "velo": ("Vélos", "دراجات", "Bikes"),
     "chauffe_eau": ("Chauffe-eau solaire", "سخان شمسي", "Solar water heater"),
+    "chauffe_eau_gaz": ("Chauffe-eau à gaz", "سخان غاز", "Gas water heater"),
+    "chauffe_eau_elec": ("Chauffe-eau électrique", "سخان كهربائي", "Electric water heater"),
     "tv": ("Télévision", "تلفاز", "TV"),
     "ventilo": ("Ventilateurs", "مراوح", "Fans"),
     "four_pain": ("Four à pain traditionnel", "فرن تقليدي", "Traditional bread oven"),
@@ -317,7 +319,7 @@ EQUIPEMENTS = {
 
 # Les equipements par famille, dans l'ordre d'affichage de la fiche (cles de traduction grp_*).
 GROUPES_EQUIPEMENTS = [
-    ("essentiels", ["wifi", "clim", "chauffage", "ventilo", "chauffe_eau", "tv", "citerne"]),
+    ("essentiels", ["wifi", "clim", "chauffage", "ventilo", "chauffe_eau", "chauffe_eau_gaz", "chauffe_eau_elec", "tv", "citerne"]),
     ("cuisine", ["cuisine", "lave_vaisselle", "cafe", "micro_ondes", "congelateur", "four_pain", "bbq"]),
     ("confort", ["lave_linge", "seche_cheveux", "fer", "bureau", "coffre", "moustiquaires"]),
     ("exterieur", ["terrasse", "toit", "jardin", "piscine", "douche_ext", "vue_mer", "vue_fort", "velo"]),

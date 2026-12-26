@@ -273,3 +273,12 @@
   }
   tic(); var h = setInterval(tic, 1000);
 })();
+
+// Etape equipements de l'hote : les precisions (nombre de TV, de climatiseurs) suivent la case
+(function () {
+  var cases = document.querySelectorAll("input[data-precision]"); if (!cases.length) return;
+  cases.forEach(function (c) {
+    var bloc = document.getElementById(c.dataset.precision); if (!bloc) return;
+    c.addEventListener("change", function () { bloc.hidden = !c.checked; });
+  });
+})();

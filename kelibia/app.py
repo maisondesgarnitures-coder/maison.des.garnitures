@@ -396,6 +396,7 @@ class Maison(db.Model):
     ical_jeton = db.Column(db.String(40), default="")  # secret du lien d'export iCal
     lits_json = db.Column(db.Text, default="[]")  # [[piece, grands lits, lits simples, canapes-lits], ...]
     regles_json = db.Column(db.Text, default="{}")  # {"animaux": true, ...} voir REGLES_MAISON
+    details_json = db.Column(db.Text, default="{}")  # precisions sur les equipements : {"tv": 2, "clim": 3, "clim_btu": 12000}
     langues = db.Column(db.String(80), default="")  # codes separes par des virgules, voir LANGUES_HOTE
     verification_json = db.Column(db.Text, default="[]")  # cles de VERIFICATIONS controlees par l'equipe
 
@@ -468,6 +469,11 @@ class Maison(db.Model):
             if piece and sum(nombres):
                 pieces.append([piece] + nombres)
         return pieces
+
+    @property
+    def details(self):
+        d = self._json("details_json")
+        return d if isinstance(d, dict) else {}
 
     @property
     def nb_lits(self):
@@ -1087,6 +1093,40 @@ def equipement(cle, langue=None):
     return triplet[{"fr": 0, "ar": 1, "en": 2}[langue or g.langue]]
 
 
+BTU_CLIM = [9000, 12000, 18000, 24000]
+
+
+def equipement_detail(m, cle, langue=None):
+    """Le complement affiche apres le nom : « × 2 » pour les televiseurs, « 3 × 12 000 BTU » pour la climatisation."""
+    d = m.details
+    lg = langue or g.langue
+    if cle == "tv" and d.get("tv"):
+        return "× %d" % d["tv"]
+    if cle == "clim" and (d.get("clim") or d.get("clim_btu")):
+        parts = []
+        if d.get("clim"):
+            parts.append("%d %s" % (d["clim"], {"fr": "climatiseur" + ("s" if d["clim"] > 1 else ""), "ar": "مكيف", "en": "unit" + ("s" if d["clim"] > 1 else "")}[lg]))
+        if d.get("clim_btu"):
+            parts.append("{:,} BTU".format(d["clim_btu"]).replace(",", " "))
+        return " · ".join(parts)
+    return ""
+
+
+def lire_details_equipements(f):
+    """Lit les precisions du formulaire (hote ou admin) : nombres bornes, BTU parmi les valeurs connues."""
+    d = {}
+    tv = entier(f.get("detail_tv"), 0)
+    clim = entier(f.get("detail_clim"), 0)
+    btu = entier(f.get("detail_clim_btu"), 0)
+    if tv > 0:
+        d["tv"] = min(tv, 20)
+    if clim > 0:
+        d["clim"] = min(clim, 30)
+    if btu in BTU_CLIM:
+        d["clim_btu"] = btu
+    return d
+
+
 def heure_tunis(dt):
     """Un instant UTC ecrit a l'heure de Tunis (UTC+1, sans heure d'ete) : « 25/12 à 15:04 »."""
     return (dt + timedelta(hours=1)).strftime("%d/%m à %H:%M")
@@ -1157,7 +1197,7 @@ def injecter():
     destinations = destinations_actives()
     return dict(wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
-                t=t, prix=prix, equipement=equipement, type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
+                t=t, prix=prix, equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
@@ -1254,7 +1294,7 @@ def migrer():
         "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''"},
         "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
                    "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
-                   "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "langues": "VARCHAR(80) DEFAULT ''",
+                   "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "details_json": "TEXT DEFAULT '{}'", "langues": "VARCHAR(80) DEFAULT ''",
                    "verification_json": "TEXT DEFAULT '[]'", "distances_calculees": "BOOLEAN DEFAULT 0",
                    "reservation_instantanee": "BOOLEAN DEFAULT 1", "annulations_hote": "INTEGER DEFAULT 0",
                    "km_plage": "REAL", "km_port": "REAL", "km_centre": "REAL",
@@ -2766,12 +2806,15 @@ def hote_etape(maison_id, etape):
                 if i > m.chambres:
                     break
                 nombres = [max(0, min(10, entier(f.get("lit_%s_%d" % (genre, i)), 0))) for genre in ("grand", "simple", "canape")]
+                if i == 0:
+                    nombres[0] = nombres[1] = 0   # le salon n'a pas de lits, seulement des canapes-lits
                 if sum(nombres):
                     lits.append(["Salon" if i == 0 else "Chambre %d" % i] + nombres)
             m.lits_json = json.dumps(lits, ensure_ascii=False)
             m.regles_json = json.dumps({k: bool(f.get("regle_" + k)) for k in REGLES_MAISON})
         elif etape == "equipements":
             m.equipements = ",".join(c for c in f.getlist("equipements") if c in donnees.EQUIPEMENTS)
+            m.details_json = json.dumps(lire_details_equipements(f))
             m.ambiances = ",".join(c for c in f.getlist("ambiances") if c in donnees.AMBIANCES)
         elif etape == "photos":
             nb = 0
@@ -3210,6 +3253,7 @@ def admin_maison_form(maison_id=None):
         m.journee_json = lignes_vers_json(f.get("journee"), 2)
         m.autour_json = lignes_vers_json(f.get("autour"), 3)
         m.lits_json = lignes_vers_json(f.get("lits"), 4)
+        m.details_json = json.dumps(lire_details_equipements(f))
         m.regles_json = json.dumps({k: bool(f.get("regle_" + k)) for k in REGLES_MAISON})
         m.langues = ",".join(c for c in f.getlist("langues") if c in LANGUES_HOTE)
         m.visitee_le = lire_date(f.get("visitee_le"))

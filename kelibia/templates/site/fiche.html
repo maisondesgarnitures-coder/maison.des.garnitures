@@ -88,7 +88,7 @@
         {% set presents = m.liste_equipements %}
         {% for groupe, cles in GROUPES_EQUIPEMENTS %}{% set ici = cles | select('in', presents) | list %}{% if ici %}
         <div class="equip-groupe"><h3 class="equip-groupe-titre">{{ t('grp_' + groupe) }}</h3>
-          <ul class="equipements">{% for e in ici %}<li>{{ equipement(e) }}</li>{% endfor %}</ul></div>
+          <ul class="equipements">{% for e in ici %}<li>{{ equipement(e) }}{% set det = equipement_detail(m, e) %}{% if det %} <small class="equip-detail">{{ det }}</small>{% endif %}</li>{% endfor %}</ul></div>
         {% endif %}{% endfor %}
         {% set absents = EQUIPEMENTS_ATTENDUS | reject('in', presents) | list %}
         {% if absents %}<ul class="equipements equip-absents" aria-label="{{ t('non_dispo') }}">{% for e in absents %}<li><s>{{ equipement(e) }}</s> <small>{{ t('non_dispo') | lower }}</small></li>{% endfor %}</ul>{% endif %}

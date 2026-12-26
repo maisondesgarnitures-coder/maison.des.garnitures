@@ -964,3 +964,9 @@ html[dir="rtl"] .pourquoi li { padding-left: 0; padding-right: 22px; } html[dir=
 .ou-autrement { display: flex; align-items: center; gap: 12px; color: var(--encre-2); font-size: 13px; margin: 8px 0; }
 .ou-autrement::before, .ou-autrement::after { content: ""; flex: 1; border-top: 1px solid var(--trait); }
 .ico-carte { -webkit-mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="4" y="9" width="32" height="22" rx="3" fill="none" stroke="black" stroke-width="2.5"/><path d="M4 16h32" stroke="black" stroke-width="4"/><path d="M9 25h8" stroke="black" stroke-width="2.5" stroke-linecap="round"/></svg>'); mask-image: url('data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect x="4" y="9" width="32" height="22" rx="3" fill="none" stroke="black" stroke-width="2.5"/><path d="M4 16h32" stroke="black" stroke-width="4"/><path d="M9 25h8" stroke="black" stroke-width="2.5" stroke-linecap="round"/></svg>'); }
+.lits-hote .lit-vide { text-align: center; color: var(--encre-3, #9a9486); }
+.lits-hote .lit-salon th small { display: block; font-weight: 400; font-size: 12px; color: var(--encre-2); }
+.precisions-equip { display: flex; flex-wrap: wrap; gap: 14px 22px; margin: 4px 0 18px; }
+.precision { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 14px; border: 1px dashed var(--trait); border-radius: 10px; background: #fff; }
+.precision .champ { margin: 0; min-width: 180px; }
+.equip-detail { color: var(--encre-2); font-weight: 600; margin-inline-start: 4px; }

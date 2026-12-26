@@ -103,8 +103,8 @@
         <td><input type="number" name="lit_grand_{{ i }}" min="0" max="10" value="{{ l[1] or '' }}" placeholder="0"></td><td><input type="number" name="lit_simple_{{ i }}" min="0" max="10" value="{{ l[2] or '' }}" placeholder="0"></td><td><input type="number" name="lit_canape_{{ i }}" min="0" max="10" value="{{ l[3] or '' }}" placeholder="0"></td></tr>
       {% endfor %}
       {% set l = lits_par_piece.get(0, ['', 0, 0, 0]) %}
-      <tr class="lit-ligne" data-n="0"><th>{{ t('salon') }}</th>
-        <td><input type="number" name="lit_grand_0" min="0" max="10" value="{{ l[1] or '' }}" placeholder="0"></td><td><input type="number" name="lit_simple_0" min="0" max="10" value="{{ l[2] or '' }}" placeholder="0"></td><td><input type="number" name="lit_canape_0" min="0" max="10" value="{{ l[3] or '' }}" placeholder="0"></td></tr>
+      <tr class="lit-ligne lit-salon" data-n="0"><th>{{ t('salon') }} <small>{{ t('salon_canapes_seulement') }}</small></th>
+        <td class="lit-vide">—</td><td class="lit-vide">—</td><td><input type="number" name="lit_canape_0" min="0" max="10" value="{{ l[3] or '' }}" placeholder="0"></td></tr>
       </tbody>
     </table>
     <h2 class="sous-titre">{{ t('hote_regles_t') }}</h2>
@@ -119,8 +119,17 @@
     {% for groupe, cles in GROUPES_EQUIPEMENTS %}
     <h3 class="equip-groupe-titre">{{ t('grp_' + groupe) }}</h3>
     <div class="choix-grille choix-grille-serree">
-      {% for cle in cles %}<label class="choix choix-ligne"><input type="checkbox" name="equipements" value="{{ cle }}" {% if cle in liste %}checked{% endif %}><b>{{ equipement(cle) }}</b></label>{% endfor %}
+      {% for cle in cles %}<label class="choix choix-ligne"><input type="checkbox" name="equipements" value="{{ cle }}" {% if cle in liste %}checked{% endif %} {% if cle in ('tv', 'clim') %}data-precision="precision-{{ cle }}"{% endif %}><b>{{ equipement(cle) }}</b></label>{% endfor %}
     </div>
+    {% if groupe == 'essentiels' %}
+    <div class="precisions-equip">
+      <div class="precision" id="precision-tv" {% if 'tv' not in liste %}hidden{% endif %}><label class="champ"><span>{{ t('detail_tv') }}</span><input type="number" name="detail_tv" min="1" max="20" value="{{ m.details.get('tv') or '' }}" placeholder="1"></label></div>
+      <div class="precision" id="precision-clim" {% if 'clim' not in liste %}hidden{% endif %}>
+        <label class="champ"><span>{{ t('detail_clim') }}</span><input type="number" name="detail_clim" min="1" max="30" value="{{ m.details.get('clim') or '' }}" placeholder="1"></label>
+        <label class="champ"><span>{{ t('detail_clim_btu') }}</span><select name="detail_clim_btu"><option value="">—</option>{% for b in BTU_CLIM %}<option value="{{ b }}" {% if m.details.get('clim_btu') == b %}selected{% endif %}>{{ '{:,}'.format(b).replace(',', ' ') }} BTU</option>{% endfor %}</select></label>
+      </div>
+    </div>
+    {% endif %}
     {% endfor %}
     <h2 class="sous-titre">{{ t('hote_ambiances_t') }}</h2>
     {% set amb = m.liste_ambiances %}

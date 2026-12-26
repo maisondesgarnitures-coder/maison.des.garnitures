@@ -77,6 +77,11 @@
   <details open class="section-form"><summary>Équipements et ambiances</summary>
     {% for groupe, cles in GROUPES_EQUIPEMENTS %}<h4 class="groupe-titre">{{ t('grp_' + groupe) }}</h4>
     <div class="cases">{% for cle in cles %}<label class="case"><input type="checkbox" name="equipements" value="{{ cle }}" {% if m and cle in m.liste_equipements %}checked{% endif %}> {{ EQUIPEMENTS[cle][0] }}</label>{% endfor %}</div>{% endfor %}
+    <div class="grille-champs">
+      <label>Nombre de téléviseurs<input type="number" name="detail_tv" min="0" max="20" value="{{ m.details.get('tv') if m else '' }}"></label>
+      <label>Nombre de climatiseurs<input type="number" name="detail_clim" min="0" max="30" value="{{ m.details.get('clim') if m else '' }}"></label>
+      <label>Puissance des climatiseurs<select name="detail_clim_btu"><option value="">—</option>{% for b in BTU_CLIM %}<option value="{{ b }}" {% if m and m.details.get('clim_btu') == b %}selected{% endif %}>{{ b }} BTU</option>{% endfor %}</select></label>
+    </div>
     <h3>Ambiances (recherche « par envie »)</h3>
     <div class="cases">{% for a in AMBIANCES %}<label class="case"><input type="checkbox" name="ambiances" value="{{ a }}" {% if m and a in m.liste_ambiances %}checked{% endif %}> {{ t('amb_' + a) }}</label>{% endfor %}</div>
   </details>
