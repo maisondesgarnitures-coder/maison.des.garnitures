@@ -282,3 +282,9 @@
     c.addEventListener("change", function () { bloc.hidden = !c.checked; });
   });
 })();
+
+// Periode de location : les champs de saison suivent le choix « toute l'annee » / « une saison »
+(function () {
+  var radios = document.querySelectorAll("input[data-saison]"), bloc = document.getElementById("saison-champs"); if (!radios.length || !bloc) return;
+  radios.forEach(function (r) { r.addEventListener("change", function () { bloc.hidden = !document.querySelector("input[data-saison='on']").checked; }); });
+})();

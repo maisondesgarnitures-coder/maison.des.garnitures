@@ -372,6 +372,13 @@ class Maison(db.Model):
     prix_haute = db.Column(db.Integer, default=150)
     prix_mois = db.Column(db.Integer, default=0)
     sejour_min = db.Column(db.Integer, default=2)
+    # Periode de location : beaucoup d'hotes ne louent que l'ete. dispo_debut / dispo_fin bornent la
+    # premiere et la derniere nuit possibles ; saison_debut / saison_fin ("MM-JJ") decrivent une saison
+    # qui revient chaque annee (ex. 06-15 -> 09-15). Vides : toute l'annee.
+    dispo_debut = db.Column(db.Date, nullable=True)
+    dispo_fin = db.Column(db.Date, nullable=True)
+    saison_debut = db.Column(db.String(5), default="")
+    saison_fin = db.Column(db.String(5), default="")
     heure_arrivee = db.Column(db.String(5), default="15:00")
     heure_depart = db.Column(db.String(5), default="11:00")
     equipements = db.Column(db.Text, default="")  # cles separees par des virgules
@@ -541,9 +548,43 @@ class Maison(db.Model):
             return self.prix_haute or self.prix_base
         return self.prix_base
 
+    def en_saison(self, j):
+        """La nuit j est-elle dans la periode ou l'hote loue ?"""
+        if self.dispo_debut and j < self.dispo_debut:
+            return False
+        if self.dispo_fin and j >= self.dispo_fin:
+            return False
+        sd, sf = (self.saison_debut or "").strip(), (self.saison_fin or "").strip()
+        if len(sd) == 5 and len(sf) == 5 and sd != sf:
+            md = "%02d-%02d" % (j.month, j.day)
+            if sd < sf:
+                return sd <= md < sf
+            return md >= sd or md < sf   # saison a cheval sur le nouvel an
+        return True
+
+    @property
+    def periode_texte(self):
+        """Phrase pour la fiche : « du 15 juin au 15 sept. chaque année », « à partir du 1 mars 2027 »…"""
+        morceaux = []
+        sd, sf = (self.saison_debut or "").strip(), (self.saison_fin or "").strip()
+        if len(sd) == 5 and len(sf) == 5 and sd != sf:
+            an = date.today().year
+            morceaux.append(traduire("periode_saison", g.langue) % (date_l(date(an, int(sd[:2]), int(sd[3:]))), date_l(date(an, int(sf[:2]), int(sf[3:])))))
+        if self.dispo_debut and self.dispo_debut > date.today():
+            morceaux.append(traduire("periode_a_partir", g.langue) % date_l(self.dispo_debut, True))
+        if self.dispo_fin:
+            morceaux.append(traduire("periode_jusqu_au", g.langue) % date_l(self.dispo_fin - timedelta(days=1), True))
+        return " · ".join(morceaux)
+
     def jours_bloques(self, debut, fin):
-        """Ensemble des dates (nuits) occupees entre debut inclus et fin exclu."""
+        """Ensemble des dates (nuits) occupees entre debut inclus et fin exclu, periode de location comprise."""
         occupes = set()
+        if self.dispo_debut or self.dispo_fin or (self.saison_debut and self.saison_fin):
+            j = debut
+            while j < fin:
+                if not self.en_saison(j):
+                    occupes.add(j)
+                j += timedelta(days=1)
         for r in self.reservations:
             if r.statut in STATUTS_BLOQUANTS and r.arrivee < fin and r.depart > debut and not r.paiement_echu:
                 j = max(r.arrivee, debut)
@@ -1096,6 +1137,11 @@ def equipement(cle, langue=None):
 BTU_CLIM = [9000, 12000, 18000, 24000]
 
 
+def saison_jours(langue=None):
+    """Les 1er et 15 de chaque mois, pour choisir une saison : [("06-15", "15 juin"), ...]."""
+    return [("%02d-%02d" % (mois, jour), date_l(date(2024, mois, jour), False, langue)) for mois in range(1, 13) for jour in (1, 15)]
+
+
 def equipement_detail(m, cle, langue=None):
     """Le complement affiche apres le nom : « × 2 » pour les televiseurs, « 3 × 12 000 BTU » pour la climatisation."""
     d = m.details
@@ -1110,6 +1156,32 @@ def equipement_detail(m, cle, langue=None):
             parts.append("{:,} BTU".format(d["clim_btu"]).replace(",", " "))
         return " · ".join(parts)
     return ""
+
+
+def lire_mois_jour(valeur):
+    """« 06-15 » ou « 2027-06-15 » -> « 06-15 » ; sinon vide."""
+    v = (valeur or "").strip()
+    if len(v) == 10:
+        v = v[5:]
+    try:
+        date(2024, int(v[:2]), int(v[3:]))
+        return v if len(v) == 5 and v[2] == "-" else ""
+    except (ValueError, IndexError):
+        return ""
+
+
+def lire_periode(m, f):
+    """Periode de location depuis le formulaire (hote ou admin)."""
+    m.dispo_debut = lire_date(f.get("dispo_debut"))
+    m.dispo_fin = lire_date(f.get("dispo_fin"))
+    if m.dispo_debut and m.dispo_fin and m.dispo_fin <= m.dispo_debut:
+        m.dispo_fin = None
+    if f.get("toute_annee"):
+        m.saison_debut = m.saison_fin = ""
+    else:
+        m.saison_debut, m.saison_fin = lire_mois_jour(f.get("saison_debut")), lire_mois_jour(f.get("saison_fin"))
+        if not (m.saison_debut and m.saison_fin):
+            m.saison_debut = m.saison_fin = ""
 
 
 def lire_details_equipements(f):
@@ -1197,7 +1269,7 @@ def injecter():
     destinations = destinations_actives()
     return dict(wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
-                t=t, prix=prix, equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
+                t=t, prix=prix, equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
@@ -1294,7 +1366,8 @@ def migrer():
         "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''"},
         "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
                    "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
-                   "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "details_json": "TEXT DEFAULT '{}'", "langues": "VARCHAR(80) DEFAULT ''",
+                   "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "details_json": "TEXT DEFAULT '{}'",
+                   "dispo_debut": "DATE", "dispo_fin": "DATE", "saison_debut": "VARCHAR(5) DEFAULT ''", "saison_fin": "VARCHAR(5) DEFAULT ''", "langues": "VARCHAR(80) DEFAULT ''",
                    "verification_json": "TEXT DEFAULT '[]'", "distances_calculees": "BOOLEAN DEFAULT 0",
                    "reservation_instantanee": "BOOLEAN DEFAULT 1", "annulations_hote": "INTEGER DEFAULT 0",
                    "km_plage": "REAL", "km_port": "REAL", "km_centre": "REAL",
@@ -2846,6 +2919,7 @@ def hote_etape(maison_id, etape):
                     setattr(m, champ, v)
             m.proprietaire_whatsapp = (f.get("proprietaire_whatsapp") or "").strip()[:30]
             m.delai_reponse = (f.get("delai_reponse") or "quelques heures").strip()[:30]
+            lire_periode(m, f)
             m.langues = ",".join(c for c in f.getlist("langues") if c in LANGUES_HOTE)
             if (m.annulations_hote or 0) < 2:
                 m.reservation_instantanee = bool(f.get("reservation_instantanee"))
@@ -3254,6 +3328,7 @@ def admin_maison_form(maison_id=None):
         m.autour_json = lignes_vers_json(f.get("autour"), 3)
         m.lits_json = lignes_vers_json(f.get("lits"), 4)
         m.details_json = json.dumps(lire_details_equipements(f))
+        lire_periode(m, f)
         m.regles_json = json.dumps({k: bool(f.get("regle_" + k)) for k in REGLES_MAISON})
         m.langues = ",".join(c for c in f.getlist("langues") if c in LANGUES_HOTE)
         m.visitee_le = lire_date(f.get("visitee_le"))

@@ -970,3 +970,4 @@ html[dir="rtl"] .pourquoi li { padding-left: 0; padding-right: 22px; } html[dir=
 .precision { display: flex; flex-wrap: wrap; gap: 12px; padding: 12px 14px; border: 1px dashed var(--trait); border-radius: 10px; background: #fff; }
 .precision .champ { margin: 0; min-width: 180px; }
 .equip-detail { color: var(--encre-2); font-weight: 600; margin-inline-start: 4px; }
+.saison-champs { margin: -6px 0 14px; padding: 12px 14px; border: 1px dashed var(--trait); border-radius: 10px; background: #fff; }

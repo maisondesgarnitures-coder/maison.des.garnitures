@@ -166,6 +166,7 @@
           <li>{{ t('arrivee_a_partir') }} <b>{{ m.heure_arrivee }}</b></li>
           <li>{{ t('depart_avant') }} <b>{{ m.heure_depart }}</b></li>
           <li>{{ t('sejour_min') }} <b>{{ m.sejour_min }} {{ t('nuits') }}</b></li>
+          {% if m.periode_texte %}<li>{{ t('periode_location') }} <b>{{ m.periode_texte }}</b></li>{% endif %}
           <li>{{ t('acompte') | replace('(30 %)', '') }} <b>{{ parametres.acompte_pct }} %</b></li>
         </ul>
         <ul class="regles regles-oui-non">{% for r in REGLES_MAISON %}<li class="{{ 'oui' if m.regles[r] else 'non' }}">{{ t('regle_' + r) if m.regles[r] else t('regle_non_' + r) }}</li>{% endfor %}</ul>

@@ -66,6 +66,10 @@
       <label>Prix haute saison (juil.–août)<input type="number" name="prix_haute" min="0" value="{{ m.prix_haute if m else 150 }}"></label>
       <label>Prix au mois (0 = aucun)<input type="number" name="prix_mois" min="0" value="{{ m.prix_mois if m else 0 }}"></label>
       <label>Séjour minimum (nuits)<input type="number" name="sejour_min" min="1" value="{{ m.sejour_min if m else 2 }}"></label>
+      <label>Disponible à partir du<input type="date" name="dispo_debut" value="{{ m.dispo_debut.isoformat() if m and m.dispo_debut else '' }}"></label>
+      <label>Jusqu'au (facultatif)<input type="date" name="dispo_fin" value="{{ m.dispo_fin.isoformat() if m and m.dispo_fin else '' }}"></label>
+      <label>Saison, chaque année, du (MM-JJ, vide = toute l'année)<input name="saison_debut" placeholder="06-15" value="{{ m.saison_debut if m else '' }}"></label>
+      <label>Saison, au (MM-JJ)<input name="saison_fin" placeholder="09-15" value="{{ m.saison_fin if m else '' }}"></label>
       <label>Arrivée à partir de<input type="time" name="heure_arrivee" value="{{ m.heure_arrivee if m else '15:00' }}"></label>
       <label>Départ avant<input type="time" name="heure_depart" value="{{ m.heure_depart if m else '11:00' }}"></label>
     </div>
