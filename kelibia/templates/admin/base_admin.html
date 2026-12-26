@@ -32,10 +32,12 @@
   </nav>
   <div class="admin-pied">
     <a href="{{ url_for('accueil') }}" target="_blank">Voir le site ↗</a>
-    <form method="post" action="{{ url_for('admin_deconnexion') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="lien">Déconnexion ({{ utilisateur.nom or utilisateur.email }})</button></form>
+    <small title="{{ utilisateur.email }}">{{ utilisateur.nom or utilisateur.email }} · {{ 'administrateur' if utilisateur.role == 'admin' else 'propriétaire' }}</small>
+    <form method="post" action="{{ url_for('admin_deconnexion') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="bouton-sortie">⎋ Déconnexion</button></form>
   </div>
 </aside>
 <main class="admin-contenu">
+  <div class="admin-compte"><span>{{ utilisateur.nom or utilisateur.email }}</span><form method="post" action="{{ url_for('admin_deconnexion') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="lien">Déconnexion</button></form></div>
   {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, msg in messages %}<p class="flash flash-{{ cat }}">{{ msg }}</p>{% endfor %}{% endwith %}
   {% block contenu %}{% endblock %}
 </main>
