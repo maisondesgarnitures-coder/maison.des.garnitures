@@ -291,6 +291,22 @@ TEXTES = {
                          "مرحباً، الرجاء حجب %s من … إلى … (حجز خارج الموقع).",
                          "Hello, please block %s from … to … (booking taken outside the site)."),
     "statut_terminee": ("Terminée", "منتهية", "Completed"),
+    # Historique envoye au client sur WhatsApp
+    "hist_titre": ("Historique de votre réservation", "سجلّ حجزكم", "History of your booking"),
+    "hist_creation": ("Demande reçue", "تم استلام الطلب", "Request received"),
+    "hist_confirmation": ("Réservation confirmée, dates bloquées", "تم تأكيد الحجز وحجز التواريخ", "Booking confirmed, dates blocked"),
+    "hist_paiement_declare": ("Vous avez déclaré votre paiement", "صرّحتم بالدفع", "You declared your payment"),
+    "hist_paiement": ("Paiement reçu, séjour garanti", "تم استلام الدفع، الإقامة مضمونة", "Payment received, stay guaranteed"),
+    "hist_refus": ("Demande refusée", "تم رفض الطلب", "Request declined"),
+    "hist_expiration": ("Demande expirée (sans réponse dans le délai)", "انتهت صلاحية الطلب (دون ردّ في الأجل)", "Request expired (no answer in time)"),
+    "hist_annulation": ("Réservation annulée", "تم إلغاء الحجز", "Booking cancelled"),
+    "hist_statut": ("Statut mis à jour", "تم تحديث الحالة", "Status updated"),
+    "hist_remboursement": ("Remboursement effectué", "تم استرجاع المبلغ", "Refund made"),
+    "hist_remboursement_zero": ("Acompte conservé selon les conditions d'annulation", "تم الاحتفاظ بالتسبقة وفق شروط الإلغاء", "Deposit kept under the cancellation terms"),
+    "hist_statut_actuel": ("Statut actuel", "الحالة الحالية", "Current status"),
+    "hist_paye": ("Montant payé", "المبلغ المدفوع", "Amount paid"),
+    "hist_a_rembourser": ("Remboursement en cours de traitement", "جارٍ معالجة الاسترجاع", "Refund being processed"),
+    "hist_fin": ("Pour toute question, répondez à ce message.", "لأي سؤال، أجيبوا على هذه الرسالة.", "For any question, just reply to this message."),
 
     # --- Favoris / comparer ---
     "favoris_titre": ("Les maisons que vous gardez", "البيوت التي حفظتها", "Houses you've saved"),

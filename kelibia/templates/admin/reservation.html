@@ -68,6 +68,7 @@
 <section class="panneau">
   <h2>Historique</h2>
   <p><small>Tout ce qui est arrivé à cette réservation, par qui et quand (heure de Tunis). Ce journal ne s'efface pas.</small></p>
+  <p><a class="bouton bouton-whatsapp" href="{{ historique_wa }}" target="_blank" rel="noopener">Envoyer l'historique au client sur WhatsApp</a><br><small>Message pré-rempli dans la langue du client ({{ r.langue }}) : les étapes qui le concernent, le statut actuel, ce qu'il a payé. Les notes internes et les versements au propriétaire n'y figurent pas.</small></p>
   <ol class="journal">
     {% for e in r.evenements | reverse %}
     <li class="journal-{{ e.type }}"><time>{{ heure_locale(e.quand).strftime('%d/%m/%Y %H:%M') }}</time><span class="journal-acteur">{{ e.acteur }}</span><span class="journal-detail">{{ e.detail }}</span></li>

@@ -41,7 +41,7 @@ from werkzeug.utils import secure_filename
 import donnees
 import illustrations
 import soleil
-from traductions import LANGUES, LANGUE_DEFAUT, traduire
+from traductions import LANGUES, LANGUE_DEFAUT, TEXTES, traduire
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
 
@@ -1053,6 +1053,32 @@ def trouver_utilisateur(identifiant):
     if "@" in identifiant:
         return Utilisateur.query.filter(func.lower(Utilisateur.email) == identifiant.lower()).first()
     return Utilisateur.query.filter(Utilisateur.telephone == normaliser_telephone(identifiant)).first()
+
+
+def texte_historique(r, lg):
+    """L'historique de la reservation en langage client, dans sa langue : pas de note interne,
+    pas de versement au proprietaire, pas d'auteur ; seulement les etapes qui le concernent."""
+    lg = lg if lg in LANGUES else "fr"
+    lignes = ["%s %s · %s" % (traduire("hist_titre", lg), r.numero, r.maison.titre_l(lg)),
+              "%s → %s" % (r.arrivee.strftime("%d/%m/%Y"), r.depart.strftime("%d/%m/%Y")), ""]
+    for e in r.evenements:
+        if e.type in ("note", "versement"):
+            continue
+        if e.type == "remboursement":
+            cle = "hist_remboursement" if (r.rembourse_montant or 0) > 0 else "hist_remboursement_zero"
+            if "annulé" in (e.detail or "") and "Remboursement annulé" in e.detail:
+                continue
+            libelle = traduire(cle, lg) + ((" : %d DT" % r.rembourse_montant) if (r.rembourse_montant or 0) > 0 and cle == "hist_remboursement" else "")
+        else:
+            libelle = traduire("hist_" + e.type, lg) if ("hist_" + e.type) in TEXTES else traduire("hist_statut", lg)
+        lignes.append("• %s — %s" % ((e.quand + timedelta(hours=1)).strftime("%d/%m/%Y %H:%M"), libelle))
+    lignes += ["", "%s : %s" % (traduire("hist_statut_actuel", lg), traduire("statut_" + r.statut, lg))]
+    if r.paye:
+        lignes.append("%s : %d DT" % (traduire("hist_paye", lg), r.paye))
+    if r.a_rembourser:
+        lignes.append(traduire("hist_a_rembourser", lg))
+    lignes += ["", traduire("hist_fin", lg), g.parametres.nom_site if hasattr(g, "parametres") else ""]
+    return "\n".join(lignes).strip()
 
 
 def lien_whatsapp(numero, texte):
@@ -3945,7 +3971,8 @@ def admin_reservation(reservation_id):
     if r.statut == "en_attente":
         numero_hote = r.maison.proprietaire_whatsapp or (r.maison.utilisateur.telephone if r.maison.utilisateur_id and r.maison.utilisateur else "")
         hote_wa = lien_whatsapp(re.sub(r"\D", "", numero_hote) or g.parametres.whatsapp, message_hote(r))
-    return render_template("admin/reservation.html", r=r, hote_wa=hote_wa, liens_hote=liens_decision(r) if r.statut == "en_attente" else None, whatsapp=lien_whatsapp(r.telephone, texte))
+    return render_template("admin/reservation.html", r=r, hote_wa=hote_wa, liens_hote=liens_decision(r) if r.statut == "en_attente" else None,
+                           whatsapp=lien_whatsapp(r.telephone, texte), historique_wa=lien_whatsapp(r.telephone, texte_historique(r, r.langue)))
 
 
 @app.route("/admin/reservations/nouvelle", methods=["GET", "POST"])
