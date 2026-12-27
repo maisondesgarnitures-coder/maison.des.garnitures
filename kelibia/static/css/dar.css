@@ -5,10 +5,11 @@
 
 :root {
   /* La palette de l'ete a Kelibia : sable blanc, mer turquoise, soleil couchant, bleu du soir */
-  --papier: #fdfcf8; --papier-2: #f3f6f7; --papier-3: #e6eef2;
+  /* Fond : le ciel d'une plage en ete, bleu tres pale ; les cartes sont presque blanches dessus */
+  --papier: #e4f3fc; --papier-2: #f7fbfe; --papier-3: #cfe8f7;
   --encre: #0e2238; --encre-2: #3b5368; --encre-3: #6e8496;
   --mer: #12a7b8; --mer-2: #0a8595; --mer-pale: #d8f5f4; --lagon: #5fd0d6;
-  --terre: #ff6b3d; --terre-2: #e2501f; --sable: #f6f1e4; --sable-2: #7fd3ea; --olive: #2f9a84;
+  --terre: #ff6b3d; --terre-2: #e2501f; --sable: #d9edf9; --sable-2: #7fd3ea; --olive: #2f9a84;
   --soir: #ff8c69; --rose-soir: #e06b8b; --violet-soir: #5b4a8a; --nuit: #14213d;
   --fil: rgba(14, 34, 56, 0.13); --ombre: 0 18px 50px -24px rgba(14, 34, 56, 0.35);
   --ciel-haut: #cfeaff; --ciel-bas: #5bb9e6; --ciel: #3aa0dc; --ecume: rgba(255,255,255,.7); --encre-horizon: #2a4a63; --phare: #ffd27a; --astre: #fff2b3;
@@ -21,10 +22,10 @@
   --degrade-mer: linear-gradient(135deg, #0a8595 0%, #12a7b8 55%, #3aa0dc 100%);
   --degrade-soir: linear-gradient(180deg, #5bb9e6 0%, #12a7b8 45%, #0a6f86 100%);
 }
-html.moment-aube { --ciel-haut: #ffe0cc; --ciel-bas: #b9d4ea; --papier: #fffaf3; --encre-horizon: #6d7f93; --astre: #ffb27a; --cote-mer: #d9dfe8; }
+html.moment-aube { --ciel-haut: #ffe0cc; --ciel-bas: #b9d4ea; --papier: #eaf4fb; --encre-horizon: #6d7f93; --astre: #ffb27a; --cote-mer: #d9dfe8; }
 html.moment-matin { --ciel-haut: #dff0fb; --ciel-bas: #8ec5ea; }
 html.moment-midi { --ciel-haut: #bfe3f7; --ciel-bas: #3fb1d6; --mer: #1590a8; --astre: #fff7cf; --cote-mer: #bfe4ea; }
-html.moment-dore { --ciel-haut: #ffd7a3; --ciel-bas: #ff8c69; --papier: #fff8ec; --papier-2: #ffeccd; --encre-horizon: #6c4a4a; --astre: #ffb347; --cote-mer: #d8d2d6; }
+html.moment-dore { --ciel-haut: #ffd7a3; --ciel-bas: #ff8c69; --papier: #e4f1fa; --papier-2: #f9fbfd; --encre-horizon: #6c4a4a; --astre: #ffb347; --cote-mer: #d8d2d6; }
 html.moment-nuit {
   --papier: #0f1b30; --papier-2: #172642; --papier-3: #203354; --encre: #fff3dc; --encre-2: #d6cdb8; --encre-3: #98a0b0;
   --mer: #5fd0d6; --mer-2: #8de3e6; --mer-pale: #173a4a; --sable: #4a3f5e; --terre: #ff8c69; --terre-2: #ff6b3d; --olive: #5fcfae; --fil: rgba(239, 230, 210, 0.16); --ombre: 0 18px 50px -24px rgba(0, 0, 0, 0.7);
