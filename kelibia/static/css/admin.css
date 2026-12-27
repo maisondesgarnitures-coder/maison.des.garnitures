@@ -276,3 +276,10 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
   table.cartes td.c-titre::before { display: none; }
 }
 .actions-wa { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; } .actions-wa small { width: 100%; color: #6b7a88; }
+/* Tirer pour actualiser (application installee) */
+.tirer { position: fixed; top: 0; left: 50%; transform: translate(-50%, -70px); z-index: 1200; display: flex; align-items: center; gap: 10px; padding: 9px 16px 9px 10px; border-radius: 999px; background: #17344d; color: #fff; font-size: 13.5px; font-weight: 600; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); opacity: 0; pointer-events: none; transition: opacity .15s; white-space: nowrap; }
+.tirer.visible { opacity: 1; }
+.tirer-rond { display: inline-flex; width: 30px; height: 30px; border-radius: 50%; background: rgba(255, 255, 255, .12); align-items: center; justify-content: center; color: #d4b35e; transition: transform .2s; }
+.tirer.pret .tirer-rond { transform: rotate(180deg); background: #d4b35e; color: #0b1f33; }
+.tirer.charge .tirer-rond { animation: tirer-tourne .8s linear infinite; }
+@keyframes tirer-tourne { to { transform: rotate(360deg); } }

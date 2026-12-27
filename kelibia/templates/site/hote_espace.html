@@ -1,5 +1,6 @@
 {% extends "site/base.html" %}
 {% block titre %}{{ t('hote_connexion') }} · {{ parametres.nom_site }}{% endblock %}
+{% block scripts %}<script src="{{ url_for('static', filename='js/hote.js') }}" defer></script>{% endblock %}
 {% block contenu %}
 <section class="page-entete hote-entete">
   <div><h1 class="page-titre">{{ t('hote_bonjour') }} {{ utilisateur.nom }}</h1><p class="page-sous">{{ t('hote_connexion_intro') }}</p></div>
@@ -73,5 +74,15 @@
   </tr>{% endfor %}
 </table>
 {% endif %}
+<section class="section simulateur hote-simulateur" id="simulateur" data-commission="{{ parametres.commission }}">
+  <div class="simulateur-texte">
+    <h2 class="section-titre">{{ t('hote_estimer') }}</h2>
+    <p class="page-sous">{{ t('hote_estimer_texte') }}</p>
+    <label class="curseur"><span><b id="sim-nuits">30</b> {{ t('hote_nuits_louees') }}</span><input type="range" id="sim-nuits-input" min="5" max="90" value="30"></label>
+    <label class="curseur"><span><b id="sim-prix">250</b> {{ t('tnd') }} {{ t('hote_prix_nuit') }}</span><input type="range" id="sim-prix-input" min="60" max="900" step="10" value="250"></label>
+  </div>
+  <div class="simulateur-resultat"><b id="sim-total">6 600</b><span>{{ t('tnd') }}</span><p>{{ t('hote_par_ete') }}</p><small>{{ t('hote_commission_note') | format(parametres.commission) }}</small></div>
+</section>
+
 <p class="hote-pied"><a href="{{ url_for('admin_versements') }}">{{ t('hote_tous_versements') }}</a> · <a href="{{ url_for('admin_parametres') }}">{{ t('hote_mon_compte') }}</a></p>
 {% endblock %}
