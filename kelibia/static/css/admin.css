@@ -34,43 +34,6 @@ code { font-family: ui-monospace, Menlo, Consolas, monospace; background: #ebe6d
 .nav-section { margin: 14px 0 4px; padding: 0 12px; font-size: 10.5px; letter-spacing: .16em; text-transform: uppercase; color: #8e8878; font-weight: 700; }
 .nav-section:first-child { margin-top: 0; }
 .admin-barre, .admin-voile, .admin-onglets { display: none; }
-@media (max-width: 860px) {
-  body.admin:not(.connexion) { display: block; padding-top: 56px; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
-  /* barre du haut */
-  .admin-barre { display: flex; align-items: center; gap: 10px; position: fixed; top: 0; left: 0; right: 0; z-index: 70; height: 56px; padding: 0 8px 0 4px; background: var(--encre); color: #fff; padding-top: env(safe-area-inset-top); height: calc(56px + env(safe-area-inset-top)); }
-  .admin-barre-marque { flex: 1; color: #fff; text-decoration: none; font-family: var(--serif); font-size: 19px; }
-  .admin-barre-marque small { font-family: var(--sans); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; opacity: .65; margin-left: 4px; }
-  .admin-barre-site { color: #fff; display: inline-flex; width: 42px; height: 42px; align-items: center; justify-content: center; border-radius: 10px; }
-  .admin-menu-bouton { width: 44px; height: 44px; border: 0; background: transparent; display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; cursor: pointer; border-radius: 10px; }
-  .admin-menu-bouton span { display: block; width: 20px; height: 2px; background: #fff; border-radius: 2px; transition: transform .2s, opacity .2s; }
-  .admin-menu-bouton[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
-  .admin-menu-bouton[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
-  .admin-menu-bouton[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
-  /* tiroir */
-  .admin-nav { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 84vw); height: auto; z-index: 90; transform: translateX(-104%); transition: transform .22s ease; box-shadow: 0 0 40px rgba(0,0,0,.35); padding-top: calc(18px + env(safe-area-inset-top)); padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
-  body.menu-ouvert .admin-nav { transform: none; }
-  .admin-voile { display: block; position: fixed; inset: 0; z-index: 80; background: rgba(10,14,22,.45); backdrop-filter: blur(2px); }
-  .admin-voile[hidden] { display: none; }
-  .admin-nav nav a { padding: 11px 12px; font-size: 15px; }
-  .admin-compte { display: none; }
-  .admin-contenu { padding: 18px 16px 30px; }
-  h1 { font-size: 26px; }
-  /* onglets du bas */
-  .admin-onglets { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; background: #fff; border-top: 1px solid var(--fil); padding-bottom: env(safe-area-inset-bottom); }
-  .admin-onglets a, .admin-onglets button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 62px; border: 0; background: transparent; color: var(--encre-2); text-decoration: none; font-size: 10.5px; font-weight: 600; cursor: pointer; }
-  .admin-onglets svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-  .admin-onglets a[aria-current="page"] { color: var(--terre); }
-  .admin-onglets span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  body.admin .admin-installer { bottom: calc(74px + env(safe-area-inset-bottom)); }
-  .entete-page { gap: 10px; }
-  .entete-page > div { display: flex; gap: 8px; flex-wrap: wrap; }
-  .onglets-admin { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -16px 12px; padding: 0 16px 4px; scrollbar-width: none; }
-  .onglets-admin::-webkit-scrollbar { display: none; }
-  .onglets-admin a { white-space: nowrap; flex: 0 0 auto; }
-  .ligne-form { display: flex; gap: 8px; align-items: center; }
-  .ligne-form input:not([type=hidden]) { flex: 1; min-width: 0; }
-  table { display: block; overflow-x: auto; white-space: nowrap; }
-}
 .entete-page { display: flex; justify-content: space-between; align-items: center; gap: 16px; flex-wrap: wrap; margin-bottom: 18px; }
 .entete-page h1 { margin: 0; }
 .bouton { display: inline-flex; align-items: center; gap: 6px; padding: 9px 16px; border-radius: 999px; border: 1.5px solid var(--encre); background: var(--encre); color: #fff; font-weight: 600; font-size: 14px; text-decoration: none; cursor: pointer; white-space: nowrap; }
@@ -191,3 +154,95 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 .admin-installer p { margin: 3px 0 0; font-size: 13px; color: #555; line-height: 1.4; }
 .admin-installer-actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
 @media (min-width: 900px) { .admin-installer { left: auto; right: 20px; bottom: 20px; } }
+
+/* ---------- Telephone (toujours en fin de fichier pour l'emporter sur les regles generales) ---------- */
+@media (max-width: 860px) {
+  body.admin:not(.connexion) { display: block; padding-top: 56px; padding-bottom: calc(64px + env(safe-area-inset-bottom)); }
+  /* barre du haut */
+  .admin-barre { display: flex; align-items: center; gap: 10px; position: fixed; top: 0; left: 0; right: 0; z-index: 70; height: 56px; padding: 0 8px 0 4px; background: var(--encre); color: #fff; padding-top: env(safe-area-inset-top); height: calc(56px + env(safe-area-inset-top)); }
+  .admin-barre-marque { flex: 1; color: #fff; text-decoration: none; font-family: var(--serif); font-size: 19px; }
+  .admin-barre-marque small { font-family: var(--sans); font-size: 11px; letter-spacing: .14em; text-transform: uppercase; opacity: .65; margin-left: 4px; }
+  .admin-barre-site { color: #fff; display: inline-flex; width: 42px; height: 42px; align-items: center; justify-content: center; border-radius: 10px; }
+  .admin-menu-bouton { width: 44px; height: 44px; border: 0; background: transparent; display: inline-flex; flex-direction: column; justify-content: center; align-items: center; gap: 5px; cursor: pointer; border-radius: 10px; }
+  .admin-menu-bouton span { display: block; width: 20px; height: 2px; background: #fff; border-radius: 2px; transition: transform .2s, opacity .2s; }
+  .admin-menu-bouton[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); }
+  .admin-menu-bouton[aria-expanded="true"] span:nth-child(2) { opacity: 0; }
+  .admin-menu-bouton[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
+  /* tiroir */
+  .admin-nav { position: fixed; top: 0; bottom: 0; left: 0; width: min(300px, 84vw); height: auto; z-index: 90; transform: translateX(-104%); transition: transform .22s ease; box-shadow: 0 0 40px rgba(0,0,0,.35); padding-top: calc(18px + env(safe-area-inset-top)); padding-bottom: calc(18px + env(safe-area-inset-bottom)); }
+  body.menu-ouvert .admin-nav { transform: none; }
+  .admin-voile { display: block; position: fixed; inset: 0; z-index: 80; background: rgba(10,14,22,.45); backdrop-filter: blur(2px); }
+  .admin-voile[hidden] { display: none; }
+  .admin-nav nav a { padding: 11px 12px; font-size: 15px; }
+  .admin-compte { display: none; }
+  .admin-contenu { padding: 18px 16px 30px; }
+  h1 { font-size: 26px; }
+  /* onglets du bas */
+  .admin-onglets { display: grid; grid-template-columns: repeat(5, 1fr); position: fixed; left: 0; right: 0; bottom: 0; z-index: 70; background: #fff; border-top: 1px solid var(--fil); padding-bottom: env(safe-area-inset-bottom); }
+  .admin-onglets a, .admin-onglets button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; height: 62px; border: 0; background: transparent; color: var(--encre-2); text-decoration: none; font-size: 10.5px; font-weight: 600; cursor: pointer; }
+  .admin-onglets svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+  .admin-onglets a[aria-current="page"] { color: var(--terre); }
+  .admin-onglets span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  body.admin .admin-installer { bottom: calc(74px + env(safe-area-inset-bottom)); }
+  .entete-page { gap: 10px; }
+  .entete-page > div { display: flex; gap: 8px; flex-wrap: wrap; }
+  .onglets-admin { flex-wrap: nowrap; overflow-x: auto; -webkit-overflow-scrolling: touch; margin: 0 -16px 12px; padding: 0 16px 4px; scrollbar-width: none; }
+  .onglets-admin::-webkit-scrollbar { display: none; }
+  .onglets-admin a { white-space: nowrap; flex: 0 0 auto; }
+  .ligne-form { display: flex; gap: 8px; align-items: center; }
+  .ligne-form input:not([type=hidden]) { flex: 1; min-width: 0; }
+  table:not(.cartes) { display: block; overflow-x: auto; white-space: nowrap; }
+  /* en-tete de page : titre plus petit, actions sur une ligne pleine largeur */
+  .entete-page { display: block; margin-bottom: 14px; }
+  .entete-page h1 { font-size: 24px; margin-bottom: 10px; }
+  .entete-page > div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .entete-page > div > .bouton { justify-content: center; }
+  .entete-page > div > .bouton:only-child { grid-column: 1 / -1; }
+  /* tableaux en cartes : chaque ligne devient une carte, chaque cellule une ligne « libelle / valeur » */
+  table.cartes { display: block; border: 0; background: transparent; border-radius: 0; overflow: visible; }
+  table.cartes thead { display: none; }
+  table.cartes tbody { display: grid; gap: 10px; }
+  table.cartes tr { display: block; background: var(--blanc); border: 1px solid var(--fil); border-radius: 14px; padding: 4px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  table.cartes td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #f1ede4; text-align: right; }
+  table.cartes td > .v { min-width: 0; }
+  table.cartes td:last-child { border-bottom: 0; }
+  table.cartes td::before { content: attr(data-l); font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--encre-2); font-weight: 700; text-align: left; flex: 0 0 auto; }
+  table.cartes td:not([data-l])::before, table.cartes td[data-l=""]::before { display: none; }
+  table.cartes td:not([data-l]), table.cartes td[data-l=""] { justify-content: flex-end; }
+  table.cartes td.vide-mobile { display: none; }
+  table.cartes td.actions-cellule, table.cartes td.actions { flex-wrap: wrap; justify-content: flex-end; gap: 8px; padding-top: 12px; white-space: normal; }
+  table.cartes td.actions-cellule .bouton + .bouton, table.cartes td.actions .bouton + .bouton { margin-left: 0; }
+  table.cartes td.actions-cellule .bouton, table.cartes td.actions .bouton { flex: 1 1 auto; justify-content: center; }
+  table.cartes td .statut { font-size: 12.5px; }
+  table.cartes td code { font-size: 12.5px; }
+  /* tuiles du tableau de bord : compactes, deux par ligne */
+  .tuiles { grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 18px; }
+  .tuile { padding: 12px 14px; border-radius: 12px; }
+  .tuile b { font-size: 24px; line-height: 1.1; } .tuile span { font-size: 12px; line-height: 1.3; }
+  .panneau { padding: 14px; border-radius: 12px; }
+  .panneau h2 { font-size: 18px; }
+  .explication { font-size: 13px; }
+  /* reservations : carte compacte */
+  table.cartes.liste-resa tr { display: grid; grid-template-columns: 1fr auto; gap: 3px 12px; padding: 12px 14px 10px; }
+  table.cartes.liste-resa td { display: block; padding: 0; border: 0; text-align: left; }
+  table.cartes.liste-resa td::before { display: none; }
+  table.cartes.liste-resa .c-maison { grid-column: 1; grid-row: 1; font-weight: 600; font-size: 16px; }
+  table.cartes.liste-resa .c-statut { grid-column: 2; grid-row: 1; justify-self: end; }
+  table.cartes.liste-resa .c-dates { grid-column: 1 / -1; grid-row: 2; }
+  table.cartes.liste-resa .c-client { grid-column: 1; grid-row: 3; margin-top: 4px; }
+  table.cartes.liste-resa .c-total { grid-column: 2; grid-row: 3; text-align: right; margin-top: 4px; font-weight: 600; }
+  table.cartes.liste-resa .c-total small { font-weight: 400; }
+  table.cartes.liste-resa .c-num { grid-column: 1; grid-row: 4; margin-top: 6px; }
+  table.cartes.liste-resa .c-cree { grid-column: 2; grid-row: 4; text-align: right; margin-top: 6px; }
+  table.cartes.liste-resa .actions-cellule { grid-column: 1 / -1; grid-row: 5; display: flex; gap: 8px; margin-top: 8px; padding-top: 10px; border-top: 1px solid #f1ede4; }
+  /* maisons : vignette a gauche du titre */
+  table.cartes.table-maisons tr { display: grid; grid-template-columns: 84px 1fr; gap: 0 12px; padding: 12px 14px; }
+  table.cartes.table-maisons .c-vignette { grid-column: 1; grid-row: 1 / span 2; padding: 0; border: 0; display: block; }
+  table.cartes.table-maisons .c-vignette::before { display: none; }
+  table.cartes.table-maisons .c-vignette .vignette { width: 84px; height: 64px; border-radius: 10px; }
+  table.cartes.table-maisons .c-maison { grid-column: 2; grid-row: 1; display: block; padding: 0 0 6px; border: 0; text-align: left; font-size: 15px; }
+  table.cartes.table-maisons .c-maison::before { display: none; }
+  table.cartes.table-maisons .c-maison small { word-break: break-all; }
+  table.cartes.table-maisons td:not(.c-vignette):not(.c-maison) { grid-column: 2; padding: 6px 0; }
+  table.cartes.table-maisons td.actions { grid-column: 1 / -1; padding-top: 12px; margin-top: 4px; border-top: 1px solid #f1ede4; }
+}

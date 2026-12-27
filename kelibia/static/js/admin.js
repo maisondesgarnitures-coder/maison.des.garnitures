@@ -75,3 +75,24 @@
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") ouvrir(false); });
   nav.querySelectorAll("a").forEach(function (a) { a.addEventListener("click", function () { ouvrir(false); }); });
 })();
+
+// Tableaux en cartes sur telephone : chaque cellule recoit le libelle de sa colonne (data-l)
+(function () {
+  document.querySelectorAll("table").forEach(function (table) {
+    if (table.closest("#calendrier") || table.classList.contains("brut")) return;
+    var tetes = table.tHead ? Array.prototype.map.call(table.tHead.rows[0].cells, function (th) { return th.textContent.trim(); }) : [];
+    if (!tetes.length) return;
+    table.classList.add("cartes");
+    Array.prototype.forEach.call(table.tBodies, function (corps) {
+      Array.prototype.forEach.call(corps.rows, function (tr) {
+        Array.prototype.forEach.call(tr.cells, function (td, i) {
+          td.setAttribute("data-l", tetes[i] || "");
+          if (!td.textContent.trim() && !td.querySelector("img,svg,input,button,a")) { td.classList.add("vide-mobile"); return; }
+          var v = document.createElement("span"); v.className = "v";
+          while (td.firstChild) v.appendChild(td.firstChild);
+          td.appendChild(v);
+        });
+      });
+    });
+  });
+})();
