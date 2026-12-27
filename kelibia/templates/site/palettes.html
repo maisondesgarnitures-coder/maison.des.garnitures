@@ -1,0 +1,19 @@
+{% extends "site/base.html" %}
+{% block titre %}Palettes{% endblock %}
+{% block contenu %}
+<section class="bloc">
+  <p class="surtitre">Essai de couleurs</p>
+  <h1 class="section-titre">Trois palettes d'été</h1>
+  <p>Touchez « Voir le site » : la palette s'applique à toutes les pages pendant votre visite. Revenez ici pour en essayer une autre. <a href="{{ url_for('accueil', palette=0) }}">Revenir à la palette actuelle</a>.</p>
+  <div class="palettes">
+    {% for cle, (nom, texte, couleurs) in PALETTES.items() %}
+    <article class="palette-carte {% if palette == cle %}palette-active{% endif %}">
+      <div class="palette-nuancier">{% for c in couleurs %}<span style="background:{{ c }}"></span>{% endfor %}</div>
+      <h2>{{ loop.index }}. {{ nom }}</h2>
+      <p>{{ texte }}</p>
+      <a class="bouton bouton-plein" href="{{ url_for('accueil', palette=cle) }}">Voir le site</a>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}
