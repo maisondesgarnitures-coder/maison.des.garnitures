@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><title>Connexion · {{ parametres.nom_site }}</title>
+<html lang="fr"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1.0"><link rel="manifest" href="{{ url_for('manifest_admin') }}"><link rel="apple-touch-icon" href="{{ url_for('static', filename='img/app/admin-apple.png') }}"><meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Admin"><meta name="theme-color" content="#17344d"><title>Connexion · {{ parametres.nom_site }}</title>
 <link rel="stylesheet" href="{{ url_for('static', filename='css/polices.css') }}"><link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}"><meta name="robots" content="noindex"></head>
 <body class="admin connexion">
 <form method="post" class="carte-connexion">
