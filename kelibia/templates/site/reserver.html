@@ -3,8 +3,8 @@
 {% block contenu %}
 <section class="page-entete">
   <p class="fil"><a href="{{ url_for('fiche', slug=m.slug, arrivee=arrivee, depart=depart, voyageurs=voyageurs) }}">← {{ m.titre_l(langue) }}</a></p>
-  <h1 class="page-titre">{{ t('demander_louer') if m.annuelle else (t('confirmer_instantane_titre') if m.reservation_instantanee else t('confirmer_titre')) }}</h1>
-  <p class="page-sous">{% if m.annuelle %}{{ t('annee_suite') }}{% elif m.reservation_instantanee %}⚡ {{ t('instantane_paiement') | format(parametres.delai_instantane_min) }}{% else %}{{ t('pas_de_paiement_maintenant') | format(parametres.delai_paiement_h) }}{% endif %}</p>
+  <h1 class="page-titre">{{ (t('demander_place') if m.colocation else t('demander_louer')) if m.annuelle else (t('confirmer_instantane_titre') if m.reservation_instantanee else t('confirmer_titre')) }}</h1>
+  <p class="page-sous">{% if m.annuelle %}{{ t('coloc_suite') if m.colocation else t('annee_suite') }}{% elif m.reservation_instantanee %}⚡ {{ t('instantane_paiement') | format(parametres.delai_instantane_min) }}{% else %}{{ t('pas_de_paiement_maintenant') | format(parametres.delai_paiement_h) }}{% endif %}</p>
 </section>
 <div class="reservation">
   <form method="post" class="confirmer-form" {% if not m.annuelle %}id="form-reservation" data-url="{{ url_for('api_devis', slug=m.slug) }}"{% endif %}>
@@ -81,7 +81,7 @@
     <div class="devis" id="devis" {% if not devis %}hidden{% endif %}>
       {% if devis and m.annuelle %}
       <p><span>{{ t('date_entree') }}</span><b>{{ date_l(arrivee, true) }}</b></p>
-      <p><span>{{ t('loyer_au_proprietaire') }}</span><b>{{ prix(devis.loyer) }} {{ t('tnd') }}</b></p>
+      <p><span>{{ t('loyer_chambre') if m.colocation else t('loyer_au_proprietaire') }}</span><b>{{ prix(devis.loyer) }} {{ t('tnd') }}</b></p>
       <p class="devis-total"><span>{{ t('frais_service') }}</span><b>{{ prix(devis.frais) }} {{ t('tnd') }}</b></p>
       <p class="devis-acompte"><span>{{ t('a_payer_apres') }}</span><b>{{ prix(devis.frais) }} {{ t('tnd') }}</b></p>
       {% elif devis %}

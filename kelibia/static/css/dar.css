@@ -1080,3 +1080,7 @@ html.moment-nuit .pied, html.moment-nuit footer.pied { background: #06101e; }
 html.moment-nuit .nav-bouton span:not(.visuel) { background: #fff; }
 html.moment-nuit .bouton-ligne:hover { background: var(--or); border-color: var(--or); color: #0b1f33; }
 html.moment-nuit .choix-ligne:has(input:checked)::before { background: var(--or); border-color: var(--or); box-shadow: inset 0 0 0 3px #0f1b30; }
+
+/* Colocation */
+.badge-coloc { background: #6b4fa0; }
+#bloc-coloc .formulaire { margin-bottom: 6px; }

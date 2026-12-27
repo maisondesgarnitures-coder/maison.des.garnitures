@@ -25,7 +25,17 @@
     <h2 class="sous-titre">{{ t('hote_mode_t') }}</h2>
     <div class="choix-grille choix-mode">
       <label class="choix choix-ligne"><input type="radio" name="mode_location" value="nuit" {% if not m.annuelle %}checked{% endif %} data-mode="nuit"><div><b>{{ t('mode_nuit') }}</b><small>{{ t('mode_nuit_d') }}</small></div></label>
-      <label class="choix choix-ligne"><input type="radio" name="mode_location" value="annee" {% if m.annuelle %}checked{% endif %} data-mode="annee"><div><b>{{ t('mode_annee') }}</b><small>{{ t('mode_annee_d') }}</small></div></label>
+      <label class="choix choix-ligne"><input type="radio" name="mode_location" value="annee" {% if m.mode_location == 'annee' %}checked{% endif %} data-mode="annee"><div><b>{{ t('mode_annee') }}</b><small>{{ t('mode_annee_d') }}</small></div></label>
+      <label class="choix choix-ligne"><input type="radio" name="mode_location" value="coloc" {% if m.colocation %}checked{% endif %} data-mode="coloc"><div><b>{{ t('mode_coloc') }}</b><small>{{ t('mode_coloc_d') }}</small></div></label>
+    </div>
+    <div id="bloc-coloc" {% if not m.colocation %}hidden{% endif %}>
+      <h2 class="sous-titre">{{ t('hote_coloc_t') }}</h2>
+      <div class="formulaire">
+        <label class="champ champ-court"><span>{{ t('coloc_places') }}</span><input type="number" name="coloc_places" min="1" max="20" value="{{ m.coloc_places or 1 }}"></label>
+        <label class="champ"><span>{{ t('coloc_profil') }}</span><select name="coloc_profil">{% for pr in PROFILS_COLOC %}<option value="{{ pr }}" {% if (m.coloc_profil or 'mixte') == pr %}selected{% endif %}>{{ t('profil_' + pr) }}</option>{% endfor %}</select></label>
+        <label class="champ"><span>{{ t('charges_incluses') }} ?</span><select name="coloc_charges"><option value="1" {% if m.coloc_charges is not sameas false %}selected{% endif %}>{{ t('charges_incluses') }}</option><option value="0" {% if m.coloc_charges is sameas false %}selected{% endif %}>{{ t('charges_non_incluses') }}</option></select></label>
+      </div>
+      <p class="aide">{{ t('hote_coloc_aide') }}</p>
     </div>
     <div id="bloc-meuble" {% if not m.annuelle %}hidden{% endif %}>
       <h2 class="sous-titre">{{ t('hote_meuble_t') }}</h2>
@@ -192,7 +202,7 @@
     {# ---------------------------------------------------------- 7. prix #}
     {% elif etape == 'prix' and m.annuelle %}
     <div class="formulaire">
-      <label class="champ prix-champ"><span>{{ t('hote_loyer') }} *</span><div class="avec-unite"><input type="number" name="prix_mois" min="1" max="1000000" required value="{{ m.prix_mois or '' }}"><em>{{ t('tnd') }}</em></div></label>
+      <label class="champ prix-champ"><span>{{ t('hote_loyer_chambre') if m.colocation else t('hote_loyer') }} *</span><div class="avec-unite"><input type="number" name="prix_mois" min="1" max="1000000" required value="{{ m.prix_mois or '' }}"><em>{{ t('tnd') }}</em></div></label>
       <label class="champ"><span>{{ t('hote_dispo_annee') }}</span><input type="date" name="dispo_debut" value="{{ m.dispo_debut.isoformat() if m.dispo_debut else '' }}"></label>
       <label class="champ"><span>{{ t('whatsapp_num') }}</span><input name="proprietaire_whatsapp" maxlength="30" value="{{ m.proprietaire_whatsapp or '' }}" placeholder="+216 …"></label>
     </div>

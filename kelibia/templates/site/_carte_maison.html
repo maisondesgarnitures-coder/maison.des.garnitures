@@ -4,7 +4,7 @@
   <a class="carte-image" href="{{ url_for('fiche', slug=m.slug) }}{% if criteres is defined and criteres.arrivee and criteres.depart %}?arrivee={{ criteres.arrivee }}&depart={{ criteres.depart }}&voyageurs={{ criteres.voyageurs or 2 }}{% endif %}">
     <img src="{{ m.image_url() }}" alt="{{ m.titre_l(langue) }}" loading="lazy" width="800" height="560">
     {% if m.vedette %}<span class="ruban">★</span>{% endif %}
-    {% if m.annuelle %}<span class="badge-instantane badge-annee">{{ t('mode_annee') }}</span>{% elif m.reservation_instantanee %}<span class="badge-instantane" title="{{ t('instantane') }}">⚡ {{ t('instantane') }}</span>{% endif %}
+    {% if m.colocation %}<span class="badge-instantane badge-coloc">{{ t('onglet_coloc') }}</span>{% elif m.annuelle %}<span class="badge-instantane badge-annee">{{ t('mode_annee') }}</span>{% elif m.reservation_instantanee %}<span class="badge-instantane" title="{{ t('instantane') }}">⚡ {{ t('instantane') }}</span>{% endif %}
   </a>
   <div class="carte-corps">
     <div class="carte-ligne">
@@ -20,7 +20,7 @@
     </p>
     <div class="carte-pied">
       {% if m.annuelle %}
-      <p class="carte-prix"><b>{{ prix(m.prix_mois or m.prix_base) }}</b> <span>{{ t('tnd') }} {{ t('par_mois') }}</span><small>{{ t('meuble') if m.meuble else t('non_meuble') }}{% if m.louee %} · {{ t('louee') }}{% endif %}</small></p>
+      <p class="carte-prix"><b>{{ prix(m.prix_mois or m.prix_base) }}</b> <span>{{ t('tnd') }} {{ t('par_mois') }}</span><small>{% if m.colocation %}{{ t('coloc_complete') if m.louee else t('coloc_restantes') | format(m.places_restantes) }} · {{ t('charges_incluses') if m.coloc_charges else t('charges_non_incluses') }}{% else %}{{ t('meuble') if m.meuble else t('non_meuble') }}{% if m.louee %} · {{ t('louee') }}{% endif %}{% endif %}</small></p>
       {% else %}
       <p class="carte-prix"><b>{{ prix(p) }}</b> <span>{{ t('tnd') }} {{ t('par_nuit') }}</span>
         {% if devis is defined and devis %}<small>{{ prix(devis.total) }} {{ t('tnd') }} / {{ devis.nuits }} {{ t('nuits') }}</small>{% else %}<small>{{ t('tout_compris') }}</small>{% endif %}</p>

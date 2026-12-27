@@ -291,8 +291,14 @@
 
 // Etape type de l'hote : la question « meuble ? » n'apparait que pour une location a l'annee
 (function () {
-  var radios = document.querySelectorAll("input[data-mode]"), bloc = document.getElementById("bloc-meuble"); if (!radios.length || !bloc) return;
-  radios.forEach(function (r) { r.addEventListener("change", function () { bloc.hidden = !document.querySelector("input[data-mode='annee']").checked; }); });
+  var radios = document.querySelectorAll("input[data-mode]"), bloc = document.getElementById("bloc-meuble"), blocColoc = document.getElementById("bloc-coloc"); if (!radios.length || !bloc) return;
+  function majBlocs() {
+    var coloc = document.querySelector("input[data-mode='coloc']"), annee = document.querySelector("input[data-mode='annee']");
+    var estColoc = !!(coloc && coloc.checked);
+    bloc.hidden = !(estColoc || (annee && annee.checked));
+    if (blocColoc) blocColoc.hidden = !estColoc;
+  }
+  radios.forEach(function (r) { r.addEventListener("change", majBlocs); });
 })();
 
 

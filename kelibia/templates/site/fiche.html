@@ -163,7 +163,14 @@
       <section class="bloc">
         <h2 class="bloc-titre">{{ t('regles') }}</h2>
         <ul class="regles">
-          {% if m.annuelle %}
+          {% if m.colocation %}
+          <li>{{ t('mode_coloc') }} <b>{{ t('meuble') if m.meuble else t('non_meuble') }}</b></li>
+          <li>{{ t('coloc_places') }} <b>{{ m.coloc_places or 1 }} · {{ t('coloc_restantes') | format(m.places_restantes) }}</b></li>
+          <li>{{ t('coloc_profil') }} <b>{{ t('profil_' + (m.coloc_profil or 'mixte')) }}</b></li>
+          <li>{{ t('loyer_mensuel') }} <b>{{ t('charges_incluses') if m.coloc_charges else t('charges_non_incluses') }}</b></li>
+          {% if m.dispo_debut and m.dispo_debut > aujourd_hui %}<li>{{ t('hote_dispo_annee') }} <b>{{ date_l(m.dispo_debut, true) }}</b></li>{% endif %}
+          <li>{{ t('frais_service') }} <b>{{ parametres.frais_annee_pct }} % {{ t('loyer_mensuel') | lower }}</b></li>
+          {% elif m.annuelle %}
           <li>{{ t('mode_annee') }} <b>{{ t('meuble') if m.meuble else t('non_meuble') }}</b></li>
           {% if m.dispo_debut and m.dispo_debut > aujourd_hui %}<li>{{ t('hote_dispo_annee') }} <b>{{ date_l(m.dispo_debut, true) }}</b></li>{% endif %}
           <li>{{ t('frais_service') }} <b>{{ parametres.frais_annee_pct }} % {{ t('loyer_mensuel') | lower }}</b></li>
@@ -189,15 +196,15 @@
     <aside class="fiche-lateral">
       <div class="encart-reservation" id="encart">
         {% if m.annuelle %}
-        <p class="encart-prix"><b>{{ prix(m.prix_mois or m.prix_base) }}</b> {{ t('tnd') }} <span>{{ t('par_mois') }}</span><small>{{ t('meuble') if m.meuble else t('non_meuble') }} · {{ t('mode_annee') }}</small></p>
+        <p class="encart-prix"><b>{{ prix(m.prix_mois or m.prix_base) }}</b> {{ t('tnd') }} <span>{{ t('par_mois') }}</span><small>{% if m.colocation %}{{ t('mode_coloc') }} · {{ t('coloc_restantes') | format(m.places_restantes) }} · {{ t('charges_incluses') if m.coloc_charges else t('charges_non_incluses') }}{% else %}{{ t('meuble') if m.meuble else t('non_meuble') }} · {{ t('mode_annee') }}{% endif %}</small></p>
         {% if m.louee %}
-        <p class="encart-note encart-louee">{{ t('louee') }} — {{ t('annee_deja_louee') }}</p>
+        <p class="encart-note encart-louee">{{ t('coloc_complete') if m.colocation else (t('louee') ~ ' — ' ~ t('annee_deja_louee')) }}</p>
         {% else %}
         <form method="get" action="{{ url_for('reserver', slug=m.slug) }}" class="encart-form encart-annee">
           <label class="champ"><span>{{ t('date_entree') }}</span><input type="date" name="arrivee" min="{{ (m.dispo_debut if m.dispo_debut and m.dispo_debut > aujourd_hui else aujourd_hui).isoformat() }}" value="{{ (m.dispo_debut if m.dispo_debut and m.dispo_debut > aujourd_hui else aujourd_hui).isoformat() }}" required></label>
-          <button class="bouton bouton-plein bouton-large" type="submit">{{ t('demander_louer') }}</button>
+          <button class="bouton bouton-plein bouton-large" type="submit">{{ t('demander_place') if m.colocation else t('demander_louer') }}</button>
           <div class="devis">
-            <p><span>{{ t('loyer_au_proprietaire') }}</span><b>{{ prix(m.prix_mois or m.prix_base) }} {{ t('tnd') }}</b></p>
+            <p><span>{{ t('loyer_chambre') if m.colocation else t('loyer_au_proprietaire') }}</span><b>{{ prix(m.prix_mois or m.prix_base) }} {{ t('tnd') }}</b></p>
             <p class="devis-total"><span>{{ t('frais_service') }}</span><b>{{ prix(m.frais_annuels) }} {{ t('tnd') }}</b></p>
           </div>
           <p class="encart-annulation"><span>{{ t('frais_service_d') | format(parametres.frais_annee_pct) }}</span></p>
@@ -248,7 +255,7 @@
 
   <div class="barre-resa" id="barre-resa">
     <div><b id="barre-prix">{{ prix(m.prix_mois or m.prix_base) if m.annuelle else prix(m.prix_base) }} {{ t('tnd') }}</b> <span id="barre-dates">{{ t('par_mois') if m.annuelle else t('par_nuit') }}</span></div>
-    <a class="bouton bouton-plein" href="#encart" id="barre-bouton">{{ (t('louee') if m.louee else t('demander_louer')) if m.annuelle else t('reserver_court') }}</a>
+    <a class="bouton bouton-plein" href="#encart" id="barre-bouton">{{ (t('louee') if m.louee else (t('demander_place') if m.colocation else t('demander_louer'))) if m.annuelle else t('reserver_court') }}</a>
   </div>
 
   {% if autour %}

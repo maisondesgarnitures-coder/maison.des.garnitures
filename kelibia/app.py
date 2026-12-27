@@ -131,6 +131,8 @@ TYPES_LOGEMENT = {
     "studio": ("Studio", "استوديو", "Studio"),
 }
 ETAPES_ANNONCE = ["type", "capacite", "equipements", "photos", "texte", "prix", "verif"]
+MODES_LOCATION = ("nuit", "annee", "coloc")   # vacances par nuit, location a l'annee, chambre en colocation
+PROFILS_COLOC = ("mixte", "femmes", "hommes")   # colocation : qui le proprietaire accueille
 # Regles de la maison (cles de traduction regle_*) : True = autorise
 REGLES_MAISON = ["enfants", "bebe", "animaux", "fumeurs", "fetes"]
 REGLES_DEFAUT = {"enfants": True, "bebe": False, "animaux": False, "fumeurs": False, "fetes": False}
@@ -389,6 +391,10 @@ class Maison(db.Model):
     # le site percoit une seule fois des frais egaux a une part du loyer mensuel, voir Parametres.frais_annee_pct)
     mode_location = db.Column(db.String(10), default="nuit")
     meuble = db.Column(db.Boolean, default=True)   # location a l'annee : meublee ou non
+    # Colocation (mode "coloc") : des chambres louees separement dans le meme logement, loyer mensuel par chambre
+    coloc_places = db.Column(db.Integer, default=1)          # nombre de chambres / places proposees
+    coloc_profil = db.Column(db.String(10), default="mixte")  # mixte | femmes | hommes
+    coloc_charges = db.Column(db.Boolean, default=True)      # charges (eau, electricite, internet) comprises dans le loyer
     dispo_debut = db.Column(db.Date, nullable=True)
     dispo_fin = db.Column(db.Date, nullable=True)
     saison_debut = db.Column(db.String(5), default="")
@@ -564,7 +570,21 @@ class Maison(db.Model):
 
     @property
     def annuelle(self):
-        return self.mode_location == "annee"
+        """Loyer mensuel, frais du site regles une fois : location a l'annee ou chambre en colocation."""
+        return self.mode_location in ("annee", "coloc")
+
+    @property
+    def colocation(self):
+        return self.mode_location == "coloc"
+
+    @property
+    def places_prises(self):
+        """Colocation : chambres deja reservees (demandes confirmees ou payees, encore valables)."""
+        return sum(1 for r in self.reservations if r.statut in STATUTS_BLOQUANTS and not r.paiement_echu and r.depart > date.today())
+
+    @property
+    def places_restantes(self):
+        return max(0, (self.coloc_places or 1) - self.places_prises) if self.colocation else (0 if self.louee else 1)
 
     @property
     def frais_annuels(self):
@@ -574,7 +594,9 @@ class Maison(db.Model):
 
     @property
     def louee(self):
-        """Location a l'annee : un locataire a-t-il deja reserve la maison ?"""
+        """Location a l'annee : un locataire a-t-il deja reserve la maison ? En colocation : toutes les chambres sont-elles prises ?"""
+        if self.colocation:
+            return self.places_prises >= (self.coloc_places or 1)
         return any(r.statut in STATUTS_BLOQUANTS and not r.paiement_echu and r.depart > date.today() for r in self.reservations)
 
     def devis_annuel(self, arrivee):
@@ -622,6 +644,8 @@ class Maison(db.Model):
                 j += timedelta(days=1)
         for r in self.reservations:
             if r.statut in STATUTS_BLOQUANTS and r.arrivee < fin and r.depart > debut and not r.paiement_echu:
+                if self.colocation and self.places_prises < (self.coloc_places or 1):
+                    continue   # il reste une chambre libre : les autres colocataires ne bloquent pas
                 j = max(r.arrivee, debut)
                 while j < min(r.depart, fin):
                     occupes.add(j)
@@ -1478,7 +1502,7 @@ def injecter():
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
                 csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp, paiement_en_ligne_actif=paiement_en_ligne_actif, FOURNISSEURS_PAIEMENT=FOURNISSEURS_PAIEMENT,
-                STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE,
+                STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE, PROFILS_COLOC=PROFILS_COLOC,
                 GROUPES_EQUIPEMENTS=donnees.GROUPES_EQUIPEMENTS, EQUIPEMENTS_ATTENDUS=donnees.EQUIPEMENTS_ATTENDUS, REGLES_MAISON=REGLES_MAISON, VERIFICATIONS=VERIFICATIONS,
                 LANGUES_HOTE=LANGUES_HOTE, CRITERES_AVIS=CRITERES_AVIS, piece_l=piece_l, lits_l=lits_l,
                 aujourd_hui=date.today())
@@ -1573,6 +1597,7 @@ def migrer():
                    "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "details_json": "TEXT DEFAULT '{}'",
                    "dispo_debut": "DATE", "dispo_fin": "DATE", "saison_debut": "VARCHAR(5) DEFAULT ''", "saison_fin": "VARCHAR(5) DEFAULT ''",
                    "mode_location": "VARCHAR(10) DEFAULT 'nuit'", "meuble": "BOOLEAN DEFAULT 1", "langues": "VARCHAR(80) DEFAULT ''",
+                   "coloc_places": "INTEGER DEFAULT 1", "coloc_profil": "VARCHAR(10) DEFAULT 'mixte'", "coloc_charges": "BOOLEAN DEFAULT 1",
                    "verification_json": "TEXT DEFAULT '[]'", "distances_calculees": "BOOLEAN DEFAULT 0",
                    "reservation_instantanee": "BOOLEAN DEFAULT 1", "annulations_hote": "INTEGER DEFAULT 0",
                    "km_plage": "REAL", "km_port": "REAL", "km_centre": "REAL",
@@ -1752,9 +1777,9 @@ def maisons_actives(mode="nuit"):
     """Les annonces publiees. Par defaut celles de vacances (par nuit) ; "annee" pour la location a l'annee ; None pour toutes."""
     requete = Maison.query.filter_by(actif=True)
     if mode == "nuit":
-        requete = requete.filter(or_(Maison.mode_location.is_(None), Maison.mode_location != "annee"))
-    elif mode == "annee":
-        requete = requete.filter(Maison.mode_location == "annee")
+        requete = requete.filter(or_(Maison.mode_location.is_(None), Maison.mode_location.notin_(("annee", "coloc"))))
+    elif mode in ("annee", "coloc"):
+        requete = requete.filter(Maison.mode_location == mode)
     return requete
 
 
@@ -1789,13 +1814,16 @@ def rechercher(args):
     chambres = entier(args.get("chambres"), 0)
     equipements = [e for e in (args.getlist("equipement") if hasattr(args, "getlist") else []) if e in donnees.EQUIPEMENTS]
     instantane = bool(args.get("instantane"))
-    mode = "annee" if args.get("mode") == "annee" else "nuit"
+    mode = args.get("mode") if args.get("mode") in ("annee", "coloc") else "nuit"
     meuble = args.get("meuble") if args.get("meuble") in ("1", "0") else ""
-    if mode == "annee":
+    profil = args.get("profil") if args.get("profil") in PROFILS_COLOC else ""
+    if mode in ("annee", "coloc"):
         arrivee = depart = None   # pas de sejour : on cherche un logement, pas des nuits
 
     requete = maisons_actives(mode)
-    if mode == "annee" and meuble:
+    if mode == "coloc" and profil:
+        requete = requete.filter(or_(Maison.coloc_profil == profil, Maison.coloc_profil == "mixte"))
+    if mode in ("annee", "coloc") and meuble:
         requete = requete.filter(Maison.meuble.is_(meuble == "1"))
     if voyageurs:
         requete = requete.filter(Maison.couchages >= voyageurs)
@@ -1846,7 +1874,7 @@ def rechercher(args):
 
     resultats.sort(key=cle_tri)
     criteres = dict(arrivee=arrivee, depart=depart, voyageurs=voyageurs, budget=budget, chambres=chambres, equipements=equipements, instantane=instantane,
-                    ambiance=ambiance, quartier=quartier, destination=destination, tri=tri, type=type_logement, mode=mode, meuble=meuble)
+                    ambiance=ambiance, quartier=quartier, destination=destination, tri=tri, type=type_logement, mode=mode, meuble=meuble, profil=profil)
     return resultats, criteres
 
 
@@ -1978,7 +2006,7 @@ def reserver(slug):
         depart = arrivee + timedelta(days=365) if arrivee else None
         if arrivee:
             if arrivee < date.today() or m.louee or not m.disponible(arrivee, depart):
-                erreur = traduire("annee_deja_louee", g.langue) if m.louee else traduire("dates_indispo", g.langue)
+                erreur = traduire("coloc_complete" if m.colocation else "annee_deja_louee", g.langue) if m.louee else traduire("dates_indispo", g.langue)
             else:
                 devis = m.devis_annuel(arrivee)
     elif arrivee and depart and depart > arrivee:
@@ -2451,7 +2479,8 @@ def confirmer_demande(r, par="l'hôte", instantane=False):
         r.paiement_avant = r.confirmee_le + timedelta(minutes=(p.delai_instantane_min if p else 10) or 10)
     else:
         r.paiement_avant = r.confirmee_le + timedelta(hours=(p.delai_paiement_h if p else 48) or 48)
-    ecartees = demandes_concurrentes(r)
+    # En colocation, les autres demandes restent valables tant qu'il reste une chambre
+    ecartees = [] if (r.maison.colocation and r.maison.places_restantes > 0) else demandes_concurrentes(r)
     for x in ecartees:
         poser_statut(x, "refusee", par="auto")
         x.note_interne = ((x.note_interne or "") + "\nRefusée automatiquement le %s : les dates ont été confirmées pour la demande %s (%s)."
@@ -3117,9 +3146,13 @@ def hote_etape(maison_id, etape):
         if etape == "type":
             if f.get("type_logement") in TYPES_LOGEMENT:
                 m.type_logement = f.get("type_logement")
-            if f.get("mode_location") in ("nuit", "annee"):
+            if f.get("mode_location") in MODES_LOCATION:
                 m.mode_location = f.get("mode_location")
             m.meuble = f.get("meuble") != "0" if m.annuelle else True
+            if m.colocation:
+                m.coloc_places = max(1, min(20, entier(f.get("coloc_places"), 1)))
+                m.coloc_profil = f.get("coloc_profil") if f.get("coloc_profil") in PROFILS_COLOC else "mixte"
+                m.coloc_charges = f.get("coloc_charges") != "0"
             d = Destination.query.filter_by(cle=f.get("destination") or "", active=True).first()
             if d:
                 m.destination_id = d.id
@@ -3684,9 +3717,12 @@ def admin_maison_form(maison_id=None):
         m.lits_json = lignes_vers_json(f.get("lits"), 4)
         m.details_json = json.dumps(lire_details_equipements(f))
         lire_periode(m, f)
-        if f.get("mode_location") in ("nuit", "annee"):
+        if f.get("mode_location") in MODES_LOCATION:
             m.mode_location = f.get("mode_location")
         m.meuble = f.get("meuble") != "0"
+        m.coloc_places = max(1, min(20, entier(f.get("coloc_places"), m.coloc_places or 1)))
+        m.coloc_profil = f.get("coloc_profil") if f.get("coloc_profil") in PROFILS_COLOC else (m.coloc_profil or "mixte")
+        m.coloc_charges = f.get("coloc_charges") != "0"
         if m.annuelle and m.prix_mois:
             m.prix_base = m.prix_haute = m.prix_mois
         m.regles_json = json.dumps({k: bool(f.get("regle_" + k)) for k in REGLES_MAISON})
