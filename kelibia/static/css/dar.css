@@ -988,3 +988,27 @@ html[dir="rtl"] .pourquoi li { padding-left: 0; padding-right: 22px; } html[dir=
 .installer-actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; }
 .installer-actions .bouton { padding: 9px 14px; font-size: 14px; }
 @media (min-width: 900px) { .bandeau-installer { left: auto; right: 20px; bottom: 20px; } }
+
+/* --- Ete vif : palette plus franche, cadres nets, bouton principal orange soleil ---------------- */
+:root { --papier: #d7ecfa; --papier-2: #ffffff; --papier-3: #c3e2f6; --fil: rgba(14, 34, 56, 0.16); --sable: #cfe7f6; }
+html.moment-aube, html.moment-dore { --papier: #d7ecfa; --papier-2: #ffffff; }
+body:not(.moment-nuit) { background: linear-gradient(180deg, #c9e6f8 0%, #dcefFA 320px, #e7f4fc 100%) fixed; }
+html.moment-nuit body { background: var(--papier); }
+.surtitre { color: var(--terre-2); }
+.bouton-plein, .recherche .bouton, .recherche button[type=submit] { background: var(--degrade-soleil); border-color: transparent; color: #fff; box-shadow: 0 12px 26px -12px rgba(255, 107, 61, .75); font-size: 16px; padding: 14px 24px; }
+.bouton-plein:hover, .recherche .bouton:hover, .recherche button[type=submit]:hover { background: var(--encre); color: #fff; box-shadow: 0 12px 26px -12px rgba(14, 34, 56, .6); }
+.recherche { background: rgba(255, 255, 255, .97); border: 1px solid rgba(14, 34, 56, .08); border-top: 5px solid var(--terre); box-shadow: 0 28px 60px -26px rgba(10, 22, 34, .55); padding: 18px 16px 16px; }
+.recherche .champ > span { color: var(--encre); font-size: 13px; }
+.champ input:not([type=checkbox]):not([type=radio]), .champ select, .champ textarea { width: 100%; display: block; background: #fff; border: 2px solid #a9d3ee; border-radius: 10px; padding: 12px 14px; min-height: 48px; font-size: 16px; color: var(--encre); -webkit-appearance: none; appearance: none; box-shadow: inset 0 1px 2px rgba(14, 34, 56, .06); }
+.champ select { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='14' height='9' viewBox='0 0 14 9'><path d='M1 1l6 6 6-6' fill='none' stroke='%230e2238' stroke-width='2'/></svg>"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 38px; }
+.champ input[type=date], .champ input[type=time] { text-align: left; background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='18' height='18' viewBox='0 0 24 24' fill='none' stroke='%230e2238' stroke-width='2'><rect x='3' y='5' width='18' height='16' rx='3'/><path d='M3 10h18M8 3v4M16 3v4'/></svg>"); background-repeat: no-repeat; background-position: right 14px center; padding-right: 42px; }
+.champ input::-webkit-date-and-time-value { text-align: left; min-height: 1.3em; }
+.champ input[type=date] { position: relative; } .champ input[type=date]::-webkit-calendar-picker-indicator { position: absolute; right: 0; top: 0; width: 48px; height: 100%; opacity: 0; cursor: pointer; }
+.champ-case input[type=checkbox] { width: 20px; height: 20px; min-height: 0; accent-color: var(--terre); }
+.champ input:focus, .champ select:focus, .champ textarea:focus { outline: none; border-color: var(--terre); box-shadow: 0 0 0 4px rgba(255, 107, 61, .18); }
+.champ input::placeholder { color: var(--encre-3); }
+.carte { background: #fff; border: 1px solid rgba(14, 34, 56, .08); box-shadow: 0 14px 34px -22px rgba(14, 34, 56, .45); }
+.carte:hover { border-color: var(--terre); box-shadow: 0 22px 44px -22px rgba(14, 34, 56, .5); }
+.compteurs { background: #fff; }
+@media (max-width: 720px) { .recherche { padding: 16px 14px 14px; } .recherche .champ { min-width: 0; } .recherche .champ input, .recherche .champ select { max-width: 100%; } }
+.champ-case { flex-direction: row; align-items: center; gap: 10px; }
