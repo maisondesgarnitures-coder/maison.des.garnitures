@@ -204,7 +204,7 @@
     <div class="formulaire">
       <label class="champ prix-champ"><span>{{ t('hote_loyer_chambre') if m.colocation else t('hote_loyer') }} *</span><div class="avec-unite"><input type="number" name="prix_mois" min="1" max="1000000" required value="{{ m.prix_mois or '' }}"><em>{{ t('tnd') }}</em></div></label>
       <label class="champ"><span>{{ t('hote_dispo_annee') }}</span><input type="date" name="dispo_debut" value="{{ m.dispo_debut.isoformat() if m.dispo_debut else '' }}"></label>
-      <label class="champ"><span>{{ t('whatsapp_num') }}</span><input name="proprietaire_whatsapp" maxlength="30" value="{{ m.proprietaire_whatsapp or '' }}" placeholder="+216 …"></label>
+      <label class="champ"><span>{{ t('whatsapp_num') }}</span>{% with nom='proprietaire_whatsapp', valeur=m.proprietaire_whatsapp, requis=False %}{% include 'site/_champ_tel.html' %}{% endwith %}</label>
     </div>
     <p class="aide">{{ t('hote_loyer_d') | format(parametres.frais_annee_pct) }}</p>
     <h2 class="sous-titre">{{ t('langues_parlees') }}</h2>

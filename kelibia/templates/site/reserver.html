@@ -53,7 +53,7 @@
       <h2>{{ t('vos_coordonnees') }}</h2>
       <div class="formulaire formulaire-nu">
         <label class="champ"><span>{{ t('nom') }} *</span><input name="nom" required maxlength="120" value="{{ form.get('nom', '') }}" autocomplete="name"></label>
-        <label class="champ"><span>{{ t('telephone') }} *</span><input name="telephone" required maxlength="30" value="{{ form.get('telephone', '') }}" placeholder="+216 …" autocomplete="tel" inputmode="tel"></label>
+        <label class="champ"><span>{{ t('telephone') }} *</span>{% with nom='telephone', valeur=form.get('telephone', ''), requis=True %}{% include 'site/_champ_tel.html' %}{% endwith %}</label>
         <label class="champ"><span>{{ t('email') }}</span><input type="email" name="email" maxlength="120" value="{{ form.get('email', '') }}" autocomplete="email"></label>
         <label class="champ"><span>{{ t('message') }}</span><input name="message" maxlength="2000" placeholder="{{ t('message_aide') }}" value="{{ form.get('message', '') }}"></label>
       </div>

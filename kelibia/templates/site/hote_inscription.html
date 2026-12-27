@@ -7,7 +7,7 @@
     <input type="hidden" name="csrf" value="{{ csrf }}">
     {% if erreur %}<p class="erreur champ-large">{{ erreur }}</p>{% endif %}
     <label class="champ champ-large"><span>{{ t('nom') }} *</span><input name="nom" required maxlength="120" value="{{ form.get('nom', '') }}" autocomplete="name"></label>
-    <label class="champ"><span>{{ t('whatsapp_num') }} *</span><input name="telephone" required maxlength="30" value="{{ form.get('telephone', '') }}" placeholder="+216 …" inputmode="tel" autocomplete="tel"></label>
+    <label class="champ"><span>{{ t('whatsapp_num') }} *</span>{% with nom='telephone', valeur=form.get('telephone', ''), requis=True %}{% include 'site/_champ_tel.html' %}{% endwith %}</label>
     <label class="champ"><span>{{ t('email') }}</span><input type="email" name="email" maxlength="120" value="{{ form.get('email', '') }}" autocomplete="email"><small>{{ t('hote_email_facultatif') }}</small></label>
     <label class="champ champ-large"><span>{{ t('mot_de_passe') }} *</span><input type="password" name="mot_de_passe" required minlength="8" autocomplete="new-password"><small>{{ t('mot_de_passe_aide') }}</small></label>
     <button class="bouton bouton-plein bouton-large champ-large" type="submit">{{ t('hote_commencer') }} →</button>

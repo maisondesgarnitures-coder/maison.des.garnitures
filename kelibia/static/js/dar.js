@@ -323,3 +323,10 @@
   fermer.addEventListener("click", function () { bandeau.hidden = true; localStorage.setItem("installer-refuse", String(Date.now())); });
   window.addEventListener("appinstalled", function () { bandeau.hidden = true; });
 })();
+
+/* Champ telephone : l'indicatif +216 s'efface si la personne tape un numero etranger (+ ou 00). */
+document.querySelectorAll("[data-tel]").forEach(function (bloc) {
+  var champ = bloc.querySelector("input"); if (!champ) return;
+  function maj() { var v = champ.value.trim(); bloc.classList.toggle("tel-etranger", /^(\+|00)/.test(v) && !/^(\+216|00216)/.test(v)); }
+  champ.addEventListener("input", maj); maj();
+});

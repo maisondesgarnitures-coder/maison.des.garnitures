@@ -1088,3 +1088,12 @@ html.moment-nuit .choix-ligne:has(input:checked)::before { background: var(--or)
 .badge-coloc { background: #6b4fa0; }
 #bloc-coloc .formulaire { margin-bottom: 6px; }
 @media (max-width: 480px) { .marque-sous { letter-spacing: .12em; font-size: 9.5px; } .marque-nom { font-size: 26px; } }
+
+/* Champ telephone : drapeau + indicatif */
+.tel { display: flex; align-items: stretch; direction: ltr; }
+.tel .tel-pays { display: flex; align-items: center; gap: 8px; padding: 0 12px 0 13px; border: 1px solid #cfd8e1; border-right: 0; border-radius: 12px 0 0 12px; background: #f3f5f8; color: var(--encre); font-weight: 600; font-size: 15px; white-space: nowrap; }
+.tel .drapeau { width: 24px; height: 16px; border-radius: 3px; box-shadow: 0 0 0 1px rgba(0, 0, 0, .1); flex: none; }
+.champ .tel input:not([type=checkbox]) { border-radius: 0 12px 12px 0; }
+.tel.tel-etranger .tel-pays b { display: none; }
+.tel.tel-etranger .tel-pays { padding-right: 10px; }
+html.moment-nuit .tel .tel-pays { color: #0b1f33; }
