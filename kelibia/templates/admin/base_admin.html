@@ -8,6 +8,12 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
   <meta name="robots" content="noindex">
+  <link rel="manifest" href="{{ url_for('manifest_admin') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/app/admin-apple.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Admin">
+  <meta name="theme-color" content="#17344d">
 </head>
 <body class="admin">
 <aside class="admin-nav">
@@ -31,16 +37,24 @@
     <a href="{{ url_for('admin_parametres') }}" {% if request.endpoint == 'admin_parametres' %}aria-current="page"{% endif %}>Paramètres</a>
   </nav>
   <div class="admin-pied">
-    <a href="{{ url_for('accueil') }}" target="_blank">Voir le site ↗</a>
+    <a href="{{ url_for('accueil') }}" target="_blank" class="admin-voir-site">Voir le site ↗</a>
     <small title="{{ utilisateur.email }}">{{ utilisateur.nom or utilisateur.email }} · {{ 'administrateur' if utilisateur.role == 'admin' else 'propriétaire' }}</small>
     <form method="post" action="{{ url_for('admin_deconnexion') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="bouton-sortie">⎋ Déconnexion</button></form>
   </div>
 </aside>
 <main class="admin-contenu">
-  <div class="admin-compte"><span>{{ utilisateur.nom or utilisateur.email }}</span><form method="post" action="{{ url_for('admin_deconnexion') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="lien">Déconnexion</button></form></div>
+  <div class="admin-compte"><a class="admin-lien-site" href="{{ url_for('accueil') }}" target="_blank">Voir le site ↗</a><span>{{ utilisateur.nom or utilisateur.email }}</span><form method="post" action="{{ url_for('admin_deconnexion') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="lien">Déconnexion</button></form></div>
   {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, msg in messages %}<p class="flash flash-{{ cat }}">{{ msg }}</p>{% endfor %}{% endwith %}
   {% block contenu %}{% endblock %}
 </main>
+<div class="admin-installer" id="admin-installer" hidden>
+  <img src="{{ url_for('static', filename='img/app/admin-192.png') }}" alt="" width="44" height="44">
+  <div><b>Installer l'administration sur votre téléphone</b>
+    <p class="admin-installer-android">Une icône « Admin » sur l'écran d'accueil, qui ouvre directement le tableau de bord.</p>
+    <p class="admin-installer-ios" hidden>Sur iPhone : touchez le bouton Partager (le carré avec une flèche, en bas de Safari), puis « Sur l'écran d'accueil ».</p>
+  </div>
+  <div class="admin-installer-actions"><button type="button" class="bouton" data-installer>Installer</button><button type="button" class="bouton bouton-ligne" data-installer-fermer>Plus tard</button></div>
+</div>
 <script src="{{ url_for('static', filename='js/admin.js') }}" defer></script>
 </body>
 </html>

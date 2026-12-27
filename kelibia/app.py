@@ -3096,6 +3096,22 @@ def manifest_app():
     return reponse
 
 
+@app.route("/admin/manifest.webmanifest")
+def manifest_admin():
+    """L'administration installable a part : son icone ouvre directement le tableau de bord."""
+    nom = (g.parametres.nom_site or "Dar Tounes")
+    corps = dict(name=nom + " Admin", short_name="Admin", description="Administration de " + nom, lang="fr", dir="ltr",
+                 start_url=url_for("admin_tableau"), scope="/", display="standalone", orientation="portrait",
+                 background_color="#17344d", theme_color="#17344d", id="/admin",
+                 icons=[dict(src=url_for("static", filename="img/app/admin-192.png"), sizes="192x192", type="image/png"),
+                        dict(src=url_for("static", filename="img/app/admin-512.png"), sizes="512x512", type="image/png", purpose="any maskable")],
+                 shortcuts=[dict(name="Réservations", url=url_for("admin_reservations")), dict(name="Maisons", url=url_for("admin_maisons")),
+                            dict(name="Voir le site", url="/")])
+    reponse = Response(json.dumps(corps, ensure_ascii=False), mimetype="application/manifest+json")
+    reponse.headers["Cache-Control"] = "public, max-age=3600"
+    return reponse
+
+
 @app.route("/sw.js")
 def service_worker():
     """Le service worker doit etre servi a la racine pour couvrir tout le site."""

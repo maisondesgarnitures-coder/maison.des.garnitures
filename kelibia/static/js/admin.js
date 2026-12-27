@@ -42,3 +42,20 @@
     });
   }
 })();
+
+// Administration installable : meme service worker que le site, bandeau « Installer »
+(function () {
+  if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(function () {});
+  var bandeau = document.getElementById("admin-installer"); if (!bandeau) return;
+  var deja = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  var refuse = parseInt(localStorage.getItem("admin-installer-refuse") || "0", 10);
+  if (deja || (refuse && Date.now() - refuse < 14 * 86400000)) return;
+  var bouton = bandeau.querySelector("[data-installer]"), fermer = bandeau.querySelector("[data-installer-fermer]");
+  var invite = null, ios = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); invite = e; bandeau.hidden = false; });
+  if (ios && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS/.test(navigator.userAgent)) {
+    bandeau.querySelector(".admin-installer-ios").hidden = false; bandeau.querySelector(".admin-installer-android").hidden = true; bouton.hidden = true; bandeau.hidden = false;
+  }
+  bouton.addEventListener("click", function () { if (!invite) return; invite.prompt(); invite.userChoice.then(function () { bandeau.hidden = true; }); });
+  fermer.addEventListener("click", function () { bandeau.hidden = true; localStorage.setItem("admin-installer-refuse", String(Date.now())); });
+})();
