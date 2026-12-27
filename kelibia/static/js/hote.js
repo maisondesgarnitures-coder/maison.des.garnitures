@@ -59,12 +59,12 @@
     if (!defaut) poser(repere.getLatLng());
     else { $("#lat").value = ""; $("#lng").value = ""; }
     // Tant que le repere n'est pas pose, la carte suit la ville choisie
-    if (choixDest) $$("input", choixDest).forEach(function (r) {
-      r.addEventListener("change", function () {
-        if ($("#lat").value) return;
-        var la = parseFloat(r.dataset.lat), lo = parseFloat(r.dataset.lng), z = parseInt(r.dataset.zoom || "13", 10);
-        if (!isNaN(la) && !isNaN(lo)) { carte.setView([la, lo], z); repere.setLatLng([la, lo]); }
-      });
+    var selectDest = $("#select-destination");
+    if (selectDest) selectDest.addEventListener("change", function () {
+      if ($("#lat").value) return;
+      var o = selectDest.options[selectDest.selectedIndex]; if (!o) return;
+      var la = parseFloat(o.dataset.lat), lo = parseFloat(o.dataset.lng), z = parseInt(o.dataset.zoom || "13", 10);
+      if (!isNaN(la) && !isNaN(lo)) { carte.setView([la, lo], z); repere.setLatLng([la, lo]); }
     });
 
     // 1. Un lien Google Maps colle : le serveur en extrait la position

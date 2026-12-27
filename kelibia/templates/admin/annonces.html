@@ -18,9 +18,16 @@
       <p class="actions"><a class="bouton bouton-petit bouton-ligne" href="{{ url_for('fiche', slug=m.slug) }}" target="_blank">Voir la fiche ↗</a> <a class="bouton bouton-petit bouton-ligne" href="{{ url_for('admin_maison_form', maison_id=m.id) }}">Corriger moi-même</a> <a class="bouton bouton-petit bouton-ligne" href="https://www.google.com/maps/search/?api=1&query={{ m.lat }},{{ m.lng }}" target="_blank">Position ↗</a></p>
       <form method="post" class="decision">
         <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ m.id }}">
-        <label>Message à l'hôte (envoyé par e-mail, visible dans son espace)<textarea name="note_admin" rows="2" placeholder="Par ex. : merci d'ajouter une photo de la cuisine et de préciser le prix d'août.">{{ m.note_admin }}</textarea></label>
+        <label>Message à l'hôte (visible dans son espace, envoyé par e-mail s'il en a un)<textarea name="note_admin" rows="2" placeholder="Par ex. : merci d'ajouter une photo de la cuisine et de préciser le prix d'août.">{{ m.note_admin }}</textarea></label>
         <div><button class="bouton bouton-petit" name="action" value="publier" type="submit" {% if manques %}onclick="return confirm('L\'annonce est incomplète. Publier quand même ?')"{% endif %}>✓ Publier</button> <button class="bouton bouton-petit bouton-danger" name="action" value="refuser" type="submit">Demander des retouches</button></div>
       </form>
+      {% set tel_hote = m.utilisateur.telephone if m.utilisateur else m.proprietaire_whatsapp %}
+      {% if tel_hote %}
+      <p class="actions actions-wa"><small>Prévenir l'hôte sur WhatsApp :</small>
+        <a class="bouton bouton-petit bouton-ligne" target="_blank" rel="noopener" href="{{ lien_whatsapp(tel_hote, 'Bonjour ' ~ (m.utilisateur.nom if m.utilisateur else m.proprietaire) ~ ', bonne nouvelle : votre annonce « ' ~ m.titre ~ ' » est en ligne sur ' ~ parametres.nom_site ~ ' : ' ~ racine_site() ~ url_for('fiche', slug=m.slug) ~ '\n\nVous recevrez les demandes de réservation sur WhatsApp. Votre espace : ' ~ racine_site() ~ url_for('hote_espace')) }}">✓ « Votre annonce est en ligne »</a>
+        <a class="bouton bouton-petit bouton-ligne" target="_blank" rel="noopener" href="{{ lien_whatsapp(tel_hote, 'Bonjour ' ~ (m.utilisateur.nom if m.utilisateur else m.proprietaire) ~ ', merci pour votre annonce « ' ~ m.titre ~ ' ». Avant de la publier, il nous faut quelques retouches : ' ~ (m.note_admin or '…') ~ '\n\nModifiez-la ici : ' ~ racine_site() ~ url_for('hote_espace')) }}">✎ « Quelques retouches »</a>
+      </p>
+      {% endif %}
     </div>
   </article>
   {% endfor %}

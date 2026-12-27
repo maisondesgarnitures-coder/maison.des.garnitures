@@ -1053,3 +1053,12 @@ html.moment-nuit .champ > span { color: #d7dee6; }
 html.moment-nuit .recherche { background: rgba(255, 255, 255, .06); border-color: rgba(255, 255, 255, .14); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
 html.moment-nuit .carte, html.moment-nuit .compteurs { background: rgba(255, 255, 255, .05); border-color: rgba(255, 255, 255, .1); }
 html.moment-nuit .langues a[aria-current="true"] { background: var(--or); color: #0b1f33; }
+
+/* Page Proprietaires : bandeau lisible quelle que soit la photo */
+.hote-hero::before { background: linear-gradient(180deg, rgba(5, 15, 28, .35) 0%, rgba(5, 15, 28, .55) 55%, rgba(5, 15, 28, .78) 100%); }
+.hote-hero-contenu { text-shadow: 0 1px 3px rgba(0,0,0,.55), 0 3px 16px rgba(0,0,0,.4); }
+.hote-hero-boutons .bouton-plein { background: #fff; border-color: #fff; color: var(--encre); text-shadow: none; }
+.hote-hero-boutons .bouton-plein:hover { background: var(--or); border-color: var(--or); color: #fff; }
+.hote-hero-lien { display: inline-block; padding: 12px 20px; border: 1px solid rgba(255,255,255,.7); border-radius: 999px; color: #fff; text-decoration: none; font-weight: 600; text-shadow: none; background: rgba(5, 15, 28, .35); }
+.hote-hero-lien:hover { background: #fff; color: var(--encre); }
+#select-destination { font-size: 17px; font-weight: 600; }

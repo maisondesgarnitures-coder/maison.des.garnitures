@@ -275,3 +275,4 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
   table.cartes td.c-titre { order: -1; display: block; text-align: left; font-size: 15px; padding-bottom: 6px; }
   table.cartes td.c-titre::before { display: none; }
 }
+.actions-wa { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; } .actions-wa small { width: 100%; color: #6b7a88; }
