@@ -2,7 +2,7 @@
 <html lang="fr">
 <head>
   <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
   <title>{% block titre %}Administration{% endblock %} · {{ parametres.nom_site }}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/polices.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
@@ -16,29 +16,47 @@
   <meta name="theme-color" content="#17344d">
 </head>
 <body class="admin">
-<aside class="admin-nav">
+{% set role = utilisateur.role %}
+{% set ep = request.endpoint or '' %}
+{% macro lien(endpoint, texte, actif) -%}
+<a href="{{ url_for(endpoint) }}" {% if actif %}aria-current="page"{% endif %}>{{ texte }}</a>
+{%- endmacro %}
+<header class="admin-barre">
+  <button type="button" class="admin-menu-bouton" id="admin-menu-bouton" aria-controls="admin-nav" aria-expanded="false" aria-label="Menu"><span></span><span></span><span></span></button>
+  <a class="admin-barre-marque" href="{{ url_for('admin_tableau') }}">{{ parametres.nom_site }} <small>Admin</small></a>
+  <a class="admin-barre-site" href="{{ url_for('accueil') }}" target="_blank" aria-label="Voir le site" title="Voir le site"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h6v6M20 4l-9 9M19 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h5"/></svg></a>
+</header>
+<div class="admin-voile" id="admin-voile" hidden></div>
+<aside class="admin-nav" id="admin-nav">
   <a class="admin-marque" href="{{ url_for('admin_tableau') }}">{{ parametres.nom_site }}<small>administration</small></a>
   <nav>
-    <a href="{{ url_for('admin_tableau') }}" {% if request.endpoint == 'admin_tableau' %}aria-current="page"{% endif %}>Tableau de bord</a>
-    {% if utilisateur.role == 'proprietaire' %}<a href="{{ url_for('hote_espace') }}">Mon espace hôte</a>{% endif %}
-    <a href="{{ url_for('admin_reservations') }}" {% if request.endpoint and request.endpoint.startswith('admin_reservation') %}aria-current="page"{% endif %}>Réservations</a>
-    <a href="{{ url_for('admin_maisons') }}" {% if request.endpoint in ('admin_maisons', 'admin_maison_form', 'admin_calendrier') %}aria-current="page"{% endif %}>Maisons</a>
-    <a href="{{ url_for('admin_versements') }}" {% if request.endpoint and request.endpoint.startswith('admin_versement') %}aria-current="page"{% endif %}>Versements</a>
-    {% if utilisateur.role == 'admin' %}
-    <a href="{{ url_for('admin_avis') }}" {% if request.endpoint == 'admin_avis' %}aria-current="page"{% endif %}>Avis</a>
-    <a href="{{ url_for('admin_experiences') }}" {% if request.endpoint == 'admin_experiences' %}aria-current="page"{% endif %}>Passeport</a>
-    {% if utilisateur.role == 'admin' %}<a href="{{ url_for('admin_adresses') }}" {% if request.endpoint == 'admin_adresses' %}aria-current="page"{% endif %}>Bonnes adresses</a>{% endif %}
-    {% if utilisateur.role == 'admin' %}<a href="{{ url_for('admin_destinations') }}" {% if request.endpoint == 'admin_destinations' %}aria-current="page"{% endif %}>Destinations</a>{% endif %}
-    <a href="{{ url_for('admin_quartiers') }}" {% if request.endpoint == 'admin_quartiers' %}aria-current="page"{% endif %}>Quartiers</a>
-    <a href="{{ url_for('admin_annonces') }}" {% if request.endpoint == 'admin_annonces' %}aria-current="page"{% endif %}>Annonces à valider</a>
-    <a href="{{ url_for('admin_demandes_proprio') }}" {% if request.endpoint == 'admin_demandes_proprio' %}aria-current="page"{% endif %}>Demandes de rappel</a>
-    <a href="{{ url_for('admin_utilisateurs') }}" {% if request.endpoint == 'admin_utilisateurs' %}aria-current="page"{% endif %}>Comptes</a>
+    <p class="nav-section">Activité</p>
+    {{ lien('admin_tableau', 'Tableau de bord', ep == 'admin_tableau') }}
+    {% if role == 'proprietaire' %}<a href="{{ url_for('hote_espace') }}">Mon espace hôte</a>{% endif %}
+    {{ lien('admin_reservations', 'Réservations', ep.startswith('admin_reservation')) }}
+    {{ lien('admin_versements', 'Versements', ep.startswith('admin_versement')) }}
+    {% if role == 'admin' %}
+    {{ lien('admin_avis', 'Avis', ep == 'admin_avis') }}
+    {{ lien('admin_demandes_proprio', 'Demandes de rappel', ep == 'admin_demandes_proprio') }}
     {% endif %}
-    <a href="{{ url_for('admin_parametres') }}" {% if request.endpoint == 'admin_parametres' %}aria-current="page"{% endif %}>Paramètres</a>
+    <p class="nav-section">Catalogue</p>
+    {{ lien('admin_maisons', 'Maisons', ep in ('admin_maisons', 'admin_maison_form', 'admin_calendrier')) }}
+    {% if role == 'admin' %}
+    {{ lien('admin_annonces', 'Annonces à valider', ep == 'admin_annonces') }}
+    {{ lien('admin_destinations', 'Destinations', ep == 'admin_destinations') }}
+    {{ lien('admin_quartiers', 'Quartiers', ep == 'admin_quartiers') }}
+    {{ lien('admin_adresses', 'Bonnes adresses', ep == 'admin_adresses') }}
+    {{ lien('admin_experiences', 'Passeport', ep == 'admin_experiences') }}
+    <p class="nav-section">Réglages</p>
+    {{ lien('admin_utilisateurs', 'Comptes', ep == 'admin_utilisateurs') }}
+    {% else %}
+    <p class="nav-section">Réglages</p>
+    {% endif %}
+    {{ lien('admin_parametres', 'Paramètres', ep == 'admin_parametres') }}
   </nav>
   <div class="admin-pied">
     <a href="{{ url_for('accueil') }}" target="_blank" class="admin-voir-site">Voir le site ↗</a>
-    <small title="{{ utilisateur.email }}">{{ utilisateur.nom or utilisateur.email }} · {{ 'administrateur' if utilisateur.role == 'admin' else 'propriétaire' }}</small>
+    <small title="{{ utilisateur.email }}">{{ utilisateur.nom or utilisateur.email }} · {{ 'administrateur' if role == 'admin' else 'propriétaire' }}</small>
     <form method="post" action="{{ url_for('admin_deconnexion') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="bouton-sortie">⎋ Déconnexion</button></form>
   </div>
 </aside>
@@ -47,6 +65,13 @@
   {% with messages = get_flashed_messages(with_categories=true) %}{% for cat, msg in messages %}<p class="flash flash-{{ cat }}">{{ msg }}</p>{% endfor %}{% endwith %}
   {% block contenu %}{% endblock %}
 </main>
+<nav class="admin-onglets" aria-label="Navigation rapide">
+  <a href="{{ url_for('admin_tableau') }}" {% if ep == 'admin_tableau' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M4 13h6V4H4zM14 20h6v-9h-6zM4 20h6v-4H4zM14 8h6V4h-6z"/></svg><span>Tableau</span></a>
+  <a href="{{ url_for('admin_reservations') }}" {% if ep.startswith('admin_reservation') %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM4 10h16M8 3v4M16 3v4"/></svg><span>Réservations</span></a>
+  <a href="{{ url_for('admin_maisons') }}" {% if ep in ('admin_maisons', 'admin_maison_form', 'admin_calendrier') %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M4 11l8-7 8 7v9a1 1 0 0 1-1 1h-4v-6h-6v6H5a1 1 0 0 1-1-1z"/></svg><span>Maisons</span></a>
+  {% if role == 'admin' %}<a href="{{ url_for('admin_annonces') }}" {% if ep == 'admin_annonces' %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M9 12l2 2 4-4M12 3l7 3v6c0 4-3 7-7 9-4-2-7-5-7-9V6z"/></svg><span>À valider</span></a>{% else %}<a href="{{ url_for('admin_versements') }}" {% if ep.startswith('admin_versement') %}aria-current="page"{% endif %}><svg viewBox="0 0 24 24"><path d="M3 7h18v10H3zM3 11h18M7 15h3"/></svg><span>Versements</span></a>{% endif %}
+  <button type="button" class="admin-onglet-menu" data-ouvrir-menu><svg viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span>Menu</span></button>
+</nav>
 <div class="admin-installer" id="admin-installer" hidden>
   <img src="{{ url_for('static', filename='img/app/admin-192.png') }}" alt="" width="44" height="44">
   <div><b>Installer l'administration sur votre téléphone</b>

@@ -59,3 +59,19 @@
   bouton.addEventListener("click", function () { if (!invite) return; invite.prompt(); invite.userChoice.then(function () { bandeau.hidden = true; }); });
   fermer.addEventListener("click", function () { bandeau.hidden = true; localStorage.setItem("admin-installer-refuse", String(Date.now())); });
 })();
+
+
+// Menu de l'administration sur telephone : tiroir ouvert par le bouton du haut ou l'onglet « Menu »
+(function () {
+  var nav = document.getElementById("admin-nav"), voile = document.getElementById("admin-voile"), bouton = document.getElementById("admin-menu-bouton");
+  if (!nav || !voile || !bouton) return;
+  function ouvrir(etat) {
+    document.body.classList.toggle("menu-ouvert", etat); voile.hidden = !etat; bouton.setAttribute("aria-expanded", etat ? "true" : "false");
+    if (etat) { var actif = nav.querySelector('a[aria-current="page"]'); if (actif) actif.scrollIntoView({ block: "center" }); }
+  }
+  bouton.addEventListener("click", function () { ouvrir(!document.body.classList.contains("menu-ouvert")); });
+  document.querySelectorAll("[data-ouvrir-menu]").forEach(function (b) { b.addEventListener("click", function () { ouvrir(true); }); });
+  voile.addEventListener("click", function () { ouvrir(false); });
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape") ouvrir(false); });
+  nav.querySelectorAll("a").forEach(function (a) { a.addEventListener("click", function () { ouvrir(false); }); });
+})();
