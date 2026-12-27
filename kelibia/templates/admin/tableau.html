@@ -35,7 +35,7 @@
   <table>
     <thead><tr><th>Arrivée</th><th>Maison</th><th>Client</th><th>Nuits</th><th>Statut</th><th>Solde à l'arrivée</th></tr></thead>
     <tbody>{% for r in arrivees %}<tr>
-      <td><b>{{ r.arrivee.strftime('%a %d/%m') }}</b> {{ r.maison.heure_arrivee }}</td><td>{{ r.maison.titre }}</td><td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}">{{ r.nom }}</a><br><small>{{ r.telephone }}</small></td>
+      <td><b>{{ jour_fr(r.arrivee, True) }} {{ r.arrivee.strftime('%d/%m') }}</b> {{ r.maison.heure_arrivee }}</td><td>{{ r.maison.titre }}</td><td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}">{{ r.nom }}</a><br><small>{{ r.telephone }}</small></td>
       <td>{{ r.nuits }}</td><td><span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></td><td>{{ prix(r.total - (r.acompte if r.statut == 'acompte' else 0)) }} DT</td></tr>{% endfor %}</tbody>
   </table>
   {% else %}<p class="vide">Aucune arrivée prévue.</p>{% endif %}

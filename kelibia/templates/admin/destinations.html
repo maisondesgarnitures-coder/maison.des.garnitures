@@ -5,7 +5,17 @@
 <p class="explication">Toutes les villes sont <b>ouvertes</b> : chacune a sa page publique, sa carte, son passeport, et les propriétaires peuvent y publier. « Ailleurs en Tunisie » accueille les maisons des villes qui n'ont pas encore leur page. Ajoutez une ville, ses quartiers (onglet Quartiers) et une photo de bannière quand vous en avez une. Décochez « Ouverte » seulement pour retirer une ville du site.</p>
 <div class="deux-colonnes">
   <section class="panneau">
-    <h2>{{ 'Modifier : ' + edition.nom if edition else 'Nouvelle destination' }}</h2>
+    <h2>Toutes les destinations</h2>
+    <table><thead><tr><th>Ordre</th><th>Destination</th><th>Région</th><th>État</th><th>Maisons</th><th>Quartiers</th><th></th></tr></thead><tbody>
+      {% for dd in destinations_toutes %}<tr>
+        <td>{{ dd.ordre }}</td><td class="c-titre"><b>{{ dd.nom }}</b><br><small>/{{ dd.cle }}</small></td><td>{{ dd.region }}</td>
+        <td>{% if dd.active %}<span class="statut statut-confirmee">ouverte</span>{% elif dd.bientot %}<span class="statut statut-en_attente">bientôt</span>{% else %}<span class="statut statut-annulee">cachée</span>{% endif %}</td>
+        <td>{{ dd.nb_maisons }}</td><td>{{ dd.quartiers | length }}</td>
+        <td><a class="bouton bouton-petit" href="{{ url_for('admin_destinations', id=dd.id) }}">Modifier</a></td>
+      </tr>{% endfor %}
+    </tbody></table>
+  </section>
+  <details class="section-form" id="form-destination" {% if edition %}open{% endif %}><summary>{{ 'Modifier : ' + edition.nom if edition else '+ Nouvelle destination' }}</summary>
     <form method="post" class="formulaire-admin" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{ csrf }}">{% if edition %}<input type="hidden" name="id" value="{{ edition.id }}">{% endif %}
       {% set e = edition %}
       <div class="grille-champs">
@@ -64,17 +74,6 @@
       {% if e %}<a class="bouton bouton-ligne" href="{{ url_for('destination_page', cle=e.cle) }}" target="_blank">Voir la page ↗</a>{% endif %}
     </form>
     {% if e %}<form method="post" onsubmit="return confirm('Supprimer cette destination ?')" class="en-ligne"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ e.id }}"><input type="hidden" name="action" value="supprimer"><button class="bouton bouton-petit bouton-danger">Supprimer</button></form>{% endif %}
-  </section>
-  <section class="panneau">
-    <h2>Toutes les destinations</h2>
-    <table><thead><tr><th>Ordre</th><th>Destination</th><th>Région</th><th>État</th><th>Maisons</th><th>Quartiers</th><th></th></tr></thead><tbody>
-      {% for dd in destinations_toutes %}<tr>
-        <td>{{ dd.ordre }}</td><td><b>{{ dd.nom }}</b><br><small>/{{ dd.cle }}</small></td><td>{{ dd.region }}</td>
-        <td>{% if dd.active %}<span class="statut statut-confirmee">ouverte</span>{% elif dd.bientot %}<span class="statut statut-en_attente">bientôt</span>{% else %}<span class="statut statut-annulee">cachée</span>{% endif %}</td>
-        <td>{{ dd.nb_maisons }}</td><td>{{ dd.quartiers | length }}</td>
-        <td><a class="bouton bouton-petit" href="{{ url_for('admin_destinations', id=dd.id) }}">Modifier</a></td>
-      </tr>{% endfor %}
-    </tbody></table>
-  </section>
+  </details>
 </div>
 {% endblock %}

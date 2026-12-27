@@ -1298,6 +1298,11 @@ def injecter():
     def t(cle):
         return traduire(cle, g.langue)
 
+    def jour_fr(d, court=False):
+        noms = ["lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi", "dimanche"]
+        n = noms[d.weekday()]
+        return (n[:3] + ".") if court else n
+
     def type_l(cle):
         triplet = TYPES_LOGEMENT.get(cle)
         return triplet[{"fr": 0, "ar": 1, "en": 2}[g.langue]] if triplet else cle
@@ -1345,7 +1350,7 @@ def injecter():
         return groupes
 
     destinations = destinations_actives()
-    return dict(wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
+    return dict(jour_fr=jour_fr, wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
                 t=t, prix=prix, equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,

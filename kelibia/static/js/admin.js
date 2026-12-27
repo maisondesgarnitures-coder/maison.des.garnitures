@@ -88,6 +88,8 @@
         Array.prototype.forEach.call(tr.cells, function (td, i) {
           td.setAttribute("data-l", tetes[i] || "");
           if (!td.textContent.trim() && !td.querySelector("img,svg,input,button,a")) { td.classList.add("vide-mobile"); return; }
+          if (td.querySelector("input:not([type=hidden]):not([type=checkbox]),select,textarea")) td.classList.add("saisie");
+          else if (td.textContent.trim().length > 60) td.classList.add("bloc");
           var v = document.createElement("span"); v.className = "v";
           while (td.firstChild) v.appendChild(td.firstChild);
           td.appendChild(v);

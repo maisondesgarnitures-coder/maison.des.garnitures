@@ -4,7 +4,8 @@
 <h1>Quartiers</h1>
 <p><small>Chaque quartier appartient à une destination. Il structure la recherche et la page de la destination. Latitude et longitude servent à centrer la carte du propriétaire.</small></p>
 {% for q in quartiers %}
-<form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ q.id }}">
+<details class="section-form"><summary>{{ q.nom }} <small>· {{ q.destination.nom if q.destination else '' }} · {{ q.maisons | length }} maison(s)</small></summary>
+<form method="post" class="formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ q.id }}">
   <div class="grille-champs">
     <label>Destination<select name="destination_id">{% for dd in destinations_toutes %}<option value="{{ dd.id }}" {% if q.destination_id == dd.id %}selected{% endif %}>{{ dd.nom }}</option>{% endfor %}</select></label>
     <label>Nom (fr)<input name="nom" value="{{ q.nom }}" required></label><label>Nom (ar)<input name="nom_ar" dir="rtl" value="{{ q.nom_ar }}"></label><label>Nom (en)<input name="nom_en" value="{{ q.nom_en }}"></label>
@@ -14,8 +15,11 @@
   <label>Description<textarea name="description" rows="2">{{ q.description }}</textarea></label>
   <small>{{ q.maisons | length }} maison(s)</small> <button class="bouton bouton-petit">Enregistrer</button>
 </form>
+</details>
 {% endfor %}
-<form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><h2>Nouveau quartier</h2>
+<details class="section-form" {% if not quartiers %}open{% endif %}><summary>+ Nouveau quartier</summary>
+<form method="post" class="formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="grille-champs"><label>Destination<select name="destination_id">{% for dd in destinations_toutes %}<option value="{{ dd.id }}">{{ dd.nom }}</option>{% endfor %}</select></label><label>Nom (fr)<input name="nom" required></label><label>Nom (ar)<input name="nom_ar" dir="rtl"></label><label>Nom (en)<input name="nom_en"></label><label>Latitude<input name="lat" placeholder="36.85"></label><label>Longitude<input name="lng" placeholder="11.09"></label><label>Ordre<input type="number" name="ordre" value="{{ quartiers | length }}"></label></div>
   <label>Description<textarea name="description" rows="2"></textarea></label><button class="bouton">Créer</button></form>
+</details>
 {% endblock %}

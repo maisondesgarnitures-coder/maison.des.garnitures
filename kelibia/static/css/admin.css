@@ -202,7 +202,7 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
   table.cartes { display: block; border: 0; background: transparent; border-radius: 0; overflow: visible; }
   table.cartes thead { display: none; }
   table.cartes tbody { display: grid; gap: 10px; }
-  table.cartes tr { display: block; background: var(--blanc); border: 1px solid var(--fil); border-radius: 14px; padding: 4px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
+  table.cartes tr { display: flex; flex-direction: column; background: var(--blanc); border: 1px solid var(--fil); border-radius: 14px; padding: 4px 14px; box-shadow: 0 1px 2px rgba(0,0,0,.04); }
   table.cartes td { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 9px 0; border-bottom: 1px solid #f1ede4; text-align: right; }
   table.cartes td > .v { min-width: 0; }
   table.cartes td:last-child { border-bottom: 0; }
@@ -245,4 +245,18 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
   table.cartes.table-maisons .c-maison small { word-break: break-all; }
   table.cartes.table-maisons td:not(.c-vignette):not(.c-maison) { grid-column: 2; padding: 6px 0; }
   table.cartes.table-maisons td.actions { grid-column: 1 / -1; padding-top: 12px; margin-top: 4px; border-top: 1px solid #f1ede4; }
+  /* cellules qui contiennent un champ ou un long texte : libelle au-dessus, pleine largeur */
+  table.cartes td.saisie, table.cartes td.bloc { flex-direction: column; align-items: stretch; text-align: left; gap: 4px; }
+  table.cartes td.saisie .v > input:not([type=checkbox]), table.cartes td.saisie .v > select, table.cartes td.saisie .v > textarea { width: 100%; }
+  table.cartes td.saisie .v, table.cartes td.bloc .v { display: block; }
+  table.cartes td .v > form { display: block; }
+  /* liens et codes longs : a la ligne plutot que deborder */
+  .admin-contenu a[href^="http"], .admin-contenu code { word-break: break-all; }
+  .section-form { padding: 0 14px 12px; }
+  .section-form summary { font-size: 17px; padding: 12px 0; }
+  .section-form summary small { font-family: var(--sans); font-size: 12px; color: var(--encre-2); }
+  .fiche-dl { grid-template-columns: 1fr; gap: 2px 0; }
+  .fiche-dl dt { margin-top: 8px; }
+  table.cartes td.c-titre { order: -1; display: block; text-align: left; font-size: 15px; padding-bottom: 6px; }
+  table.cartes td.c-titre::before { display: none; }
 }

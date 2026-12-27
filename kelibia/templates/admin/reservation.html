@@ -6,7 +6,7 @@
   <section class="panneau">
     <h2>{{ r.maison.titre }}</h2>
     <dl class="fiche-dl">
-      <dt>Dates</dt><dd><b>{{ r.arrivee.strftime('%A %d/%m/%Y') }}</b> → <b>{{ r.depart.strftime('%A %d/%m/%Y') }}</b> · {{ r.nuits }} nuits · {{ r.voyageurs }} voyageurs</dd>
+      <dt>Dates</dt><dd><b>{{ jour_fr(r.arrivee) }} {{ r.arrivee.strftime('%d/%m/%Y') }}</b> → <b>{{ jour_fr(r.depart) }} {{ r.depart.strftime('%d/%m/%Y') }}</b> · {{ r.nuits }} nuits · {{ r.voyageurs }} voyageurs</dd>
       <dt>Client</dt><dd>{{ r.nom }}<br><a href="tel:{{ r.telephone }}">{{ r.telephone }}</a>{% if r.email %} · <a href="mailto:{{ r.email }}">{{ r.email }}</a>{% endif %} · langue : {{ r.langue }}</dd>
       <dt>Montants</dt><dd>Total <b>{{ prix(r.total) }} DT</b> · acompte <b>{{ prix(r.acompte) }} DT</b> · solde à l'arrivée <b>{{ prix(r.total - r.acompte) }} DT</b></dd>
       <dt>Paiement</dt><dd>Souhaite payer <b>{{ 'la totalité' if r.paiement_choix == 'total' else "l'acompte" }}</b> ({{ prix(r.a_payer) }} DT) par <b>{{ 'D17 / Flouci' if r.mode_paiement == 'd17' else 'virement bancaire' }}</b>
