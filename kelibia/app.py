@@ -116,11 +116,6 @@ db = SQLAlchemy(app)
 EXTENSIONS_PHOTO = {"jpg", "jpeg", "png", "webp"}
 STATUTS = ["en_attente", "confirmee", "acompte", "refusee", "annulee", "expiree", "terminee"]
 STATUTS_BLOQUANTS = ("confirmee", "acompte")
-PALETTES = {
-    "a": ("Midi sur la plage", "Ciel bleu franc, lagon turquoise, soleil orange", ["#8fd0f5", "#00b4d8", "#ff7a1a", "#0e2238"]),
-    "b": ("Grand bleu", "Bleu Méditerranée profond, écume blanche, soleil jaune", ["#0077b6", "#48cae4", "#ffd60a", "#f4fbff"]),
-    "c": ("Fin de journée", "Ciel pêche et bleu, mer turquoise, corail", ["#ffd9b0", "#17c3b2", "#ff5e5b", "#2b2d42"]),
-}
 STATUTS_ANNULES = ("refusee", "annulee", "expiree")   # dates liberees ; un paiement deja fait est a rembourser
 ACOMPTE_PCT = 30
 HAUTE_SAISON = ((7, 1), (8, 31))  # du 1er juillet au 31 aout, chaque annee
@@ -1148,12 +1143,7 @@ def preparer():
         session["langue"] = request.args.get("lang")
     g.direction = LANGUES[g.langue]["direction"]
     g.moment, g.lever, g.coucher = soleil.moment_du_jour()
-    # Essai de palettes : ?palette=a|b|c colle a la session, ?palette=0 revient a la palette par defaut
-    if request.args.get("palette") in PALETTES:
-        session["palette"] = request.args.get("palette")
-    elif request.args.get("palette") == "0":
-        session.pop("palette", None)
-    g.palette = session.get("palette", "")
+    session.pop("palette", None)
     g.parametres = parametres()
     g.utilisateur = None
     if session.get("utilisateur_id"):
@@ -1477,7 +1467,7 @@ def injecter():
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
                 t=t, prix=prix, equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
-                langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment, palette=getattr(g, "palette", ""),
+                langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
                 csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp, paiement_en_ligne_actif=paiement_en_ligne_actif, FOURNISSEURS_PAIEMENT=FOURNISSEURS_PAIEMENT,
                 STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE,
@@ -2550,11 +2540,6 @@ def hote_decision(numero, jeton, decision):
                          "L'hôte a répondu depuis le lien : %s.\n%s -> %s, %s." % (traduire("statut_" + r.statut, "fr"), r.arrivee, r.depart, r.nom))
         return render_template("site/hote_decision.html", r=r, decision=decision, fait=True, conflit=[])
     return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, conflit=conflit, bloque=False)
-
-
-@app.route("/palettes")
-def palettes():
-    return render_template("site/palettes.html", PALETTES=PALETTES)
 
 
 @app.route("/favoris")
