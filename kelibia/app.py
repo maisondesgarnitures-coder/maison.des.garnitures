@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Dar Tounes : location de maisons de vacances en Tunisie, destination par destination.
+Ikrilidar : location de maisons de vacances en Tunisie, destination par destination.
 
 Un seul fichier Flask pour tout le site : la partie publique (recherche par
 envie, la cote dessinee, les fiches, les demandes de reservation, le
@@ -149,10 +149,10 @@ CRITERES_AVIS = ["proprete", "emplacement", "communication", "qualite_prix"]
 
 class Parametres(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    nom_site = db.Column(db.String(120), default="Dar Tounes")
+    nom_site = db.Column(db.String(120), default="Ikrilidar")
     whatsapp = db.Column(db.String(30), default="21620000000")
     telephone = db.Column(db.String(30), default="+216 20 000 000")
-    email = db.Column(db.String(120), default="bonjour@dartounes.tn")
+    email = db.Column(db.String(120), default="bonjour@ikrilidar.tn")
     adresse = db.Column(db.String(200), default="Avenue Habib Bourguiba, Kélibia 8090")
     instagram = db.Column(db.String(120), default="")
     facebook = db.Column(db.String(120), default="")
@@ -170,7 +170,7 @@ class Parametres(db.Model):
     pixel_meta_id = db.Column(db.String(40), default="")
     sous_titre = db.Column(db.String(120), default="Maisons de vacances · Tunisie")
     sous_titre_ar = db.Column(db.String(120), default="بيوت عطل · تونس")
-    url_site = db.Column(db.String(200), default="")  # adresse publique (https://dartounes.tn), pour les liens envoyes
+    url_site = db.Column(db.String(200), default="")  # adresse publique (https://ikrilidar.tn), pour les liens envoyes
     annulation_jours = db.Column(db.Integer, default=7)   # annulation gratuite jusqu'a N jours avant l'arrivee
     delai_paiement_h = db.Column(db.Integer, default=48)  # heures pour regler apres confirmation
     delai_reponse_h = db.Column(db.Integer, default=24)   # heures laissees a l'hote pour repondre a une demande
@@ -1658,7 +1658,7 @@ def initialiser():
             u.telephone = propre
     db.session.commit()
     if not Utilisateur.query.first():
-        db.session.add(Utilisateur(email=(os.environ.get("ADMIN_EMAIL") or "admin@dartounes.tn").strip().lower(),
+        db.session.add(Utilisateur(email=(os.environ.get("ADMIN_EMAIL") or "admin@ikrilidar.tn").strip().lower(),
                                    nom="Administrateur",
                                    mot_de_passe=generate_password_hash(os.environ.get("ADMIN_MOT_DE_PASSE") or "ChangeMoi123!")))
     presentes = {d.cle for d in Destination.query.all()}
@@ -2122,7 +2122,7 @@ def creer_paiement_en_ligne(r):
         return rep["payUrl"], rep["paymentRef"]
     rep = appel_api_paiement(base + "/payments/create", {"Authorization": "Token " + p.paiement_cle}, {
         "amount": float(r.a_payer), "note": "%s %s" % (p.nom_site, r.numero), "first_name": prenom[:50], "last_name": (nom or "-")[:50],
-        "email": r.email or "client@%s" % (request.host.split(":")[0] if request else "dartounes.tn"), "phone": r.telephone[:20],
+        "email": r.email or "client@%s" % (request.host.split(":")[0] if request else "ikrilidar.tn"), "phone": r.telephone[:20],
         "return_url": retour, "cancel_url": retour + "?echec=1", "webhook_url": racine + url_for("paiement_webhook", fournisseur="paymee"),
         "order_id": r.numero})
     if not rep.get("status"):
@@ -2327,7 +2327,7 @@ def lire_ics(texte):
 def telecharger_ics(url):
     if not url.lower().startswith(("http://", "https://")):
         raise ValueError("Le lien doit commencer par http:// ou https://")
-    req = Request(url, headers={"User-Agent": "DarTounes-iCal/1.0"})
+    req = Request(url, headers={"User-Agent": "Ikrilidar-iCal/1.0"})
     with urlopen(req, timeout=12) as rep:
         return rep.read(2_000_000).decode("utf-8", "replace")
 
@@ -2375,18 +2375,18 @@ def ical_export(slug, jeton):
     m = Maison.query.filter_by(slug=slug).first_or_404()
     if not m.ical_jeton or not hmac.compare_digest(m.ical_jeton, jeton):
         abort(404)
-    lignes = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Dar Tounes//Calendrier//FR", "CALSCALE:GREGORIAN",
+    lignes = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Ikrilidar//Calendrier//FR", "CALSCALE:GREGORIAN",
               "X-WR-CALNAME:%s - %s" % (m.titre, g.parametres.nom_site)]
     maintenant = datetime.utcnow().strftime("%Y%m%dT%H%M%SZ")
     limite = date.today() - timedelta(days=30)
     for r in m.reservations:
         if r.statut in STATUTS_BLOQUANTS and r.depart >= limite:
-            lignes += ["BEGIN:VEVENT", "UID:%s@dartounes" % r.numero, "DTSTAMP:" + maintenant,
+            lignes += ["BEGIN:VEVENT", "UID:%s@ikrilidar" % r.numero, "DTSTAMP:" + maintenant,
                        "DTSTART;VALUE=DATE:" + r.arrivee.strftime("%Y%m%d"), "DTEND;VALUE=DATE:" + r.depart.strftime("%Y%m%d"),
                        "SUMMARY:Réservé (%s)" % g.parametres.nom_site, "END:VEVENT"]
     for i in m.indisponibilites:
         if not i.source and i.fin >= limite:  # on ne reexporte pas ce qui vient d'ailleurs, sinon les calendriers se font echo
-            lignes += ["BEGIN:VEVENT", "UID:bloque-%d@dartounes" % i.id, "DTSTAMP:" + maintenant,
+            lignes += ["BEGIN:VEVENT", "UID:bloque-%d@ikrilidar" % i.id, "DTSTAMP:" + maintenant,
                        "DTSTART;VALUE=DATE:" + i.debut.strftime("%Y%m%d"), "DTEND;VALUE=DATE:" + i.fin.strftime("%Y%m%d"),
                        "SUMMARY:Indisponible", "END:VEVENT"]
     lignes.append("END:VCALENDAR")
@@ -2697,7 +2697,7 @@ def rivages_osm(lat, lng, rayon_m=5000):
         for url in OVERPASS_URLS:
             try:
                 req = Request(url, data=("data=" + quote(requete)).encode(),
-                              headers={"User-Agent": "DarTounesBot/1.0 (https://dar-tounes.ample.run; distances a pied)"})
+                              headers={"User-Agent": "IkrilidarBot/1.0 (https://ikrilidar.ample.run; distances a pied)"})
                 donnees_ = json.loads(urlopen(req, timeout=25).read())
                 break
             except Exception as e:  # on essaie le serveur suivant
@@ -2725,7 +2725,7 @@ def minutes_a_pied(km):
     return max(1, int(round(km * 1000 * DETOUR_RUES / MARCHE_M_PAR_MIN)))
 
 
-UA_ROUTAGE = {"User-Agent": "DarTounesBot/1.0 (https://dar-tounes.ample.run; itineraires)", "Content-Type": "application/json"}
+UA_ROUTAGE = {"User-Agent": "IkrilidarBot/1.0 (https://ikrilidar.ample.run; itineraires)", "Content-Type": "application/json"}
 OSRM_URL = "https://routing.openstreetmap.de/routed-%s/table/v1/driving/%s?sources=0&annotations=distance,duration"
 VALHALLA_URL = "https://valhalla1.openstreetmap.de/sources_to_targets"
 
@@ -2789,7 +2789,7 @@ def lieux_osm(d, rayon_m=None):
         for url in OVERPASS_URLS:
             try:
                 req = Request(url, data=("data=" + quote(requete)).encode(),
-                              headers={"User-Agent": "DarTounesBot/1.0 (https://dar-tounes.ample.run; bonnes adresses)"})
+                              headers={"User-Agent": "IkrilidarBot/1.0 (https://ikrilidar.ample.run; bonnes adresses)"})
                 donnees_ = json.loads(urlopen(req, timeout=70).read())
                 break
             except Exception as e:
@@ -3352,7 +3352,7 @@ def a_propos():
 def manifest_app():
     """L'application installable (PWA) : l'icone sur l'ecran du telephone ouvre le site en plein ecran."""
     p = g.parametres
-    nom = p.nom_site or "Dar Tounes"
+    nom = p.nom_site or "Ikrilidar"
     corps = dict(name=nom, short_name=nom[:12], description=traduire("slogan", g.langue), lang=g.langue, dir=g.direction,
                  start_url="/?source=app", scope="/", display="standalone", orientation="portrait",
                  background_color="#f6f1e7", theme_color="#1f6f9e",
@@ -3369,7 +3369,7 @@ def manifest_app():
 @app.route("/admin/manifest.webmanifest")
 def manifest_admin():
     """L'administration installable a part : son icone ouvre directement le tableau de bord."""
-    nom = (g.parametres.nom_site or "Dar Tounes")
+    nom = (g.parametres.nom_site or "Ikrilidar")
     corps = dict(name=nom + " Admin", short_name="Admin", description="Administration de " + nom, lang="fr", dir="ltr",
                  start_url=url_for("admin_tableau"), scope="/", display="standalone", orientation="portrait",
                  background_color="#17344d", theme_color="#17344d", id="/admin",

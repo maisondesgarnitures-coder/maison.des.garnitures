@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Traductions de l'interface Dar Tounes (francais / arabe / anglais).
+Traductions de l'interface Ikrilidar (francais / arabe / anglais).
 
 Chaque cle donne un triplet (fr, ar, en). Les textes des maisons eux-memes
 (titres, descriptions) sont saisis dans l'administration, en trois langues
@@ -16,7 +16,7 @@ LANGUE_DEFAUT = "fr"
 
 TEXTES = {
     # --- Marque ---
-    "marque": ("Dar Tounes", "دار تونس", "Dar Tounes"),
+    "marque": ("Ikrilidar", "إكريلي دار", "Ikrilidar"),
     "slogan": ('Des maisons choisies une à une, sur les côtes de Tunisie.', 'بيوت مختارة واحداً واحداً على سواحل تونس.', 'Houses chosen one by one, along the coasts of Tunisia.'),
     # --- Navigation ---
     "nav_maisons": ("Les maisons", "البيوت", "Houses"),

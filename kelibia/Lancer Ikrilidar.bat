@@ -1,6 +1,6 @@
 @echo off
 chcp 65001 > NUL
-title Dar Tounes - site de location
+title Ikrilidar - site de location
 cd /d "%~dp0"
 
 where python > NUL 2>&1

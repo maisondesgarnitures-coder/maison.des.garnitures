@@ -1,4 +1,4 @@
-# Dar Tounes — maisons de vacances en Tunisie
+# Ikrilidar — maisons de vacances en Tunisie
 
 Site complet de location de maisons de vacances en Tunisie, ouvert ville par ville (Kélibia d'abord) :
 vitrine trilingue (français, arabe, anglais), réservation à la tunisienne, et
@@ -11,7 +11,7 @@ Tout tient dans ce dossier. Aucun service externe n'est nécessaire pour démarr
 Il faut Python 3 (https://www.python.org/downloads/, cocher « Add Python to
 PATH » pendant l'installation). Ensuite :
 
-Windows : double-cliquer sur `Lancer Dar Tounes.bat`. Une fenêtre noire
+Windows : double-cliquer sur `Lancer Ikrilidar.bat`. Une fenêtre noire
 reste ouverte (c'est le serveur, ne pas la fermer) et le navigateur s'ouvre
 sur le site.
 
@@ -36,7 +36,7 @@ Compte créé au premier lancement :
 
 | Identifiant | Mot de passe |
 |---|---|
-| admin@dartounes.tn | ChangeMoi123! |
+| admin@ikrilidar.tn | ChangeMoi123! |
 
 Changez ce mot de passe tout de suite dans Administration → Paramètres.
 
