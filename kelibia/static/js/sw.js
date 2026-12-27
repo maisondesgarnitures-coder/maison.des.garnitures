@@ -1,7 +1,7 @@
 /* Dar Tounes : service worker de l'application installable.
    Pages : reseau d'abord, copie en cache en secours, page « hors ligne » sinon.
    Fichiers statiques : cache d'abord. Jamais de cache pour l'admin, l'espace hote, les demandes et l'API. */
-var VERSION = "dar-v1";
+var VERSION = "dar-v2";
 var HORS_LIGNE = "/hors-ligne";
 var PRECACHE = [HORS_LIGNE, "/static/css/dar.css", "/static/css/polices.css", "/static/js/dar.js", "/static/img/favicon.svg", "/static/img/app/icone-192.png"];
 
@@ -23,11 +23,13 @@ self.addEventListener("fetch", function (e) {
   if (url.origin !== location.origin) return;
   if (prive(url)) return;   // toujours le reseau, jamais de copie
   if (url.pathname.indexOf("/static/") === 0) {
+    // cache d'abord, mais on va chercher la version fraiche en arriere-plan (les URL portent ?v=date du fichier)
     e.respondWith(caches.match(req).then(function (r) {
-      return r || fetch(req).then(function (rep) {
+      var frais = fetch(req).then(function (rep) {
         if (rep.ok) { var copie = rep.clone(); caches.open(VERSION).then(function (c) { c.put(req, copie); }); }
         return rep;
-      });
+      }).catch(function () { return r; });
+      return r || frais;
     }));
     return;
   }

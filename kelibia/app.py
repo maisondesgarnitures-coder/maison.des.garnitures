@@ -1241,6 +1241,26 @@ def date_l(d, longue=False, langue=None):
     return "%d %s %d" % (d.day, mois[d.month - 1], d.year) if longue else "%d %s" % (d.day, mois[d.month - 1])
 
 
+_VERSIONS_STATIQUES = {}
+
+
+@app.url_defaults
+def versionner_statique(endpoint, values):
+    """Ajoute ?v=<date du fichier> aux fichiers statiques : apres une mise a jour, le telephone recharge
+    la nouvelle feuille de style au lieu de garder l'ancienne en cache."""
+    if endpoint == "static" and values.get("filename"):
+        nom = values["filename"]
+        v = _VERSIONS_STATIQUES.get(nom)
+        if v is None:
+            try:
+                v = int(os.stat(os.path.join(app.static_folder, nom)).st_mtime)
+            except OSError:
+                v = 0
+            _VERSIONS_STATIQUES[nom] = v
+        if v:
+            values.setdefault("v", v)
+
+
 @app.context_processor
 def injecter():
     def t(cle):
