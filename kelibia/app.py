@@ -3756,13 +3756,17 @@ def admin_reservation(reservation_id):
             elif action in STATUTS_BLOQUANTS and r.statut not in STATUTS_BLOQUANTS and not r.maison.disponible(r.arrivee, r.depart):
                 flash("Impossible : ces dates sont déjà prises par une autre réservation.", "erreur")
             else:
+                ancien = r.statut
                 r.statut = action
                 r.modifie_le = datetime.utcnow()
                 if action == "confirmee" and not r.confirmee_le:
                     r.confirmee_le = datetime.utcnow()
+                r.note_interne = ((r.note_interne or "") + "\nStatut « %s » → « %s » par %s le %s." % (
+                    traduire("statut_" + ancien, "fr"), traduire("statut_" + action, "fr"), g.utilisateur.libelle,
+                    datetime.utcnow().strftime("%d/%m/%Y %H:%M") + " UTC")).strip()
                 db.session.commit()
                 prevenir_client(r)
-                flash("Statut mis à jour.", "ok")
+                flash("Statut mis à jour : %s." % traduire("statut_" + action, "fr"), "ok")
         elif action == "note":
             r.note_interne = (request.form.get("note_interne") or "").strip()
             flash("Note enregistrée.", "ok")
