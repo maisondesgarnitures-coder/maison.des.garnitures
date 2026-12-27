@@ -26,6 +26,10 @@ TEXTES = {
     "nav_favoris": ("Mes favoris", "المفضلة", "Saved"),
     "nav_comparer": ("Comparer", "قارن", "Compare"),
     "nav_admin": ("Administration", "الإدارة", "Admin"),
+    "session_admin": ("Connecté comme administrateur", "متصل كمدير", "Signed in as administrator"),
+    "session_hote": ("Connecté comme hôte", "متصل كمضيف", "Signed in as host"),
+    "session_retour": ("Retour à l'administration", "العودة إلى الإدارة", "Back to admin"),
+    "session_espace": ("Mon espace hôte", "فضائي", "My host area"),
     "menu": ("Menu", "القائمة", "Menu"),
     "fermer": ("Fermer", "إغلاق", "Close"),
 

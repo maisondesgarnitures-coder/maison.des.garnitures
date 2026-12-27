@@ -1134,6 +1134,14 @@ def langue_courante():
     return langue
 
 
+@app.after_request
+def entetes_cache(reponse):
+    """Les pages HTML sont toujours revalidees : apres une mise a jour, le telephone voit la nouvelle version."""
+    if reponse.mimetype == "text/html":
+        reponse.headers.setdefault("Cache-Control", "no-cache")
+    return reponse
+
+
 @app.before_request
 def preparer():
     g.langue = langue_courante()
