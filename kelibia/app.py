@@ -177,7 +177,7 @@ class Parametres(db.Model):
 
 class Utilisateur(db.Model):
     id = db.Column(db.Integer, primary_key=True)
-    email = db.Column(db.String(120), unique=True, nullable=False)
+    email = db.Column(db.String(120), unique=True, nullable=True)  # facultatif : un hote peut n'avoir qu'un telephone
     nom = db.Column(db.String(120), default="")
     mot_de_passe = db.Column(db.String(300), nullable=False)
     role = db.Column(db.String(20), default="admin")  # admin | proprietaire
@@ -187,6 +187,14 @@ class Utilisateur(db.Model):
 
     def verifier(self, mdp):
         return check_password_hash(self.mot_de_passe, mdp or "")
+
+    @property
+    def identifiant(self):
+        return self.email or self.telephone or ""
+
+    @property
+    def libelle(self):
+        return self.nom or self.email or self.telephone or ""
 
 
 class Destination(db.Model):
@@ -941,6 +949,30 @@ def numero_demande():
             return n
 
 
+def normaliser_telephone(t):
+    """+216 98 123 456, 98123456, 0021698123456 -> +21698123456 : une seule ecriture par numero."""
+    chiffres = re.sub(r"\D", "", t or "")
+    if chiffres.startswith("00"):
+        chiffres = chiffres[2:]
+    if len(chiffres) == 8:
+        chiffres = "216" + chiffres
+    return "+" + chiffres if chiffres else ""
+
+
+def telephone_valide(t):
+    return 10 <= len(normaliser_telephone(t)) <= 16
+
+
+def trouver_utilisateur(identifiant):
+    """Un compte par son e-mail ou par son numero de telephone (sous n'importe quelle ecriture)."""
+    identifiant = (identifiant or "").strip()
+    if not identifiant:
+        return None
+    if "@" in identifiant:
+        return Utilisateur.query.filter(func.lower(Utilisateur.email) == identifiant.lower()).first()
+    return Utilisateur.query.filter(Utilisateur.telephone == normaliser_telephone(identifiant)).first()
+
+
 def lien_whatsapp(numero, texte):
     numero = re.sub(r"\D", "", numero or "")
     return "https://wa.me/%s?text=%s" % (numero, quote(texte))
@@ -1446,9 +1478,32 @@ def migrer():
             cnx.execute(text("UPDATE maison SET ambiances = replace(ambiances, 'fort', 'vue_mer') WHERE ambiances LIKE '%fort%'"))
 
 
+def migrer_email_facultatif():
+    """Les premieres bases exigeaient un e-mail par compte ; on reconstruit la table pour l'accepter vide."""
+    from sqlalchemy import inspect, text
+    if db.engine.dialect.name != "sqlite":
+        return
+    colonnes = {c["name"]: c for c in inspect(db.engine).get_columns("utilisateur")}
+    if colonnes.get("email", {}).get("nullable", True):
+        return
+    with db.engine.begin() as cx:
+        cx.execute(text("CREATE TABLE utilisateur_nouveau (id INTEGER NOT NULL PRIMARY KEY, email VARCHAR(120), nom VARCHAR(120), "
+                        "mot_de_passe VARCHAR(300) NOT NULL, role VARCHAR(20), telephone VARCHAR(30), actif BOOLEAN, cree_le DATETIME, UNIQUE (email))"))
+        cx.execute(text("INSERT INTO utilisateur_nouveau (id, email, nom, mot_de_passe, role, telephone, actif, cree_le) "
+                        "SELECT id, email, nom, mot_de_passe, role, telephone, actif, cree_le FROM utilisateur"))
+        cx.execute(text("DROP TABLE utilisateur"))
+        cx.execute(text("ALTER TABLE utilisateur_nouveau RENAME TO utilisateur"))
+
+
 def initialiser():
     db.create_all()
     migrer()
+    migrer_email_facultatif()
+    for u in Utilisateur.query.filter(Utilisateur.telephone != "").all():
+        propre = normaliser_telephone(u.telephone)
+        if propre != u.telephone and not Utilisateur.query.filter(Utilisateur.telephone == propre, Utilisateur.id != u.id).first():
+            u.telephone = propre
+    db.session.commit()
     if not Utilisateur.query.first():
         db.session.add(Utilisateur(email=(os.environ.get("ADMIN_EMAIL") or "admin@dartounes.tn").strip().lower(),
                                    nom="Administrateur",
@@ -2826,16 +2881,20 @@ def hote_inscription():
         email = (form.get("email") or "").strip().lower()
         telephone = (form.get("telephone") or "").strip()
         mdp = form.get("mot_de_passe") or ""
-        if not (nom and email and telephone and mdp):
+        if not (nom and telephone and mdp):
             erreur = traduire("champ_requis", g.langue)
-        elif "@" not in email:
+        elif not telephone_valide(telephone):
+            erreur = traduire("hote_tel_invalide", g.langue)
+        elif email and "@" not in email:
             erreur = traduire("hote_email_invalide", g.langue)
         elif len(mdp) < 8:
             erreur = traduire("hote_mdp_court", g.langue)
-        elif Utilisateur.query.filter(func.lower(Utilisateur.email) == email).first():
+        elif email and Utilisateur.query.filter(func.lower(Utilisateur.email) == email).first():
             erreur = traduire("hote_email_pris", g.langue)
+        elif Utilisateur.query.filter(Utilisateur.telephone == normaliser_telephone(telephone)).first():
+            erreur = traduire("hote_tel_pris", g.langue)
         else:
-            u = Utilisateur(email=email, nom=nom, telephone=telephone, role="proprietaire",
+            u = Utilisateur(email=email or None, nom=nom, telephone=normaliser_telephone(telephone), role="proprietaire",
                             mot_de_passe=generate_password_hash(mdp))
             db.session.add(u)
             db.session.commit()
@@ -3318,8 +3377,8 @@ def reservations_visibles():
 
 
 def ouvrir_session(form):
-    """Verifie e-mail + mot de passe ; ouvre la session et rend l'utilisateur, ou None."""
-    u = Utilisateur.query.filter(func.lower(Utilisateur.email) == (form.get("email") or "").strip().lower()).first()
+    """Verifie identifiant (e-mail ou telephone) + mot de passe ; ouvre la session et rend l'utilisateur, ou None."""
+    u = trouver_utilisateur(form.get("identifiant") or form.get("email"))
     if u and u.actif and u.verifier(form.get("mot_de_passe")):
         session["utilisateur_id"] = u.id
         session.permanent = True
@@ -4045,19 +4104,27 @@ def admin_utilisateurs():
             db.session.delete(u)
         elif action in ("creer", "modifier"):
             email = (f.get("email") or "").strip().lower()
-            if not email:
-                erreur = "L'e-mail est obligatoire."
+            telephone = normaliser_telephone(f.get("telephone"))
+            if not email and not telephone:
+                erreur = "Indiquez un e-mail ou un numéro de téléphone."
+            elif email and "@" not in email:
+                erreur = "Cet e-mail ne semble pas valide."
+            elif telephone and not telephone_valide(telephone):
+                erreur = "Ce numéro de téléphone ne semble pas valide."
             else:
-                if u is None:
-                    if Utilisateur.query.filter(func.lower(Utilisateur.email) == email).first():
-                        erreur = "Cet e-mail existe déjà."
-                    elif len(f.get("mot_de_passe") or "") < 8:
+                autre_id = u.id if u else -1
+                if email and Utilisateur.query.filter(func.lower(Utilisateur.email) == email, Utilisateur.id != autre_id).first():
+                    erreur = "Cet e-mail existe déjà."
+                elif telephone and Utilisateur.query.filter(Utilisateur.telephone == telephone, Utilisateur.id != autre_id).first():
+                    erreur = "Ce numéro est déjà utilisé par un autre compte."
+                elif u is None:
+                    if len(f.get("mot_de_passe") or "") < 8:
                         erreur = "Mot de passe : 8 caractères minimum."
                     else:
-                        u = Utilisateur(email=email, mot_de_passe=generate_password_hash(f.get("mot_de_passe")))
+                        u = Utilisateur(email=email or None, mot_de_passe=generate_password_hash(f.get("mot_de_passe")))
                         db.session.add(u)
                 if u and not erreur:
-                    u.email, u.nom = email, (f.get("nom") or "").strip()
+                    u.email, u.telephone, u.nom = (email or None), telephone, (f.get("nom") or "").strip()
                     u.role = "proprietaire" if f.get("role") == "proprietaire" else "admin"
                     u.actif = bool(f.get("actif")) or u.id == g.utilisateur.id
                     if f.get("mot_de_passe") and len(f.get("mot_de_passe")) >= 8:
@@ -4115,7 +4182,7 @@ def cle_proprietaire(m):
 
 def nom_proprietaire(m):
     if m.utilisateur_id and m.utilisateur:
-        return m.utilisateur.nom or m.utilisateur.email
+        return m.utilisateur.libelle
     return m.proprietaire or "Propriétaire non renseigné"
 
 
