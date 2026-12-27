@@ -1069,3 +1069,14 @@ html.moment-nuit .langues a[aria-current="true"] { background: var(--or); color:
 .bandeau-session .bouton-plein:hover { background: #fff; border-color: #fff; }
 .nav-session { color: var(--or) !important; }
 @media (max-width: 720px) { .bandeau-session span { font-size: 13px; line-height: 1.25; } }
+/* Mode nuit : tout ce qui est rempli en bleu nuit le jour passe en or ou en blanc, texte sombre */
+html.moment-nuit .bandeau-session { background: #06101e; color: #fff; border-bottom: 1px solid rgba(255,255,255,.12); }
+html.moment-nuit .onglets-mode a { background: rgba(255,255,255,.08); color: #fff; border-color: rgba(255,255,255,.2); }
+html.moment-nuit .onglets-mode a[aria-current] { background: var(--or); color: #0b1f33; border-color: var(--or); }
+html.moment-nuit .onglets a[aria-current="page"], html.moment-nuit .carte-bascule button.actif, html.moment-nuit .assistant-etapes .active a, html.moment-nuit .jour.choisi { background: var(--or); color: #0b1f33; }
+html.moment-nuit .bascule-vue a[aria-selected="true"] { background: var(--or); color: #0b1f33; }
+html.moment-nuit .barre-comparer { background: #06101e; color: #fff; }
+html.moment-nuit .pied, html.moment-nuit footer.pied { background: #06101e; }
+html.moment-nuit .nav-bouton span:not(.visuel) { background: #fff; }
+html.moment-nuit .bouton-ligne:hover { background: var(--or); border-color: var(--or); color: #0b1f33; }
+html.moment-nuit .choix-ligne:has(input:checked)::before { background: var(--or); border-color: var(--or); box-shadow: inset 0 0 0 3px #0f1b30; }
