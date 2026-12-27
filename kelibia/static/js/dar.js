@@ -294,3 +294,26 @@
   var radios = document.querySelectorAll("input[data-mode]"), bloc = document.getElementById("bloc-meuble"); if (!radios.length || !bloc) return;
   radios.forEach(function (r) { r.addEventListener("change", function () { bloc.hidden = !document.querySelector("input[data-mode='annee']").checked; }); });
 })();
+
+
+// Application installable : enregistrement du service worker et bandeau « Installer l'application »
+(function () {
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("/sw.js").catch(function () {});
+  }
+  var bandeau = document.getElementById("bandeau-installer"); if (!bandeau) return;
+  var deja = window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  var refuse = localStorage.getItem("installer-refuse"); if (refuse && Date.now() - parseInt(refuse, 10) < 14 * 86400000) refuse = true; else refuse = false;
+  if (deja || refuse) return;
+  var bouton = bandeau.querySelector("[data-installer]"), fermer = bandeau.querySelector("[data-installer-fermer]"), aideIos = bandeau.querySelector(".installer-ios");
+  var invite = null, ios = /iPhone|iPad|iPod/.test(navigator.userAgent) && !window.MSStream;
+  function montrer() { if (sessionStorage.getItem("installer-vu")) return; sessionStorage.setItem("installer-vu", "1"); bandeau.hidden = false; }
+  window.addEventListener("beforeinstallprompt", function (e) { e.preventDefault(); invite = e; montrer(); });
+  if (ios && /Safari/.test(navigator.userAgent) && !/CriOS|FxiOS/.test(navigator.userAgent)) { aideIos.hidden = false; bouton.hidden = true; setTimeout(montrer, 2500); }
+  bouton.addEventListener("click", function () {
+    if (!invite) return; invite.prompt();
+    invite.userChoice.then(function () { bandeau.hidden = true; invite = null; });
+  });
+  fermer.addEventListener("click", function () { bandeau.hidden = true; localStorage.setItem("installer-refuse", String(Date.now())); });
+  window.addEventListener("appinstalled", function () { bandeau.hidden = true; });
+})();

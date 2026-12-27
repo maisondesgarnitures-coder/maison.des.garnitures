@@ -9,6 +9,12 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dar.css') }}">
   <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
   <link rel="canonical" href="{{ racine_site() }}{{ request.path }}">
+  <link rel="manifest" href="{{ url_for('manifest_app') }}">
+  <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/app/apple-touch-icon.png') }}">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="{{ parametres.nom_site }}">
   <meta name="theme-color" content="{% if moment == 'nuit' %}#0f1b30{% else %}#3aa0dc{% endif %}">
   <meta property="og:site_name" content="{{ parametres.nom_site }}">
   <meta property="og:locale" content="{{ LANGUES[langue].locale }}">
@@ -70,6 +76,11 @@
   {% block contenu %}{% endblock %}
 </main>
 
+<div class="bandeau-installer" id="bandeau-installer" hidden>
+  <img src="{{ url_for('static', filename='img/app/icone-192.png') }}" alt="" width="48" height="48">
+  <div><b>{{ t('installer_app') }}</b><p>{{ t('installer_app_d') | format(parametres.nom_site) }}</p><p class="installer-ios" hidden>{{ t('installer_ios') | format('<svg width="14" height="16" viewBox="0 0 14 16" aria-hidden="true"><path d="M7 1v9M4 4l3-3 3 3M2 7v7h10V7" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>') | safe }}</p></div>
+  <div class="installer-actions"><button type="button" class="bouton bouton-plein" data-installer>{{ t('installer_app') }}</button><button type="button" class="bouton bouton-ligne" data-installer-fermer>{{ t('plus_tard') }}</button></div>
+</div>
 <footer class="pied">
   <div class="pied-grille">
     <div>

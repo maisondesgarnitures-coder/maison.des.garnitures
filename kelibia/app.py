@@ -3078,6 +3078,38 @@ def a_propos():
     return render_template("site/a_propos.html")
 
 
+@app.route("/manifest.webmanifest")
+def manifest_app():
+    """L'application installable (PWA) : l'icone sur l'ecran du telephone ouvre le site en plein ecran."""
+    p = g.parametres
+    nom = p.nom_site or "Dar Tounes"
+    corps = dict(name=nom, short_name=nom[:12], description=traduire("slogan", g.langue), lang=g.langue, dir=g.direction,
+                 start_url="/?source=app", scope="/", display="standalone", orientation="portrait",
+                 background_color="#f6f1e7", theme_color="#1f6f9e",
+                 icons=[dict(src=url_for("static", filename="img/app/icone-192.png"), sizes="192x192", type="image/png"),
+                        dict(src=url_for("static", filename="img/app/icone-512.png"), sizes="512x512", type="image/png"),
+                        dict(src=url_for("static", filename="img/app/icone-maskable-512.png"), sizes="512x512", type="image/png", purpose="maskable")],
+                 shortcuts=[dict(name=traduire("nav_maisons", g.langue), url=url_for("maisons")),
+                            dict(name=traduire("suivi_titre", g.langue), url=url_for("suivi"))])
+    reponse = Response(json.dumps(corps, ensure_ascii=False), mimetype="application/manifest+json")
+    reponse.headers["Cache-Control"] = "public, max-age=3600"
+    return reponse
+
+
+@app.route("/sw.js")
+def service_worker():
+    """Le service worker doit etre servi a la racine pour couvrir tout le site."""
+    reponse = send_from_directory(os.path.join(app.static_folder, "js"), "sw.js", mimetype="application/javascript")
+    reponse.headers["Cache-Control"] = "no-cache"
+    reponse.headers["Service-Worker-Allowed"] = "/"
+    return reponse
+
+
+@app.route("/hors-ligne")
+def hors_ligne():
+    return render_template("site/hors_ligne.html")
+
+
 @app.route("/robots.txt")
 def robots():
     return Response("User-agent: *\nDisallow: /admin\nSitemap: %s/sitemap.xml\n" % racine_site(), mimetype="text/plain")
