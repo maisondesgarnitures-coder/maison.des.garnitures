@@ -8,6 +8,8 @@
   <div class="tuile"><b>{{ prix(ca_mois) }} DT</b><span>séjours confirmés ce mois</span></div>
   <a class="tuile" href="{{ url_for('admin_maisons') }}"><b>{{ maisons | length }}</b><span>maisons</span></a>
   <a class="tuile {% if a_verser %}tuile-alerte{% endif %}" href="{{ url_for('admin_versements') }}"><b>{{ prix(a_verser) }} DT</b><span>{{ 'à verser aux propriétaires' if utilisateur.role == 'admin' else 'à recevoir du site' }}</span></a>
+  <a class="tuile {% if a_verifier %}tuile-alerte{% endif %}" href="{{ url_for('admin_reservations', filtre='a_verifier') }}"><b>{{ a_verifier }}</b><span>paiements déclarés à vérifier</span></a>
+  <a class="tuile {% if a_rembourser %}tuile-alerte{% endif %}" href="{{ url_for('admin_reservations', filtre='a_rembourser') }}"><b>{{ a_rembourser | length }}</b><span>remboursements à traiter</span></a>
   {% if utilisateur.role == 'admin' %}
   <a class="tuile {% if avis_attente %}tuile-alerte{% endif %}" href="{{ url_for('admin_avis') }}"><b>{{ avis_attente }}</b><span>avis à relire</span></a>
   <a class="tuile {% if annonces_attente %}tuile-alerte{% endif %}" href="{{ url_for('admin_annonces') }}"><b>{{ annonces_attente }}</b><span>annonces à valider</span></a>

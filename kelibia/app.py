@@ -116,6 +116,7 @@ db = SQLAlchemy(app)
 EXTENSIONS_PHOTO = {"jpg", "jpeg", "png", "webp"}
 STATUTS = ["en_attente", "confirmee", "acompte", "refusee", "annulee", "expiree", "terminee"]
 STATUTS_BLOQUANTS = ("confirmee", "acompte")
+STATUTS_ANNULES = ("refusee", "annulee", "expiree")   # dates liberees ; un paiement deja fait est a rembourser
 ACOMPTE_PCT = 30
 HAUTE_SAISON = ((7, 1), (8, 31))  # du 1er juillet au 31 aout, chaque annee
 # L'annonce d'un hote passe par ces etats : brouillon -> en_validation -> publiee / refusee
@@ -731,8 +732,52 @@ class Reservation(db.Model):
     versement_le = db.Column(db.DateTime, nullable=True)
     versement_reference = db.Column(db.String(120), default="")
     versement_note = db.Column(db.Text, default="")
+    encaisse_le = db.Column(db.DateTime, nullable=True)          # quand le paiement du client a ete constate (jamais efface par une annulation)
+    annulee_le = db.Column(db.DateTime, nullable=True)           # quand la reservation a ete refusee / annulee / expiree
+    annulee_par = db.Column(db.String(12), default="")           # client | hote | equipe | auto | inconnu
+    rembourse_montant = db.Column(db.Integer, nullable=True)     # ce qui a ete rendu au client apres une annulation
+    rembourse_le = db.Column(db.DateTime, nullable=True)
+    rembourse_reference = db.Column(db.String(120), default="")
+    rembourse_note = db.Column(db.Text, default="")
     cree_le = db.Column(db.DateTime, default=datetime.utcnow)
     modifie_le = db.Column(db.DateTime, default=datetime.utcnow)
+
+    @property
+    def paiement_sur(self):
+        """'recu' si le paiement a ete constate, 'declare' si le client dit seulement avoir paye, '' sinon.
+        Reste vrai apres une annulation : c'est ce qui dit s'il y a quelque chose a rembourser."""
+        if self.encaisse_le or self.statut in ("acompte", "terminee"):
+            return "recu"
+        return "declare" if self.paiement_declare_le else ""
+
+    @property
+    def paye(self):
+        return self.a_payer if self.paiement_sur else 0
+
+    @property
+    def a_rembourser(self):
+        """Montant encore du au client : reservation annulee alors qu'il avait paye, et rien rendu pour l'instant."""
+        if self.statut in STATUTS_ANNULES and self.paye and not self.rembourse_le:
+            return self.paye
+        return 0
+
+    @property
+    def annulation_gratuite(self):
+        """True si l'annulation est tombee avant la limite d'annulation gratuite des parametres."""
+        if not self.annulee_le:
+            return None
+        p = getattr(g, "parametres", None) or Parametres.query.first()
+        return (self.arrivee - self.annulee_le.date()).days >= ((p.annulation_jours if p else 7) or 0)
+
+    @property
+    def remboursement_conseille(self):
+        """Ce que la politique du site suggere de rendre : tout si ce n'est pas le client qui a annule,
+        ou s'il a annule dans le delai gratuit ; sinon rien (acompte conserve), l'equipe tranche."""
+        if not self.a_rembourser:
+            return 0
+        if self.annulee_par != "client" or self.annulation_gratuite:
+            return self.a_rembourser
+        return 0
 
     @property
     def nuits(self):
@@ -795,6 +840,43 @@ class Reservation(db.Model):
         if self.statut not in ("acompte", "terminee"):
             return "rien" if self.statut in ("refusee", "annulee", "en_attente") else "a_venir"
         return "a_verser" if self.arrivee < date.today() else "a_venir"
+
+
+class Evenement(db.Model):
+    """Journal d'une reservation : chaque changement, par qui et quand. Jamais modifie, jamais efface."""
+    id = db.Column(db.Integer, primary_key=True)
+    reservation_id = db.Column(db.Integer, db.ForeignKey("reservation.id"), nullable=False, index=True)
+    quand = db.Column(db.DateTime, default=datetime.utcnow)
+    acteur = db.Column(db.String(120), default="")
+    type = db.Column(db.String(30), default="")
+    detail = db.Column(db.Text, default="")
+    reservation = db.relationship("Reservation", backref=db.backref("evenements", order_by="Evenement.quand", cascade="all, delete-orphan"))
+
+
+def acteur_courant():
+    try:
+        u = getattr(g, "utilisateur", None)
+    except RuntimeError:
+        u = None
+    return (u.libelle + (" (admin)" if u.role == "admin" else " (propriétaire)")) if u else "équipe"
+
+
+def journaliser(r, type_, detail="", acteur=None, quand=None):
+    """Ajoute une ligne au journal de la reservation. acteur : 'client', 'hôte', 'automatique', 'passerelle'
+    ou, par defaut, la personne connectee."""
+    db.session.add(Evenement(reservation=r, type=type_, detail=detail, acteur=acteur or acteur_courant(), quand=quand or datetime.utcnow()))
+
+
+def poser_statut(r, statut, par=None):
+    """Change le statut en tenant a jour les dates qui en dependent (annulation, encaissement)."""
+    maintenant = datetime.utcnow()
+    r.statut = statut
+    r.modifie_le = maintenant
+    if statut in STATUTS_ANNULES:
+        r.annulee_le = maintenant
+        r.annulee_par = par or ("equipe" if acteur_courant() != "équipe" else "inconnu")
+    if statut in ("acompte", "terminee") and not r.encaisse_le:
+        r.encaisse_le = maintenant
 
 
 class Avis(db.Model):
@@ -1303,6 +1385,10 @@ def injecter():
         n = noms[d.weekday()]
         return (n[:3] + ".") if court else n
 
+    def heure_locale(dt):
+        """Les dates sont stockees en UTC ; la Tunisie est a UTC+1 toute l'annee."""
+        return dt + timedelta(hours=1) if dt else dt
+
     def type_l(cle):
         triplet = TYPES_LOGEMENT.get(cle)
         return triplet[{"fr": 0, "ar": 1, "en": 2}[g.langue]] if triplet else cle
@@ -1350,7 +1436,7 @@ def injecter():
         return groupes
 
     destinations = destinations_actives()
-    return dict(jour_fr=jour_fr, wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
+    return dict(jour_fr=jour_fr, heure_locale=heure_locale, today=date.today().isoformat(), wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
                 t=t, prix=prix, equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
@@ -1465,7 +1551,9 @@ def migrer():
         "experience": {"destination_id": "INTEGER"},
         "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10", "frais_annee_pct": "INTEGER DEFAULT 50",
                        "paiement_fournisseur": "VARCHAR(20) DEFAULT ''", "paiement_cle": "VARCHAR(200) DEFAULT ''", "paiement_wallet": "VARCHAR(100) DEFAULT ''", "paiement_test": "BOOLEAN DEFAULT 1"},
-        "reservation": {"paiement_avant": "DATETIME", "paiement_en_ligne_ref": "VARCHAR(120) DEFAULT ''", "paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
+        "reservation": {"encaisse_le": "TIMESTAMP", "annulee_le": "TIMESTAMP", "annulee_par": "VARCHAR(12) DEFAULT ''",
+                        "rembourse_montant": "INTEGER", "rembourse_le": "TIMESTAMP", "rembourse_reference": "VARCHAR(120) DEFAULT ''", "rembourse_note": "TEXT DEFAULT ''",
+                        "paiement_avant": "DATETIME", "paiement_en_ligne_ref": "VARCHAR(120) DEFAULT ''", "paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
                         "preuve": "VARCHAR(200) DEFAULT ''", "confirmee_le": "TIMESTAMP",
                         "commission_pct": "INTEGER", "versement_montant": "INTEGER", "versement_le": "TIMESTAMP",
@@ -1583,6 +1671,23 @@ def initialiser():
                                            fin=aujourd_hui + timedelta(days=22), motif="Zohra reçoit sa famille"))
     db.session.flush()
     rattacher_destinations()
+    db.session.commit()
+    reprendre_journal()
+
+
+def reprendre_journal():
+    """Reservations anterieures au journal (ou de demonstration) : on note ce que l'on sait, sans inventer l'auteur."""
+    for r in Reservation.query.filter(~Reservation.evenements.any()).all():
+        journaliser(r, "creation", "Réservation reçue (avant la mise en place du journal).", acteur="—", quand=r.cree_le)
+        if r.paiement_declare_le:
+            journaliser(r, "paiement_declare", "Le client a déclaré avoir payé%s." % (" (preuve jointe)" if r.preuve else ""), acteur="client", quand=r.paiement_declare_le)
+        if r.statut != "en_attente":
+            journaliser(r, "statut", "Statut constaté : %s (changement antérieur au journal, auteur non enregistré)." % traduire("statut_" + r.statut, "fr"),
+                        acteur="—", quand=r.modifie_le)
+        if r.statut in STATUTS_ANNULES and not r.annulee_le:
+            r.annulee_le, r.annulee_par = r.modifie_le, "inconnu"
+        if r.statut in ("acompte", "terminee") and not r.encaisse_le:
+            r.encaisse_le = r.paiement_declare_le or r.modifie_le
     db.session.commit()
 
 
@@ -1868,6 +1973,9 @@ def reserver(slug):
                             mode_paiement=request.form.get("mode_paiement") if request.form.get("mode_paiement") in ("d17", "carte") else "virement",
                             commission_pct=100 if m.annuelle else g.parametres.commission)
             db.session.add(r)
+            journaliser(r, "creation", "Demande envoyée depuis le site : %s, %d voyageur(s), %d DT, souhaite payer %s par %s." % (
+                "location à l'année" if m.annuelle else "%d nuit(s)" % r.nuits, r.voyageurs, r.total,
+                "la totalité" if r.paiement_choix == "total" else "l'acompte", NOMS_MODES_PAIEMENT.get(r.mode_paiement, r.mode_paiement)), acteur="client")
             db.session.commit()
             session.setdefault("mes_demandes", [])
             session["mes_demandes"] = (session["mes_demandes"] + [r.numero])[-10:]
@@ -1978,13 +2086,14 @@ def enregistrer_paiement_carte(r):
     if r.statut in ("acompte", "terminee"):
         return
     maintenant = datetime.utcnow()
-    r.statut = "acompte"
+    poser_statut(r, "acompte")
     r.mode_paiement = "carte"
     r.paiement_declare_le = r.paiement_declare_le or maintenant
     r.paiement_reference = ("Carte %s" % r.paiement_en_ligne_ref)[:120]
     r.modifie_le = maintenant
     r.note_interne = ((r.note_interne or "") + "\nPaiement par carte confirmé par %s le %s (réf. %s)."
                       % (FOURNISSEURS_PAIEMENT.get(g.parametres.paiement_fournisseur, {}).get("nom", "la passerelle"), maintenant.strftime("%Y-%m-%d %H:%M"), r.paiement_en_ligne_ref)).strip()
+    journaliser(r, "paiement", "Paiement par carte de %d DT confirmé par la passerelle (réf. %s). Séjour garanti." % (r.a_payer, r.paiement_en_ligne_ref), acteur="passerelle")
     db.session.commit()
     prevenir_client(r)
     envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Paiement carte reçu %s - %s" % (r.numero, r.maison.titre),
@@ -2070,6 +2179,8 @@ def demande_paiement(numero):
             r.preuve = nom
     r.paiement_declare_le = datetime.utcnow()
     r.modifie_le = datetime.utcnow()
+    journaliser(r, "paiement_declare", "Le client déclare avoir payé %d DT par %s. Référence : %s. Preuve jointe : %s. À vérifier sur le compte, puis passer en « Acompte reçu »."
+                % (r.a_payer, NOMS_MODES_PAIEMENT.get(r.mode_paiement, "virement"), r.paiement_reference or "—", "oui" if r.preuve else "non"), acteur="client")
     db.session.commit()
     envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Paiement déclaré %s - %s" % (r.numero, r.maison.titre),
                      "%s dit avoir payé %d DT (%s) pour la demande %s.\nRéférence : %s\nPreuve jointe : %s\n\nÀ vérifier puis passer en « Acompte reçu » dans l'administration."
@@ -2082,8 +2193,13 @@ def demande_paiement(numero):
 def demande_annuler(numero):
     r = demande_du_client(numero)
     if r.statut in ("en_attente", "confirmee", "acompte"):
-        r.statut = "annulee"
-        r.modifie_le = datetime.utcnow()
+        avant = r.statut
+        poser_statut(r, "annulee", par="client")
+        detail = "Le client a annulé lui-même depuis le site (statut précédent : %s)." % traduire("statut_" + avant, "fr")
+        if r.paye:
+            detail += " Il avait %s %d DT : %s." % ("payé" if r.paiement_sur == "recu" else "déclaré avoir payé", r.paye,
+                                                  "annulation dans le délai gratuit, à rembourser" if r.annulation_gratuite else "hors délai d'annulation gratuite, l'équipe décide du remboursement")
+        journaliser(r, "annulation", detail, acteur="client")
         db.session.commit()
         envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Annulation %s - %s" % (r.numero, r.maison.titre),
                          "%s a annulé sa demande %s (%s -> %s)." % (r.nom, r.numero, r.arrivee, r.depart))
@@ -2291,8 +2407,10 @@ def confirmer_demande(r, par="l'hôte", instantane=False):
     conflit = sorted(r.maison.jours_bloques(r.arrivee, r.depart))
     if conflit:
         return False, conflit
-    r.statut = "confirmee"
+    poser_statut(r, "confirmee")
     r.confirmee_le = r.modifie_le = datetime.utcnow()
+    journaliser(r, "confirmation", "Confirmée par %s. Les dates sont bloquées ; le client reçoit les instructions de paiement." % par,
+                acteur="automatique" if instantane else ("hôte" if "hôte" in par else None))
     p = Parametres.query.first()
     if instantane:
         r.paiement_avant = r.confirmee_le + timedelta(minutes=(p.delai_instantane_min if p else 10) or 10)
@@ -2300,10 +2418,10 @@ def confirmer_demande(r, par="l'hôte", instantane=False):
         r.paiement_avant = r.confirmee_le + timedelta(hours=(p.delai_paiement_h if p else 48) or 48)
     ecartees = demandes_concurrentes(r)
     for x in ecartees:
-        x.statut = "refusee"
-        x.modifie_le = datetime.utcnow()
+        poser_statut(x, "refusee", par="auto")
         x.note_interne = ((x.note_interne or "") + "\nRefusée automatiquement le %s : les dates ont été confirmées pour la demande %s (%s)."
                           % (date.today().isoformat(), r.numero, par)).strip()
+        journaliser(x, "refus", "Refusée automatiquement : les mêmes dates viennent d'être confirmées pour la demande %s (%s). Le client est prévenu." % (r.numero, par), acteur="automatique")
     db.session.commit()
     for x in ecartees:
         prevenir_client(x, motif="dates_prises")
@@ -2318,14 +2436,14 @@ def appliquer_echeances():
     limite_reponse = maintenant - timedelta(hours=(p.delai_reponse_h if p else 24) or 24)
     expirees = [r for r in Reservation.query.filter_by(statut="en_attente").all() if (r.cree_le or maintenant) < limite_reponse]
     for r in expirees:
-        r.statut = "expiree"
-        r.modifie_le = maintenant
+        poser_statut(r, "expiree", par="auto")
+        journaliser(r, "expiration", "Expirée automatiquement : l'hôte n'a pas répondu dans le délai de %d h. Le client est prévenu." % ((p.delai_reponse_h if p else 24) or 24), acteur="automatique")
         r.note_interne = ((r.note_interne or "") + "\nExpirée le %s : pas de réponse de l'hôte dans le délai." % date.today().isoformat()).strip()
     liberees = [r for r in Reservation.query.filter_by(statut="confirmee").all()
                 if not r.paiement_declare_le and r.limite_paiement((p.delai_paiement_h if p else 48) or 48) < maintenant and r.arrivee >= date.today()]
     for r in liberees:
-        r.statut = "annulee"
-        r.modifie_le = maintenant
+        poser_statut(r, "annulee", par="auto")
+        journaliser(r, "annulation", "Annulée automatiquement : aucun paiement déclaré avant la limite du %s. Dates libérées, client et équipe prévenus." % r.limite_paiement().strftime("%d/%m/%Y %H:%M"), acteur="automatique")
         r.note_interne = ((r.note_interne or "") + "\nAnnulée le %s : paiement non reçu dans le délai, dates libérées." % date.today().isoformat()).strip()
     if expirees or liberees:
         db.session.commit()
@@ -2386,9 +2504,9 @@ def hote_decision(numero, jeton, decision):
             if not ok:
                 return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, conflit=conflit, bloque=True)
         else:
-            r.statut = "refusee"
+            poser_statut(r, "refusee", par="hote")
             r.note_interne = ((r.note_interne or "") + "\nRefusée par l'hôte via le lien, le %s." % date.today().isoformat()).strip()
-            r.modifie_le = datetime.utcnow()
+            journaliser(r, "refus", "Refusée par l'hôte depuis le lien reçu. Le client est prévenu.", acteur="hôte")
             db.session.commit()
         prevenir_client(r)
         envoyer_courriel(g.parametres.notification_email or g.parametres.email, "%s %s - %s" % (traduire("statut_" + r.statut, "fr"), r.numero, r.maison.titre),
@@ -3440,7 +3558,11 @@ def admin_tableau():
     annonces_attente = Maison.query.filter_by(statut="en_validation").count() if g.utilisateur.role == "admin" else 0
     a_verser = sum(r.du_proprietaire for r in reservations_visibles().filter(Reservation.statut.in_(("acompte", "terminee")), Reservation.versement_le.is_(None)).all()
                    if r.versement_etat == "a_verser")
+    a_verifier = reservations_visibles().filter(Reservation.statut == "confirmee", Reservation.paiement_declare_le.isnot(None)).count()
+    a_rembourser = [r for r in reservations_visibles().filter(Reservation.statut.in_(STATUTS_ANNULES), Reservation.rembourse_le.is_(None),
+                                                               or_(Reservation.paiement_declare_le.isnot(None), Reservation.encaisse_le.isnot(None))).all() if r.a_rembourser]
     return render_template("admin/tableau.html", maisons=maisons, en_attente=en_attente, arrivees=arrivees, a_verser=a_verser,
+                           a_verifier=a_verifier, a_rembourser=a_rembourser,
                            occupation=int(round(100.0 * nuits_prises / nuits_possibles)), ca_mois=ca_mois,
                            avis_attente=avis_attente, demandes_proprio=demandes_proprio, annonces_attente=annonces_attente)
 
@@ -3686,9 +3808,20 @@ def admin_reservations():
     if recherche:
         motif = "%" + recherche + "%"
         q = q.filter(or_(Reservation.nom.ilike(motif), Reservation.telephone.ilike(motif), Reservation.numero.ilike(motif)))
+    filtre = request.args.get("filtre", "")
+    if filtre == "a_verifier":
+        q = q.filter(Reservation.statut == "confirmee", Reservation.paiement_declare_le.isnot(None))
+    elif filtre == "a_rembourser":
+        q = q.filter(Reservation.statut.in_(STATUTS_ANNULES), Reservation.rembourse_le.is_(None),
+                     or_(Reservation.paiement_declare_le.isnot(None), Reservation.encaisse_le.isnot(None)))
     reservations = q.order_by(Reservation.cree_le.desc()).limit(300).all()
+    if filtre == "a_rembourser":
+        reservations = [r for r in reservations if r.a_rembourser]
     compteurs = {s: reservations_visibles().filter(Reservation.statut == s).count() for s in STATUTS}
-    return render_template("admin/reservations.html", reservations=reservations, statut=statut, compteurs=compteurs, recherche=recherche)
+    compteurs["a_verifier"] = reservations_visibles().filter(Reservation.statut == "confirmee", Reservation.paiement_declare_le.isnot(None)).count()
+    compteurs["a_rembourser"] = len([r for r in reservations_visibles().filter(Reservation.statut.in_(STATUTS_ANNULES), Reservation.rembourse_le.is_(None),
+                                                                           or_(Reservation.paiement_declare_le.isnot(None), Reservation.encaisse_le.isnot(None))).all() if r.a_rembourser])
+    return render_template("admin/reservations.html", reservations=reservations, statut=statut, filtre=filtre, compteurs=compteurs, recherche=recherche)
 
 
 def prevenir_client(r, motif=""):
@@ -3735,13 +3868,16 @@ def admin_reservation(reservation_id):
         if action == "annulee_hote" and r.statut in STATUTS_BLOQUANTS + ("en_attente",):
             m_ = r.maison
             m_.annulations_hote = (m_.annulations_hote or 0) + 1
-            r.statut = "annulee"
-            r.modifie_le = datetime.utcnow()
+            avant = r.statut
+            poser_statut(r, "annulee", par="hote")
             r.note_interne = ((r.note_interne or "") + "\nAnnulée par l'hôte le %s (annulation n°%d de cet hôte)." % (date.today().isoformat(), m_.annulations_hote)).strip()
             retire = False
             if m_.annulations_hote >= 2 and m_.reservation_instantanee:
                 m_.reservation_instantanee = False
                 retire = True
+            journaliser(r, "annulation", "Annulée au nom de l'hôte (statut précédent : %s ; annulation n°%d de cet hôte%s).%s"
+                        % (traduire("statut_" + avant, "fr"), m_.annulations_hote, ", réservation instantanée retirée" if retire else "",
+                           " Le client avait payé %d DT : à lui rembourser intégralement." % r.paye if r.paye else ""))
             db.session.commit()
             prevenir_client(r, motif="annulee_hote")
             flash("Réservation annulée par l'hôte, le client est prévenu." + (" C'est sa 2e annulation : la réservation instantanée lui est retirée, ses prochaines demandes passeront par acceptation." if retire else ""), "ok")
@@ -3757,19 +3893,41 @@ def admin_reservation(reservation_id):
                 flash("Impossible : ces dates sont déjà prises par une autre réservation.", "erreur")
             else:
                 ancien = r.statut
-                r.statut = action
-                r.modifie_le = datetime.utcnow()
+                poser_statut(r, action, par="equipe")
                 if action == "confirmee" and not r.confirmee_le:
                     r.confirmee_le = datetime.utcnow()
-                r.note_interne = ((r.note_interne or "") + "\nStatut « %s » → « %s » par %s le %s." % (
-                    traduire("statut_" + ancien, "fr"), traduire("statut_" + action, "fr"), g.utilisateur.libelle,
-                    datetime.utcnow().strftime("%d/%m/%Y %H:%M") + " UTC")).strip()
+                suite = ""
+                if action in STATUTS_ANNULES and r.paye:
+                    suite = " Le client avait %s %d DT : remboursement à traiter." % ("payé" if r.paiement_sur == "recu" else "déclaré avoir payé", r.paye)
+                elif action == "acompte":
+                    suite = " Paiement de %d DT constaté." % r.a_payer
+                journaliser(r, "statut", "Statut « %s » → « %s ».%s" % (traduire("statut_" + ancien, "fr"), traduire("statut_" + action, "fr"), suite))
                 db.session.commit()
                 prevenir_client(r)
                 flash("Statut mis à jour : %s." % traduire("statut_" + action, "fr"), "ok")
         elif action == "note":
+            if (request.form.get("note_interne") or "").strip() != (r.note_interne or "").strip():
+                journaliser(r, "note", "Note interne modifiée.")
             r.note_interne = (request.form.get("note_interne") or "").strip()
             flash("Note enregistrée.", "ok")
+        elif action == "remboursement" and g.utilisateur.role == "admin":
+            montant = entier(request.form.get("montant"), -1)
+            if montant < 0 or montant > max(r.paye, r.a_payer):
+                flash("Montant invalide : indiquez ce qui a été rendu au client (0 si l'acompte est conservé).", "erreur")
+            else:
+                quand = lire_date(request.form.get("date")) or date.today()
+                r.rembourse_montant = montant
+                r.rembourse_le = datetime.combine(quand, datetime.min.time())
+                r.rembourse_reference = (request.form.get("reference") or "").strip()[:120]
+                r.rembourse_note = (request.form.get("note") or "").strip()[:2000]
+                r.modifie_le = datetime.utcnow()
+                journaliser(r, "remboursement", ("Remboursement de %d DT au client le %s%s." % (montant, quand.strftime("%d/%m/%Y"), " (réf. " + r.rembourse_reference + ")" if r.rembourse_reference else "")
+                                                  if montant else "Aucun remboursement : l'acompte est conservé (%s)." % (r.rembourse_note or "décision de l'équipe")))
+                flash("Remboursement enregistré." if montant else "Noté : acompte conservé.", "ok")
+        elif action == "remboursement_annuler" and g.utilisateur.role == "admin":
+            r.rembourse_montant, r.rembourse_le, r.rembourse_reference = None, None, ""
+            journaliser(r, "remboursement", "Remboursement annulé : la réservation repasse dans « à rembourser ».")
+            flash("Remboursement annulé.", "ok")
         db.session.commit()
         return redirect(url_for("admin_reservation", reservation_id=r.id))
     messages = {
@@ -3813,6 +3971,9 @@ def admin_reservation_nouvelle():
                             total=total, acompte=int(round(total * g.parametres.acompte_pct / 100.0)), commission_pct=g.parametres.commission,
                             note_interne=(request.form.get("note_interne") or "").strip(), langue="fr")
             db.session.add(r)
+            if r.statut in ("acompte", "terminee"):
+                r.encaisse_le = datetime.utcnow()
+            journaliser(r, "creation", "Saisie à la main par l'équipe, statut « %s » (réservation reçue par téléphone, WhatsApp ou sur place)." % traduire("statut_" + r.statut, "fr"))
             db.session.commit()
             flash("Réservation créée.", "ok")
             return redirect(url_for("admin_reservation", reservation_id=r.id))
@@ -4241,6 +4402,7 @@ def admin_versement(reservation_id):
         r.versement_montant = None
         r.versement_le = None
         r.versement_reference = ""
+        journaliser(r, "versement", "Versement au propriétaire annulé : le séjour repasse dans « à verser ».")
         flash("Versement annulé, le séjour repasse dans « à verser ».", "ok")
     else:
         if r.commission_pct is None:
@@ -4250,6 +4412,7 @@ def admin_versement(reservation_id):
         r.versement_le = datetime.combine(quand, datetime.min.time())
         r.versement_reference = (request.form.get("reference") or "").strip()[:120]
         r.versement_note = (request.form.get("note") or "").strip()[:2000]
+        journaliser(r, "versement", "Versement de %d DT au propriétaire le %s%s." % (r.versement_montant or 0, quand.strftime("%d/%m/%Y"), " (réf. " + r.versement_reference + ")" if r.versement_reference else ""))
         flash("Versement enregistré pour %s." % r.numero, "ok")
     r.modifie_le = datetime.utcnow()
     db.session.commit()
@@ -4272,6 +4435,7 @@ def admin_versement_groupe():
             r.versement_le = datetime.combine(quand, datetime.min.time())
             r.versement_reference = reference
             r.modifie_le = datetime.utcnow()
+            journaliser(r, "versement", "Versement groupé de %d DT au propriétaire le %s%s." % (r.versement_montant or 0, quand.strftime("%d/%m/%Y"), " (réf. " + reference + ")" if reference else ""))
             n += 1
     db.session.commit()
     flash("%d séjour(s) marqué(s) versés." % n, "ok")

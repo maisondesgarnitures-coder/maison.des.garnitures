@@ -148,6 +148,21 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 
 .groupe-titre { margin: 12px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: .1em; color: #777; }
 .statut-expiree { background: #e9e4dc; color: #5c5244; }
+.statut-remb { background: #fde2e2; color: #8a2222; }
+.onglets-admin a.onglet-alerte small { background: #c94a2b; color: #fff; }
+.bloc-remb { border: 1px solid var(--fil); border-radius: 12px; padding: 14px 16px; margin: 0 0 16px; background: #faf7f1; }
+.bloc-remb-du { border-color: #e8b4b4; background: #fff5f5; }
+.bloc-remb h3 { margin: 0 0 8px; font-size: 17px; } .bloc-remb p { margin: 0 0 10px; font-size: 14px; line-height: 1.5; }
+.remb-form .grille-champs { grid-template-columns: 1fr 1fr; } .remb-form label { font-size: 13px; }
+.journal { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--fil); }
+.journal li { position: relative; padding: 6px 0 12px 18px; display: grid; grid-template-columns: 130px 170px 1fr; gap: 4px 14px; font-size: 14px; }
+.journal li::before { content: ""; position: absolute; left: -6px; top: 12px; width: 10px; height: 10px; border-radius: 50%; background: var(--encre-2); }
+.journal li.journal-creation::before { background: var(--terre); } .journal li.journal-confirmation::before, .journal li.journal-paiement::before { background: #3f8a3a; }
+.journal li.journal-annulation::before, .journal li.journal-refus::before, .journal li.journal-expiration::before { background: #c94a2b; }
+.journal li.journal-remboursement::before, .journal li.journal-versement::before { background: #17344d; }
+.journal time { color: var(--encre-2); font-variant-numeric: tabular-nums; } .journal-acteur { font-weight: 600; } .journal-detail { line-height: 1.5; }
+@media (max-width: 860px) { .journal li { grid-template-columns: 1fr; gap: 2px; } .journal time { font-size: 12px; } .remb-form .grille-champs { grid-template-columns: 1fr; } }
+
 .admin-lien-site { margin-inline-end: 12px; font-weight: 600; text-decoration: none; }
 .admin-installer { position: fixed; left: 12px; right: 12px; bottom: 12px; z-index: 80; display: grid; grid-template-columns: 44px 1fr; gap: 8px 12px; padding: 12px 14px; background: #fff; border: 1px solid #d8d2c4; border-radius: 14px; box-shadow: 0 12px 40px rgba(0,0,0,.2); max-width: 480px; margin: 0 auto; }
 .admin-installer img { border-radius: 10px; }

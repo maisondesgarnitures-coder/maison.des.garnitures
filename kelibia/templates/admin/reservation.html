@@ -1,7 +1,7 @@
 {% extends "admin/base_admin.html" %}
 {% block titre %}{{ r.numero }}{% endblock %}
 {% block contenu %}
-<div class="entete-page"><h1><code>{{ r.numero }}</code> <span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></h1><a class="bouton bouton-ligne" href="{{ url_for('admin_reservations') }}">← Réservations</a></div>
+<div class="entete-page"><h1><code>{{ r.numero }}</code> <span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span>{% if r.a_rembourser %} <span class="statut statut-remb">{{ prix(r.a_rembourser) }} DT à rembourser</span>{% elif r.statut == 'confirmee' and r.paiement_declare_le %} <span class="statut statut-en_attente">paiement à vérifier</span>{% endif %}</h1><a class="bouton bouton-ligne" href="{{ url_for('admin_reservations') }}">← Réservations</a></div>
 <div class="deux-colonnes">
   <section class="panneau">
     <h2>{{ r.maison.titre }}</h2>
@@ -17,9 +17,34 @@
         {% elif r.versement_etat == 'a_verser' %}· <b>{{ prix(r.du_proprietaire) }} DT</b> à verser maintenant → <a href="{{ url_for('admin_versements') }}">Versements</a>
         {% elif r.encaisse %}· {{ prix(r.du_proprietaire) }} DT à verser après l'arrivée
         {% else %}· à verser après l'arrivée, une fois le paiement reçu{% endif %}</dd>
+      {% if r.annulee_le %}<dt>Annulation</dt><dd>Le {{ r.annulee_le.strftime('%d/%m/%Y à %H:%M') }} par {{ {'client': 'le client', 'hote': "l'hôte", 'equipe': "l'équipe", 'auto': 'le système (délai dépassé)', 'inconnu': 'auteur non enregistré'}.get(r.annulee_par, r.annulee_par or '—') }}
+        {% if r.annulation_gratuite is not none %}· {% if r.annulation_gratuite %}dans le délai d'annulation gratuite ({{ parametres.annulation_jours }} j){% else %}<b>hors délai</b> d'annulation gratuite ({{ parametres.annulation_jours }} j avant l'arrivée){% endif %}{% endif %}</dd>{% endif %}
       {% if r.message %}<dt>Message</dt><dd class="message-client">{{ r.message }}</dd>{% endif %}
       <dt>Reçue</dt><dd>{{ r.cree_le.strftime('%d/%m/%Y à %H:%M') }} · modifiée {{ r.modifie_le.strftime('%d/%m/%Y %H:%M') }}</dd>
     </dl>
+    {% if r.a_rembourser or r.rembourse_le %}
+    <div class="bloc-remb {% if r.a_rembourser %}bloc-remb-du{% endif %}">
+      <h3>Remboursement du client</h3>
+      {% if r.rembourse_le %}
+        <p>{% if r.rembourse_montant %}<b>{{ prix(r.rembourse_montant) }} DT</b> rendus au client le {{ r.rembourse_le.strftime('%d/%m/%Y') }}{% if r.rembourse_reference %} · réf. {{ r.rembourse_reference }}{% endif %}{% else %}<b>Acompte conservé</b>, décision prise le {{ r.rembourse_le.strftime('%d/%m/%Y') }}{% endif %}{% if r.rembourse_note %}<br><small>{{ r.rembourse_note }}</small>{% endif %}</p>
+        {% if utilisateur.role == 'admin' %}<form method="post" class="en-ligne" onsubmit="return confirm('Annuler cet enregistrement de remboursement ?')"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remboursement_annuler"><button class="bouton bouton-ligne bouton-petit">Annuler cet enregistrement</button></form>{% endif %}
+      {% else %}
+        <p>Cette réservation est annulée alors que le client {% if r.paiement_sur == 'recu' %}avait <b>payé {{ prix(r.paye) }} DT</b>{% else %}a <b>déclaré avoir payé {{ prix(r.paye) }} DT</b> (vérifiez d'abord sur le compte que l'argent est bien arrivé){% endif %}.
+        {% if r.remboursement_conseille %}Selon vos règles, <b>tout est à rembourser</b> ({{ prix(r.remboursement_conseille) }} DT){% else %}Selon vos règles, l'acompte peut être <b>conservé</b> (annulation par le client hors délai){% endif %} : vous décidez, puis notez-le ici pour que rien ne reste en suspens.</p>
+        {% if utilisateur.role == 'admin' %}
+        <form method="post" class="formulaire-admin remb-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="remboursement">
+          <div class="grille-champs">
+            <label>Montant rendu (DT)<input type="number" name="montant" min="0" max="{{ r.paye }}" value="{{ r.remboursement_conseille }}" required></label>
+            <label>Date<input type="date" name="date" value="{{ today }}"></label>
+            <label>Référence (virement, D17…)<input name="reference" maxlength="120"></label>
+            <label>Note<input name="note" maxlength="200" placeholder="ex. acompte conservé : annulé la veille"></label>
+          </div>
+          <button class="bouton">Enregistrer</button>
+        </form>
+        {% else %}<p><small>L'équipe du site enregistre le remboursement.</small></p>{% endif %}
+      {% endif %}
+    </div>
+    {% endif %}
     <a class="bouton bouton-whatsapp" href="{{ whatsapp }}" target="_blank" rel="noopener">Répondre au client sur WhatsApp</a>
     {% if liens_hote %}
     <h2>Demander la réponse de l'hôte</h2>
@@ -40,4 +65,13 @@
     <form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="note"><textarea name="note_interne" rows="5" placeholder="Acompte reçu par virement le…, arrive tard, allergique aux chats…">{{ r.note_interne }}</textarea><button class="bouton bouton-ligne">Enregistrer la note</button></form>
   </section>
 </div>
+<section class="panneau">
+  <h2>Historique</h2>
+  <p><small>Tout ce qui est arrivé à cette réservation, par qui et quand (heure de Tunis). Ce journal ne s'efface pas.</small></p>
+  <ol class="journal">
+    {% for e in r.evenements | reverse %}
+    <li class="journal-{{ e.type }}"><time>{{ heure_locale(e.quand).strftime('%d/%m/%Y %H:%M') }}</time><span class="journal-acteur">{{ e.acteur }}</span><span class="journal-detail">{{ e.detail }}</span></li>
+    {% else %}<li><span class="journal-detail">Aucun événement enregistré.</span></li>{% endfor %}
+  </ol>
+</section>
 {% endblock %}
