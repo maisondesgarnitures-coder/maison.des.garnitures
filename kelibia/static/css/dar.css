@@ -63,7 +63,10 @@ html.moment-nuit .horizon-heure, html.moment-dore .horizon-heure { color: #fff7e
 @media (max-width: 720px) { .moment-soleil { display: none; } }
 
 .nav { max-width: var(--largeur); margin: 0 auto; padding: 14px clamp(16px, 4vw, 40px); display: flex; align-items: center; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--fil); position: relative; }
-.marque { display: flex; flex-direction: column; color: var(--encre); line-height: 1; }
+.marque { display: flex; align-items: center; gap: 12px; color: var(--encre); line-height: 1; }
+.marque-texte { display: flex; flex-direction: column; }
+.marque-logo { width: 44px; height: 44px; border-radius: 11px; flex: none; box-shadow: 0 4px 14px rgba(11, 31, 51, .25); }
+.pied .marque-logo { display: none; }
 .marque:hover { text-decoration: none; }
 .marque-nom { font-family: var(--serif); font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
 .marque-sous { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--encre-3); margin-top: 5px; }
@@ -1084,3 +1087,4 @@ html.moment-nuit .choix-ligne:has(input:checked)::before { background: var(--or)
 /* Colocation */
 .badge-coloc { background: #6b4fa0; }
 #bloc-coloc .formulaire { margin-bottom: 6px; }
+@media (max-width: 480px) { .marque-sous { letter-spacing: .12em; font-size: 9.5px; } .marque-nom { font-size: 26px; } }

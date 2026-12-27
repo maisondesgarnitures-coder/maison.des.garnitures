@@ -46,8 +46,9 @@
 
   <nav class="nav" aria-label="principale">
     <a class="marque" href="{{ url_for('accueil') }}">
-      <span class="marque-nom">{{ parametres.nom_site }}</span>
-      <span class="marque-sous">{{ parametres.sous_titre_ar if langue == 'ar' and parametres.sous_titre_ar else parametres.sous_titre }}</span>
+      <img class="marque-logo" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="" width="44" height="44">
+      <span class="marque-texte"><span class="marque-nom">{{ parametres.nom_site }}</span>
+      <span class="marque-sous">{{ parametres.sous_titre_ar if langue == 'ar' and parametres.sous_titre_ar else parametres.sous_titre }}</span></span>
     </a>
     <button class="nav-bouton" aria-expanded="false" aria-controls="menu" id="nav-bouton"><span></span><span></span><span></span><span class="visuel">{{ t('menu') }}</span></button>
     <div class="nav-liens" id="menu">
