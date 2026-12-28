@@ -23,6 +23,8 @@
   <meta property="og:title" content="{{ self.titre() }}">
   <meta property="og:description" content="{{ self.description() }}">
   <meta property="og:url" content="{{ racine_site() }}{{ request.path }}">
+  <meta property="og:image" content="{{ racine_site() }}{{ url_for('static', filename='img/app/partage.png') }}">
+  <meta name="twitter:card" content="summary_large_image">
   {% endblock %}
   {% if parametres.google_analytics_id %}
   <script async src="https://www.googletagmanager.com/gtag/js?id={{ parametres.google_analytics_id }}"></script>
@@ -46,7 +48,7 @@
 
   <nav class="nav" aria-label="principale">
     <a class="marque" href="{{ url_for('accueil') }}">
-      <img class="marque-logo" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="" width="44" height="44">
+      <img class="marque-logo" src="{{ url_for('static', filename='img/favicon.svg') }}" alt="" width="48" height="48">
       <span class="marque-texte"><span class="marque-nom">{{ parametres.nom_site }}</span>
       <span class="marque-sous">{{ parametres.sous_titre_ar if langue == 'ar' and parametres.sous_titre_ar else parametres.sous_titre }}</span></span>
     </a>
