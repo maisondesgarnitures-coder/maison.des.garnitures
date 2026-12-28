@@ -143,6 +143,19 @@
     depot.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) { entree.files = e.dataTransfer.files; montrer(); } });
   }
 
+  /* --- Etape « photos » : la video (fichier ou lien) --------------------- */
+  var videoEntree = $("#video-input"), videoLien = $("#video-lien"), videoBouton = $("#bouton-envoyer-video"), videoNom = $("#video-nom");
+  if (videoEntree && videoBouton) {
+    function majVideo() {
+      var f = videoEntree.files[0];
+      if (f && f.size > 100 * 1048576) { videoEntree.value = ""; f = null; if (videoNom) { videoNom.hidden = false; videoNom.textContent = "⚠ 100 Mo maximum"; } }
+      else if (videoNom) { videoNom.hidden = !f; videoNom.textContent = f ? f.name + " · " + Math.round(f.size / 1048576) + " Mo" : ""; }
+      videoBouton.hidden = !(f || (videoLien && videoLien.value.trim() && videoLien.value.trim() !== videoLien.defaultValue));
+    }
+    videoEntree.addEventListener("change", majVideo);
+    if (videoLien) videoLien.addEventListener("input", majVideo);
+  }
+
   /* --- Etape « texte » : compteur de caracteres -------------------------- */
   $$("[data-compteur]").forEach(function (champ) {
     var c = document.createElement("small"); c.className = "compteur-car"; champ.parentNode.appendChild(c);

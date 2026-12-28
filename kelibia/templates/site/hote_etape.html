@@ -186,6 +186,30 @@
     </label>
     <button class="bouton bouton-ligne" type="submit" name="suite" value="0" id="bouton-envoyer-photos" hidden>{{ t('hote_envoyer_photos') }}</button>
 
+    <h2 class="sous-titre">{{ t('hote_video_t') }}</h2>
+    <p class="aide">{{ t('hote_video_d') }}</p>
+    {% set v = m.video() %}
+    {% if v %}
+    <div class="video-hote">
+      <div class="video-cadre {% if v.vertical %}video-vertical{% endif %}">
+        {% if v.type == 'fichier' %}<video controls playsinline preload="metadata" {% if m.photos %}poster="{{ url_for('static', filename='img/maisons/' + m.photos[0].fichier) }}"{% endif %}><source src="{{ v.src }}" type="{{ v.mime }}"></video>
+        {% elif v.type == 'cadre' %}<iframe src="{{ v.src }}" title="{{ t('hote_video_actuelle') }}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+        {% else %}<a class="bouton bouton-ligne" href="{{ v.src }}" target="_blank" rel="noopener">{{ t('fiche_video_voir') }} ↗</a>{% endif %}
+      </div>
+      <p class="video-actions"><small>{{ t('hote_video_actuelle') }}{% if v.nom %} · {{ v.nom }}{% endif %}</small> <button type="submit" form="form-video-suppr" class="lien-bouton">{{ t('hote_video_retirer') }}</button></p>
+    </div>
+    {% endif %}
+    <label class="champ champ-large"><span>{{ t('hote_video_lien') }}</span><input type="url" name="video_url" inputmode="url" placeholder="https://youtube.com/… · https://facebook.com/… · https://tiktok.com/…" value="{{ m.video_url if m.video_url and not m.video_fichier else '' }}" id="video-lien"></label>
+    <p class="video-ou"><span>{{ t('hote_video_ou') }}</span></p>
+    <label class="depot depot-video" id="depot-video">
+      <input type="file" name="video" accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm" id="video-input">
+      <span class="depot-ico">🎬</span>
+      <b>{{ t('hote_choisir_video') }}</b>
+      <small>{{ t('hote_video_aide') }}</small>
+      <small class="depot-nom" id="video-nom" hidden></small>
+    </label>
+    <button class="bouton bouton-ligne" type="submit" name="suite" value="0" id="bouton-envoyer-video" hidden>{{ t('hote_envoyer_video') }}</button>
+
     {# --------------------------------------------------------- 6. texte #}
     {% elif etape == 'texte' %}
     <h2 class="sous-titre">{{ t('hote_accroche_t') }}</h2>
@@ -282,7 +306,9 @@
   {% if etape == 'photos' %}{% for p in m.photos %}
   <form method="post" action="{{ url_for('hote_photo_supprimer', maison_id=m.id, photo_id=p.id) }}" id="form-suppr-{{ p.id }}" onsubmit="return confirm('{{ t('hote_supprimer') }} ?')"><input type="hidden" name="csrf" value="{{ csrf }}"></form>
   <form method="post" action="{{ url_for('hote_photo_couverture', maison_id=m.id, photo_id=p.id) }}" id="form-couv-{{ p.id }}"><input type="hidden" name="csrf" value="{{ csrf }}"></form>
-  {% endfor %}{% endif %}
+  {% endfor %}
+  {% if m.video_url %}<form method="post" action="{{ url_for('hote_video_supprimer', maison_id=m.id) }}" id="form-video-suppr" onsubmit="return confirm('{{ t('hote_video_retirer') }} ?')"><input type="hidden" name="csrf" value="{{ csrf }}"></form>{% endif %}
+  {% endif %}
 </div>
 {% endblock %}
 {% block scripts %}<script src="{{ url_for('static', filename='js/hote.js') }}" defer></script>{% endblock %}

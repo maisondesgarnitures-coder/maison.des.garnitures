@@ -40,6 +40,19 @@
     {% endif %}
   </div>
 
+  {% set v = m.video() %}
+  {% if v %}
+  <section class="fiche-video" aria-label="{{ t('fiche_video') }}">
+    <h2 class="sous-titre">{{ t('fiche_video') }}</h2>
+    <div class="video-cadre {% if v.vertical %}video-vertical{% endif %}">
+      {% if v.type == 'fichier' %}<video controls playsinline preload="metadata" {% if m.photos %}poster="{{ url_for('static', filename='img/maisons/' + m.photos[0].fichier) }}"{% endif %}><source src="{{ v.src }}" type="{{ v.mime }}"></video>
+      {% elif v.type == 'cadre' %}<iframe src="{{ v.src }}" title="{{ t('fiche_video') }} · {{ m.titre_l(langue) }}" loading="lazy" allow="autoplay; encrypted-media; picture-in-picture" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      {% else %}<a class="bouton bouton-ligne" href="{{ v.src }}" target="_blank" rel="noopener">{{ t('fiche_video_voir') }} ↗</a>{% endif %}
+    </div>
+    {% if v.nom %}<p class="video-source"><a href="{{ v.lien }}" target="_blank" rel="noopener">{{ t('fiche_video_sur') | format(v.nom) }} ↗</a></p>{% endif %}
+  </section>
+  {% endif %}
+
   {% set pourquoi %}
       <div class="pourquoi">
         <h3 class="sous-titre">{{ t('pourquoi_ici') }}</h3>

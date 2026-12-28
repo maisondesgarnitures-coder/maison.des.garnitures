@@ -41,6 +41,8 @@ from werkzeug.utils import secure_filename
 import donnees
 import illustrations
 import soleil
+import stockage
+import videos
 from traductions import LANGUES, LANGUE_DEFAUT, TEXTES, traduire
 
 BASE_DIR = os.path.abspath(os.path.dirname(__file__))
@@ -105,7 +107,8 @@ if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql"):
     app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True, "pool_recycle": 280}
 app.config["DOSSIER_PHOTOS"] = os.path.join(BASE_DIR, "static", "img", "maisons")
 app.config["DOSSIER_PREUVES"] = os.path.join(BASE_DIR, "preuves")  # recus de paiement, jamais servis au public
-app.config["MAX_CONTENT_LENGTH"] = 40 * 1024 * 1024
+app.config["MAX_CONTENT_LENGTH"] = 110 * 1024 * 1024  # photos par lots, ou une video de 100 Mo
+TAILLE_MAX_VIDEO = 100 * 1024 * 1024
 app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = EN_PRODUCTION
@@ -345,6 +348,12 @@ class Maison(db.Model):
     voit_port = db.Column(db.Integer)
     voit_centre = db.Column(db.Integer)
     distances_mode = db.Column(db.String(12), default="")  # "itineraire" (routes et chemins) ou "estime" (vol d'oiseau)
+    video_url = db.Column(db.String(400), default="")  # lien YouTube, Facebook, TikTok... ou adresse de la video envoyee
+    video_fichier = db.Column(db.String(200), default="")  # cle de la video envoyee (stockage objet ou static/img/maisons), vide pour un lien
+
+    def video(self):
+        """Ce que la fiche affiche : {"type": "fichier" | "cadre" | "lien", "src": ...} ou None."""
+        return videos.lecture(self.video_url or "", self.video_fichier or "")
 
     def trajet(self, cible):
         """{"km", "pied", "kmv", "voiture"} vers la mer, le port ou le centre, ou None si rien n'est connu."""
@@ -1619,7 +1628,8 @@ def migrer():
                    "km_plage": "REAL", "km_port": "REAL", "km_centre": "REAL",
                    "kmv_plage": "REAL", "kmv_port": "REAL", "kmv_centre": "REAL",
                    "voit_plage": "INTEGER", "voit_port": "INTEGER", "voit_centre": "INTEGER",
-                   "distances_mode": "VARCHAR(12) DEFAULT ''"},
+                   "distances_mode": "VARCHAR(12) DEFAULT ''",
+                   "video_url": "VARCHAR(400) DEFAULT ''", "video_fichier": "VARCHAR(200) DEFAULT ''"},
         "avis": {"note_proprete": "INTEGER", "note_emplacement": "INTEGER", "note_communication": "INTEGER",
                  "note_qualite_prix": "INTEGER", "verifie": "BOOLEAN DEFAULT 0", "reservation_id": "INTEGER"},
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
@@ -3236,6 +3246,12 @@ def hote_etape(maison_id, etape):
                     nb += 1
             if nb:
                 flash(traduire("hote_photos_ajoutees", g.langue) % nb, "ok")
+            resultats = [lire_lien_video(m, f.get("video_url")), enregistrer_video(m, request.files.get("video"))]
+            erreurs = [r for r in resultats if isinstance(r, str)]
+            if erreurs:
+                flash(" ".join(erreurs), "erreur")
+            elif True in resultats:
+                flash(traduire("hote_video_ajoutee", g.langue), "ok")
             db.session.commit()
             if f.get("suite") != "1":
                 return redirect(url_for("hote_etape", maison_id=m.id, etape="photos"))
@@ -3316,6 +3332,15 @@ def hote_photo_supprimer(maison_id, photo_id):
         for i, autre in enumerate(sorted(m.photos, key=lambda x: x.ordre)):
             autre.ordre = i
         db.session.commit()
+    return redirect(url_for("hote_etape", maison_id=m.id, etape="photos"))
+
+
+@app.route("/hote/annonce/<int:maison_id>/video/supprimer", methods=["POST"])
+@hote_requis
+def hote_video_supprimer(maison_id):
+    m = annonce_de_l_hote(maison_id)
+    supprimer_video(m)
+    db.session.commit()
     return redirect(url_for("hote_etape", maison_id=m.id, etape="photos"))
 
 
@@ -3758,9 +3783,12 @@ def admin_maison_form(maison_id=None):
         if m.palette not in illustrations.PALETTES:
             m.palette = "matin"
         db.session.commit()
-        # Photos envoyees avec le formulaire
+        # Photos et video envoyees avec le formulaire
         for fichier in request.files.getlist("photos"):
             enregistrer_photo(m, fichier)
+        erreurs = [r for r in (lire_lien_video(m, f.get("video_url")), enregistrer_video(m, request.files.get("video"))) if isinstance(r, str)]
+        if erreurs:
+            flash(" ".join(erreurs), "erreur")
         db.session.commit()
         flash("Maison enregistrée.", "ok")
         return redirect(url_for("admin_maison_form", maison_id=m.id))
@@ -3781,6 +3809,63 @@ def enregistrer_photo(m, fichier):
     return p
 
 
+def supprimer_video(m):
+    """Retire la video de la maison : le fichier envoye est efface (stockage objet ou disque), un lien est simplement oublie."""
+    if m.video_fichier:
+        if m.video_fichier.startswith("videos/"):
+            stockage.supprimer(m.video_fichier)
+        else:
+            try:
+                os.remove(os.path.join(app.config["DOSSIER_PHOTOS"], m.video_fichier))
+            except OSError:
+                pass
+    m.video_fichier = ""
+    m.video_url = ""
+
+
+def enregistrer_video(m, fichier):
+    """Garde la video envoyee par l'hote ; renvoie None si rien n'a ete envoye, ou un message d'erreur, ou True."""
+    if not fichier or not fichier.filename:
+        return None
+    ext = fichier.filename.rsplit(".", 1)[-1].lower() if "." in fichier.filename else ""
+    if ext not in videos.EXTENSIONS_VIDEO:
+        return traduire("hote_video_format", g.langue)
+    nom = secure_filename("%s-%s.%s" % (m.slug, uuid.uuid4().hex[:10], ext))
+    chemin = os.path.join(app.config["DOSSIER_PHOTOS"], nom)
+    fichier.save(chemin)
+    if os.path.getsize(chemin) > TAILLE_MAX_VIDEO:
+        os.remove(chemin)
+        return traduire("hote_video_trop_lourde", g.langue)
+    supprimer_video(m)
+    if stockage.actif():
+        cle = "videos/" + nom
+        try:
+            url = stockage.deposer(cle, chemin, videos.TYPES_MIME.get(ext, "video/mp4"))
+        except Exception as e:  # l'espace de stockage ne repond pas : on garde la video sur le disque
+            app.logger.warning("stockage video indisponible : %s", e)
+            url, cle = url_for("static", filename="img/maisons/" + nom), nom
+        else:
+            os.remove(chemin)
+        m.video_fichier, m.video_url = cle, url
+    else:
+        m.video_fichier, m.video_url = nom, url_for("static", filename="img/maisons/" + nom)
+    return True
+
+
+def lire_lien_video(m, lien):
+    """Le lien colle par l'hote (YouTube, Facebook, TikTok, Instagram, Vimeo...) ; renvoie un message d'erreur ou None."""
+    lien = (lien or "").strip()[:400]
+    if not lien:
+        return None
+    if lien == m.video_url:
+        return None
+    if not videos.analyser(lien):
+        return traduire("hote_video_lien_invalide", g.langue)
+    supprimer_video(m)
+    m.video_url = lien
+    return True
+
+
 @app.route("/admin/maisons/<int:maison_id>/photos/<int:photo_id>/supprimer", methods=["POST"])
 @connexion_requise
 def admin_photo_supprimer(maison_id, photo_id):
@@ -3792,6 +3877,15 @@ def admin_photo_supprimer(maison_id, photo_id):
             os.remove(chemin)
         db.session.delete(p)
         db.session.commit()
+    return redirect(url_for("admin_maison_form", maison_id=m.id))
+
+
+@app.route("/admin/maisons/<int:maison_id>/video/supprimer", methods=["POST"])
+@connexion_requise
+def admin_video_supprimer(maison_id):
+    m = maison_visible_ou_404(maison_id)
+    supprimer_video(m)
+    db.session.commit()
     return redirect(url_for("admin_maison_form", maison_id=m.id))
 
 
@@ -3820,6 +3914,7 @@ def admin_maison_supprimer(maison_id):
         chemin = os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier)
         if os.path.exists(chemin):
             os.remove(chemin)
+    supprimer_video(m)
     db.session.delete(m)
     db.session.commit()
     flash("Maison supprimée.", "ok")

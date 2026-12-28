@@ -50,6 +50,20 @@
     <label>Ajouter des photos<input type="file" name="photos" multiple accept=".jpg,.jpeg,.png,.webp"></label>
   </details>
 
+  <details open class="section-form"><summary>Vidéo</summary>
+    {% set v = m.video() if m else none %}
+    {% if v %}
+    <div class="video-cadre video-admin {% if v.vertical %}video-vertical{% endif %}">
+      {% if v.type == 'fichier' %}<video controls playsinline preload="metadata"><source src="{{ v.src }}" type="{{ v.mime }}"></video>
+      {% elif v.type == 'cadre' %}<iframe src="{{ v.src }}" title="Vidéo" loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"></iframe>
+      {% else %}<a href="{{ v.src }}" target="_blank" rel="noopener">{{ v.src }}</a>{% endif %}
+    </div>
+    <p><small>{% if m.video_fichier %}Fichier envoyé{% if m.video_fichier.startswith('videos/') %} (stockage objet){% else %} (disque du serveur){% endif %}{% else %}Lien{% if v.nom %} {{ v.nom }}{% endif %} : {{ m.video_url }}{% endif %}</small> <button type="submit" form="form-video-suppr" class="bouton bouton-petit bouton-danger" onclick="return confirm('Retirer la vidéo ?')">Retirer la vidéo</button></p>
+    {% else %}<p class="vide">Pas de vidéo. Collez un lien (YouTube, Facebook, TikTok, Instagram, Vimeo) ou envoyez un fichier MP4 / MOV de 100 Mo maximum.</p>{% endif %}
+    <label>Lien de la vidéo<input type="url" name="video_url" value="{{ m.video_url if m and m.video_url and not m.video_fichier else '' }}" placeholder="https://youtube.com/watch?v=…"></label>
+    <label>Ou envoyer un fichier<input type="file" name="video" accept=".mp4,.mov,.m4v,.webm,video/mp4,video/quicktime,video/webm"></label>
+  </details>
+
   <details open class="section-form"><summary>Capacité et distances</summary>
     <div class="grille-champs grille-6">
       <label>Chambres<input type="number" name="chambres" min="0" value="{{ m.chambres if m else 1 }}"></label>
@@ -121,6 +135,7 @@
 </form>
 {% if m %}
 <form id="form-ordre" method="post" action="{{ url_for('admin_photos_ordre', maison_id=m.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="ordre" id="ordre-photos" value="{{ m.photos | map(attribute='id') | join(',') }}"></form>
+{% if m and m.video_url %}<form id="form-video-suppr" method="post" action="{{ url_for('admin_video_supprimer', maison_id=m.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"></form>{% endif %}
 {% for p in m.photos %}<form id="form-suppr-{{ p.id }}" method="post" action="{{ url_for('admin_photo_supprimer', maison_id=m.id, photo_id=p.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"></form>{% endfor %}
 {% if utilisateur.role == 'admin' %}
 <form method="post" action="{{ url_for('admin_maison_supprimer', maison_id=m.id) }}" class="zone-danger" onsubmit="return confirm('Supprimer définitivement cette maison, ses photos et ses réservations ?')"><input type="hidden" name="csrf" value="{{ csrf }}"><button type="submit" class="bouton bouton-danger">Supprimer la maison</button></form>
