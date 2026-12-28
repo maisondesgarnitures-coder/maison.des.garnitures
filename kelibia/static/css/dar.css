@@ -64,12 +64,17 @@ html.moment-nuit .horizon-heure, html.moment-dore .horizon-heure { color: #fff7e
 
 .nav { max-width: var(--largeur); margin: 0 auto; padding: 14px clamp(16px, 4vw, 40px); display: flex; align-items: center; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--fil); position: relative; }
 .marque { display: flex; align-items: center; gap: 12px; color: var(--encre); line-height: 1; }
-.marque-texte { display: flex; flex-direction: column; }
+.marque-texte { display: flex; flex-direction: column; align-items: flex-start; }
+html[dir="rtl"] .marque-texte { align-items: flex-end; }
 .marque-logo { width: 48px; height: 48px; border-radius: 12px; flex: none; box-shadow: 0 4px 14px rgba(11, 31, 51, .25); }
+.marque-mot { display: block; height: 40px; width: auto; color: var(--encre); overflow: visible; }
+.marque-mot .or-1 { stop-color: #e2c268; } .marque-mot .or-2 { stop-color: #c9a44a; } .marque-mot .or-3 { stop-color: #9d7c2f; }
+html.moment-nuit .marque-mot .or-1 { stop-color: #f3dc96; } html.moment-nuit .marque-mot .or-2 { stop-color: #d4b35e; } html.moment-nuit .marque-mot .or-3 { stop-color: #b8923d; }
+html[dir="rtl"] .marque-mot { direction: ltr; }
 .pied .marque-logo { display: none; }
 .marque:hover { text-decoration: none; }
 .marque-nom { font-family: var(--serif); font-size: 28px; font-weight: 600; letter-spacing: -0.02em; }
-.marque-sous { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--encre-3); margin-top: 5px; }
+.marque-sous { font-size: 11px; letter-spacing: .18em; text-transform: uppercase; color: var(--encre-3); margin-top: 6px; padding-left: 2px; white-space: nowrap; }
 .nav-liens { display: flex; align-items: center; gap: 22px; font-weight: 600; font-size: 15px; }
 .nav-liens > a { color: var(--encre); padding: 6px 0; border-bottom: 2px solid transparent; }
 .nav-liens > a:hover { text-decoration: none; border-bottom-color: var(--terre); }
@@ -1087,7 +1092,7 @@ html.moment-nuit .choix-ligne:has(input:checked)::before { background: var(--or)
 /* Colocation */
 .badge-coloc { background: #6b4fa0; }
 #bloc-coloc .formulaire { margin-bottom: 6px; }
-@media (max-width: 480px) { .marque-sous { letter-spacing: .12em; font-size: 9.5px; } .marque-nom { font-size: 26px; } }
+@media (max-width: 480px) { .marque-sous { letter-spacing: .12em; font-size: 9.5px; } .marque-nom { font-size: 26px; } .marque-mot { height: 34px; } .marque-logo { width: 44px; height: 44px; } }
 
 /* Champ telephone : drapeau + indicatif */
 .tel { display: flex; align-items: stretch; direction: ltr; }

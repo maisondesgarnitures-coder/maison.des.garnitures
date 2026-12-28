@@ -1,7 +1,7 @@
 /* Ikrilidar : service worker de l'application installable.
    Pages : reseau d'abord, copie en cache en secours, page « hors ligne » sinon.
    Fichiers statiques : cache d'abord. Jamais de cache pour l'admin, l'espace hote, les demandes et l'API. */
-var VERSION = "ikrilidar-v4";
+var VERSION = "ikrilidar-v5";
 var HORS_LIGNE = "/hors-ligne";
 var PRECACHE = [HORS_LIGNE, "/static/css/dar.css", "/static/css/polices.css", "/static/js/dar.js", "/static/img/favicon.svg", "/static/img/app/icone-192.png"];
 
