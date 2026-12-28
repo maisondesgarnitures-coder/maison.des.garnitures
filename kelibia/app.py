@@ -1169,7 +1169,7 @@ def entetes_cache(reponse):
 @app.before_request
 def rediriger_ancienne_adresse():
     """L'ancienne adresse *.ample.run renvoie vers le domaine officiel regle dans Parametres."""
-    hote = (request.host or "").split(":")[0].lower()
+    hote = (request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].split(":")[0].strip().lower()
     if request.method != "GET" or not hote.endswith(".ample.run"):
         return None
     try:
