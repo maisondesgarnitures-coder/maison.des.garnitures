@@ -3389,6 +3389,12 @@ def a_propos():
     return render_template("site/a_propos.html")
 
 
+@app.route("/credits-photos")
+def credits_photos():
+    """Les auteurs des photos de destinations (Wikimedia Commons) : la licence impose de les nommer, on le fait ici plutot qu'en bas de chaque page."""
+    return render_template("site/credits.html")
+
+
 @app.route("/manifest.webmanifest")
 def manifest_app():
     """L'application installable (PWA) : l'icone sur l'ecran du telephone ouvre le site en plein ecran."""
