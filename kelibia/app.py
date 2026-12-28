@@ -27,7 +27,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from functools import wraps
-from urllib.parse import quote
+from urllib.parse import quote, urlparse
 from urllib.request import Request, urlopen
 
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
@@ -1164,6 +1164,22 @@ def entetes_cache(reponse):
     if reponse.mimetype == "text/html":
         reponse.headers.setdefault("Cache-Control", "no-cache")
     return reponse
+
+
+@app.before_request
+def rediriger_ancienne_adresse():
+    """L'ancienne adresse *.ample.run renvoie vers le domaine officiel regle dans Parametres."""
+    hote = (request.host or "").split(":")[0].lower()
+    if request.method != "GET" or not hote.endswith(".ample.run"):
+        return None
+    try:
+        p = Parametres.query.first()
+        cible = urlparse((p.url_site or "").strip()) if p else None
+    except Exception:
+        return None
+    if not cible or not cible.netloc or cible.netloc.lower().endswith(".ample.run"):
+        return None
+    return redirect(cible.scheme + "://" + cible.netloc + request.full_path.rstrip("?"), code=301)
 
 
 @app.before_request
@@ -2697,7 +2713,7 @@ def rivages_osm(lat, lng, rayon_m=5000):
         for url in OVERPASS_URLS:
             try:
                 req = Request(url, data=("data=" + quote(requete)).encode(),
-                              headers={"User-Agent": "IkrilidarBot/1.0 (https://ikrilidar.ample.run; distances a pied)"})
+                              headers={"User-Agent": "IkrilidarBot/1.0 (https://ikrilidar.com; distances a pied)"})
                 donnees_ = json.loads(urlopen(req, timeout=25).read())
                 break
             except Exception as e:  # on essaie le serveur suivant
@@ -2725,7 +2741,7 @@ def minutes_a_pied(km):
     return max(1, int(round(km * 1000 * DETOUR_RUES / MARCHE_M_PAR_MIN)))
 
 
-UA_ROUTAGE = {"User-Agent": "IkrilidarBot/1.0 (https://ikrilidar.ample.run; itineraires)", "Content-Type": "application/json"}
+UA_ROUTAGE = {"User-Agent": "IkrilidarBot/1.0 (https://ikrilidar.com; itineraires)", "Content-Type": "application/json"}
 OSRM_URL = "https://routing.openstreetmap.de/routed-%s/table/v1/driving/%s?sources=0&annotations=distance,duration"
 VALHALLA_URL = "https://valhalla1.openstreetmap.de/sources_to_targets"
 
@@ -2789,7 +2805,7 @@ def lieux_osm(d, rayon_m=None):
         for url in OVERPASS_URLS:
             try:
                 req = Request(url, data=("data=" + quote(requete)).encode(),
-                              headers={"User-Agent": "IkrilidarBot/1.0 (https://ikrilidar.ample.run; bonnes adresses)"})
+                              headers={"User-Agent": "IkrilidarBot/1.0 (https://ikrilidar.com; bonnes adresses)"})
                 donnees_ = json.loads(urlopen(req, timeout=70).read())
                 break
             except Exception as e:
