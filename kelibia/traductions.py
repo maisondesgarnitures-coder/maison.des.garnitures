@@ -642,6 +642,7 @@ TEXTES = {
     "hote_periode_aide": ("Beaucoup de maisons ne se louent que l'été. Indiquez à partir de quand la maison est disponible et, si vous ne louez qu'une partie de l'année, la saison : les autres dates seront fermées dans le calendrier.",
                           "كثير من البيوت تُكرى صيفاً فقط. حدّد من متى يكون البيت متاحاً، وإن كنت تكري جزءاً من السنة فقط فحدّد الموسم: تُغلق التواريخ الأخرى في التقويم.",
                           "Many houses are rented in summer only. Say from when the house is available and, if you rent only part of the year, the season: the other dates will be closed in the calendar."),
+    "voir_calendrier_prix": ("Voir le calendrier et les prix", "عرض الرزنامة والأسعار", "See the calendar and prices"),
     "hote_dispo_debut": ("Disponible à partir du", "متاح ابتداءً من", "Available from"),
     "hote_dispo_fin": ("Jusqu'au (facultatif)", "إلى غاية (اختياري)", "Until (optional)"),
     "hote_toute_annee": ("Je loue toute l'année", "أكري طوال السنة", "I rent all year round"),

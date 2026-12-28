@@ -225,18 +225,17 @@
         {% endif %}
         {% else %}
         <p class="encart-prix"><b>{{ prix(m.prix_base) }}</b> {{ t('tnd') }} <span>{{ t('par_nuit') }}</span><small>{{ t('legende_haute') }} : {{ prix(m.prix_haute) }} {{ t('tnd') }}{% if m.prix_mois %} · {{ 'mois' if langue == 'fr' else ('month' if langue == 'en' else 'شهر') }} : {{ prix(m.prix_mois) }}{% endif %}</small></p>
-        <form method="get" action="{{ url_for('reserver', slug=m.slug) }}" class="encart-form" id="form-devis" data-url="{{ url_for('api_devis', slug=m.slug) }}" data-prix="{{ m.prix_base }}">
-          <input type="hidden" name="arrivee" id="f-arrivee" value="{{ arrivee or '' }}">
-          <input type="hidden" name="depart" id="f-depart" value="{{ depart or '' }}">
+        <form method="get" action="{{ url_for('reserver', slug=m.slug) }}" class="encart-form" id="form-devis" data-url="{{ url_for('api_devis', slug=m.slug) }}" data-prix="{{ m.prix_base }}" data-min="{{ m.sejour_min }}">
           <div class="dates-boite" id="dates-boite">
-            <button type="button" class="dates-case" data-cible="arrivee" aria-expanded="false"><span>{{ t('arrivee') }}</span><b id="aff-arrivee" data-vide="{{ t('ajouter_date') }}">{{ date_l(arrivee, true) if arrivee else t('ajouter_date') }}</b></button>
-            <button type="button" class="dates-case" data-cible="depart" aria-expanded="false"><span>{{ t('depart') }}</span><b id="aff-depart" data-vide="{{ t('ajouter_date') }}">{{ date_l(depart, true) if depart else t('ajouter_date') }}</b></button>
+            <label class="dates-case dates-champ"><span>{{ t('arrivee') }}</span><input type="date" name="arrivee" id="f-arrivee" min="{{ aujourd_hui.isoformat() }}" value="{{ arrivee.isoformat() if arrivee else '' }}" required></label>
+            <label class="dates-case dates-champ"><span>{{ t('depart') }}</span><input type="date" name="depart" id="f-depart" min="{{ aujourd_hui.isoformat() }}" value="{{ depart.isoformat() if depart else '' }}" required></label>
             <div class="dates-case voyageurs-case"><span>{{ t('voyageurs') }}</span>
               <div class="compteur-mini"><button type="button" data-moins aria-label="−">−</button><input type="number" name="voyageurs" id="f-voyageurs" min="1" max="{{ m.couchages }}" value="{{ voyageurs }}" readonly><button type="button" data-plus aria-label="+">+</button></div>
             </div>
           </div>
+          <button type="button" class="lien-calendrier" id="ouvrir-calendrier" aria-expanded="false" aria-controls="cal-popover">📅 {{ t('voir_calendrier_prix') }}</button>
           <div class="cal-popover" id="cal-popover" hidden>
-            <p class="cal-popover-titre"><b>{{ t('choisir_dates') }}</b><small>{{ t('sejour_min') }} {{ m.sejour_min }} {{ t('nuits') }}</small></p>
+            <p class="cal-popover-titre"><b>{{ t('choisir_dates') }}</b><small>{{ t('sejour_min') }} {{ m.sejour_min }} {{ t('nuits') }}</small><button type="button" class="cal-croix" id="cal-fermer-haut" aria-label="{{ t('fermer') }}">×</button></p>
             <div class="calendrier calendrier-double" id="calendrier-encart" data-url="{{ url_for('api_calendrier', slug=m.slug) }}" data-mois="2"></div>
             <div class="cal-pied"><button type="button" class="lien-discret" data-effacer>{{ t('effacer_dates') }}</button><button type="button" class="bouton bouton-plein bouton-petit" id="cal-fermer">{{ t('fermer') }}</button></div>
           </div>

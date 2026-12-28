@@ -1994,7 +1994,7 @@ def fiche(slug):
         m.titre_l(g.langue), racine_site() + url_for("fiche", slug=m.slug))
     if arrivee and depart:
         texte_wa += " %s %s -> %s." % ({"fr": "Dates :", "ar": "التواريخ:", "en": "Dates:"}[g.langue], arrivee.isoformat(), depart.isoformat())
-    return render_template("site/fiche.html", m=m, arrivee=arrivee, depart=depart, devis=devis, erreur=erreur, autour=adresses_autour(m),
+    return render_template("site/fiche.html", m=m, arrivee=arrivee, depart=depart, devis=devis, erreur=erreur, autour=adresses_autour(m), aujourd_hui=date.today(),
                            voisines=voisines, experiences=experiences, voyageurs=entier(request.args.get("voyageurs"), 2),
                            whatsapp=lien_whatsapp(g.parametres.whatsapp, texte_wa), points_forts=points_forts(m), faq=faq_maison(m))
 

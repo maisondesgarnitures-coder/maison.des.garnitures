@@ -189,7 +189,7 @@
         if (nav) { cal.dataset.depart = parseInt(cal.dataset.depart || "0", 10) + (nav.classList.contains("cal-prec") ? -1 : 1); rendreUn(cal); return; }
         var j = e.target.closest(".jour"); if (!j || j.disabled || !j.dataset.d || !fArr) return;
         var a = fArr.value, d = fDep.value;
-        if (!a || (a && d) || j.dataset.d <= a) { fArr.value = j.dataset.d; fDep.value = ""; }
+        if (!a || (a && d) || j.dataset.d <= a) { fArr.value = j.dataset.d; fDep.value = ""; if (fDep.type === "date") fDep.min = jourPlus(j.dataset.d, sejourMin); }
         else { fDep.value = j.dataset.d; }
         survol = null;
         rendreCalendrier(); demanderDevis();
@@ -205,20 +205,33 @@
   }
   /* Le petit calendrier qui s'ouvre sous les dates de l'encart */
   var popover = $("#cal-popover");
-  function ouvrirPopover() { if (!popover) return; popover.hidden = false; $$(".dates-case[data-cible]").forEach(function (c) { c.setAttribute("aria-expanded", "true"); }); }
-  function fermerPopover() { if (!popover) return; popover.hidden = true; $$(".dates-case[data-cible]").forEach(function (c) { c.setAttribute("aria-expanded", "false"); }); }
-  $$(".dates-case[data-cible]").forEach(function (c) {
-    c.addEventListener("click", function () {
-      if (c.dataset.cible === "arrivee" && fArr) { fArr.value = ""; fDep.value = ""; rendreCalendrier(); demanderDevis(); }
-      if (c.dataset.cible === "depart" && fArr && fArr.value) { fDep.value = ""; rendreCalendrier(); }
-      ouvrirPopover();
+  var lienCal = $("#ouvrir-calendrier");
+  function ouvrirPopover() { if (!popover) return; popover.hidden = false; if (lienCal) lienCal.setAttribute("aria-expanded", "true"); }
+  function fermerPopover() { if (!popover) return; popover.hidden = true; if (lienCal) lienCal.setAttribute("aria-expanded", "false"); }
+  /* Les cases Arrivee / Depart sont de vrais champs de date : le telephone ouvre et referme lui-meme son selecteur */
+  function jourPlus(iso, n) { var d = new Date(iso + "T12:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
+  var sejourMin = parseInt((formDevis && formDevis.dataset.min) || "1", 10) || 1;
+  if (fArr && fArr.type === "date") {
+    fArr.addEventListener("change", function () {
+      if (fArr.value) { fDep.min = jourPlus(fArr.value, sejourMin); if (fDep.value && fDep.value < fDep.min) fDep.value = ""; }
+      rendreCalendrier(); demanderDevis();
     });
-  });
-  var fermer = $("#cal-fermer"); if (fermer) fermer.addEventListener("click", fermerPopover);
+    fDep.addEventListener("change", function () { if (fArr.value && fDep.value && fDep.value <= fArr.value) { fDep.value = ""; } rendreCalendrier(); demanderDevis(); });
+    if (fArr.value) fDep.min = jourPlus(fArr.value, sejourMin);
+  }
+  /* Le grand calendrier avec les prix : un appui sur le lien l'ouvre, un deuxieme le referme */
+  if (lienCal) lienCal.addEventListener("click", function () { if (popover.hidden) ouvrirPopover(); else fermerPopover(); });
+  $$("#cal-fermer, #cal-fermer-haut").forEach(function (b) { b.addEventListener("click", fermerPopover); });
+  /* Un appui en dehors du calendrier le referme aussi */
+  document.addEventListener("click", function (e) {
+    if (!popover || popover.hidden) return;
+    if (popover.contains(e.target) || e.target.closest("#ouvrir-calendrier")) return;
+    fermerPopover();
+  }, true); /* phase de capture : le calendrier se redessine au clic et le jour touche disparait du document */
   document.addEventListener("keydown", function (e) { if (e.key === "Escape") fermerPopover(); });
   var formEncart = $("#form-devis");
   if (formEncart) formEncart.addEventListener("submit", function (e) {
-    if (!(fArr.value && fDep.value)) { e.preventDefault(); ouvrirPopover(); $("#dates-boite").classList.add("secoue"); setTimeout(function () { $("#dates-boite").classList.remove("secoue"); }, 500); }
+    if (!(fArr.value && fDep.value)) { e.preventDefault(); (fArr.value ? fDep : fArr).focus(); $("#dates-boite").classList.add("secoue"); setTimeout(function () { $("#dates-boite").classList.remove("secoue"); }, 500); }
   });
   /* Compteur de voyageurs */
   $$(".compteur-mini").forEach(function (c) {
