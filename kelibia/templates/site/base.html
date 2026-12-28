@@ -38,8 +38,11 @@
 
 {# ---- L'horizon : une fine barre avec le moment de la journee, la meme sur toutes les pages ---- #}
 <header class="entete">
-  <div class="horizon" aria-hidden="true">
-    <div class="horizon-heure">
+  <div class="horizon">
+    <div class="langues langues-horizon" role="group" aria-label="{{ t('langue') }}">
+      {% for code, l in LANGUES.items() %}<a href="{{ url_langue(code) }}" lang="{{ code }}" hreflang="{{ code }}" {% if code == langue %}aria-current="true"{% endif %}>{{ l.etiquette }}</a>{% endfor %}
+    </div>
+    <div class="horizon-heure" aria-hidden="true">
       <span class="moment-nom" id="moment-nom">{{ t('moment_' + moment) }}</span>
       <span class="moment-heure" id="moment-heure"></span>
       <span class="moment-soleil">☉ {{ t('lever') }} {{ lever.strftime('%H:%M') }} · {{ t('coucher') }} {{ coucher.strftime('%H:%M') }}</span>
@@ -62,7 +65,7 @@
       <a href="{{ url_for('proprietaires') }}" {% if request.endpoint == 'proprietaires' %}aria-current="page"{% endif %}>{{ t('nav_proprietaires') }}</a>
       <a href="{{ url_for('favoris') }}" class="nav-favoris" {% if request.endpoint == 'favoris' %}aria-current="page"{% endif %}>♡ <span>{{ t('nav_favoris') }}</span> <b class="compteur-favoris" hidden>0</b></a>
       {% if utilisateur %}<a href="{{ url_for('admin_tableau') if utilisateur.role == 'admin' else url_for('hote_espace') }}" class="nav-session">{{ t('session_retour') if utilisateur.role == 'admin' else t('session_espace') }} →</a>{% endif %}
-      <div class="langues" role="group" aria-label="{{ t('langue') }}">
+      <div class="langues langues-menu" role="group" aria-label="{{ t('langue') }}">
         {% for code, l in LANGUES.items() %}
         <a href="{{ url_langue(code) }}" lang="{{ code }}" hreflang="{{ code }}" {% if code == langue %}aria-current="true"{% endif %}>{{ l.etiquette }}</a>
         {% endfor %}

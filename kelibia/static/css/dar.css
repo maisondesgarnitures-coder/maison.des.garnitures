@@ -56,7 +56,8 @@ main { max-width: var(--largeur); margin: 0 auto; padding: 0 clamp(16px, 4vw, 40
 html.moment-nuit .horizon { background: linear-gradient(90deg, #0b1226, #1a2440); }
 html.moment-aube .horizon { background: linear-gradient(90deg, #8ec5ea, #5bb9e6); }
 .horizon-heure { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; gap: 14px; padding: 0 clamp(16px, 4vw, 40px); font-size: 12px; direction: ltr; color: #fff; text-shadow: 0 1px 8px rgba(0,0,0,.55); letter-spacing: .02em; pointer-events: none; }
-html[dir="rtl"] .horizon-heure { direction: rtl; flex-direction: row-reverse; }
+html[dir="rtl"] .horizon-heure { direction: rtl; }
+@media (max-width: 900px) { html[dir="rtl"] .horizon-heure { justify-content: flex-end; } }
 html.moment-nuit .horizon-heure, html.moment-dore .horizon-heure { color: #fff7e6; text-shadow: 0 1px 6px rgba(0,0,0,.4); }
 .moment-nom { font-family: var(--serif); font-style: italic; font-size: 14px; }
 .moment-soleil { opacity: .85; }
@@ -92,8 +93,17 @@ html[dir="rtl"] .marque-mot { direction: ltr; }
   .nav-liens { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--papier); border-bottom: 1px solid var(--fil); flex-direction: column; align-items: stretch; padding: 14px clamp(16px, 4vw, 40px) 20px; gap: 6px; z-index: 50; box-shadow: var(--ombre); }
   .nav-liens.ouvert { display: flex; }
   .nav-liens > a { padding: 10px 0; border-bottom: 1px solid var(--fil); }
-  .langues { align-self: flex-start; margin-top: 10px; }
+  .langues-menu { display: none; }
+  .langues-horizon { display: flex; }
 }
+/* Sur telephone, le choix de la langue est visible des la premiere page, dans la barre du haut */
+.langues-horizon { display: none; position: absolute; top: 50%; left: clamp(16px, 4vw, 40px); transform: translateY(-50%); z-index: 2; border-color: rgba(255,255,255,.55); background: rgba(0,0,0,.14); backdrop-filter: blur(3px); padding: 2px; }
+html[dir="rtl"] .langues-horizon { left: auto; right: clamp(16px, 4vw, 40px); }
+.langues-horizon a { color: #fff; font-size: 12px; font-weight: 600; padding: 3px 9px; text-shadow: 0 1px 4px rgba(0,0,0,.4); }
+.langues-horizon a[aria-current="true"] { background: #fff; color: #0b1f33; text-shadow: none; }
+html.moment-nuit .langues-horizon a[aria-current="true"] { background: var(--or); color: #0b1f33; }
+.langues-horizon a:hover { text-decoration: none; }
+@media (max-width: 900px) { .langues-horizon { display: flex; } }
 
 /* --- Boutons, champs, etiquettes ------------------------------------- */
 .bouton { display: inline-flex; align-items: center; justify-content: center; gap: 8px; padding: 12px 20px; border-radius: 999px; border: 1.5px solid var(--encre); font-weight: 600; font-size: 15px; line-height: 1; text-decoration: none; transition: transform .15s, background .2s, color .2s; white-space: nowrap; }
