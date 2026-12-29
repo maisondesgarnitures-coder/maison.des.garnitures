@@ -310,3 +310,15 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
   .table-comptes tr.ligne-nouvelle { background: #faf8f3; }
   .table-comptes tr.ligne-nouvelle td { background: transparent; }
 }
+/* Maisons, sur ordinateur : quatre boutons par ligne ; quand la place manque ils passent a la ligne au lieu de sortir du tableau */
+@media (min-width: 861px) {
+  .table-maisons td.actions { white-space: normal; }
+  .table-maisons td.c-vignette { padding-right: 0; }
+  .table-maisons td.actions .v { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; }
+  .table-maisons td.actions .bouton { margin: 0; }
+}
+@media (min-width: 1101px) { .table-maisons td.actions { min-width: 196px; } }
+@media (min-width: 861px) and (max-width: 1100px) { .table-maisons th, .table-maisons td { padding-left: 8px; padding-right: 8px; } }
+/* Maisons, tablette couchee : on garde l'essentiel (quartier et note restent visibles dans la fiche) */
+@media (min-width: 861px) and (max-width: 1000px) { .table-maisons th:nth-child(3), .table-maisons td:nth-child(3), .table-maisons th:nth-child(6), .table-maisons td:nth-child(6) { display: none; } }
+@media (min-width: 861px) and (max-width: 1100px) { .table-maisons th:first-child, .table-maisons td.c-vignette { display: none; } }
