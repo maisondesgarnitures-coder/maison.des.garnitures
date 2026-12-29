@@ -146,7 +146,7 @@
       {% if experiences %}
       <section class="bloc">
         <h2 class="bloc-titre">{{ t('nav_passeport') }}</h2>
-        <div class="experiences-mini">{% for e in experiences %}<a href="{{ url_for('passeport') }}#{{ e.cle }}" class="experience-mini"><span class="categorie categorie-{{ e.categorie }}">{{ categorie_l(e.categorie) }}</span><b>{{ e.titre_l(langue) }}</b><small>{{ e.duree }} · {{ e.prix }}</small></a>{% endfor %}</div>
+        <div class="experiences-mini">{% for e in experiences %}<a href="{{ url_for('passeport') }}#{{ e.cle }}" class="experience-mini"><span class="categorie categorie-{{ e.categorie }}">{{ categorie_l(e.categorie) }}</span><b>{{ e.titre_l(langue) }}</b><small>{{ meta_l(e.duree) }} · {{ meta_l(e.prix) }}</small></a>{% endfor %}</div>
       </section>
       {% endif %}
 

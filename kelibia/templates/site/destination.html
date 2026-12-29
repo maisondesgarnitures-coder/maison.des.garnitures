@@ -143,7 +143,7 @@
     <article class="page-passeport categorie-{{ e.categorie }}">
       <span class="visa">{{ categorie_l(e.categorie) }}</span>
       <h3>{{ e.titre_l(langue) }}</h3>
-      <p class="passeport-meta">{{ e.duree }} · {{ e.prix }}</p>
+      <p class="passeport-meta">{{ meta_l(e.duree) }} · {{ meta_l(e.prix) }}</p>
       <p>{{ e.texte_l(langue) | truncate(160) }}</p>
     </article>
     {% endfor %}

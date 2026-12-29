@@ -1382,6 +1382,36 @@ def prix(valeur):
         return valeur
 
 
+# Duree et prix d'une experience : saisis en francais (« demi-journée », « 8 DT »), traduits a l'affichage
+META_EXPERIENCE = [
+    (r"selon la bouteille", "حسب القارورة", "depends on the bottle"),
+    (r"demi-journée", "نصف يوم", "half a day"),
+    (r"journée", "يوم كامل", "full day"),
+    (r"matinée", "صبيحة", "morning"),
+    (r"soirée", "سهرة", "evening"),
+    (r"gratuit", "مجاناً", "free"),
+    (r"cours dès", "دروس ابتداءً من", "lessons from"),
+    (r"à partir de|dès", "ابتداءً من", "from"),
+    (r"par personne", "للشخص", "per person"),
+    (r"(\d+)\s*h\s*(\d+)", r"\1 س و\2 دق", r"\1 h \2"),
+    (r"(\d+)\s*h\b", r"\1 س", r"\1 h"),
+    (r"(\d+)\s*min\b", r"\1 دق", r"\1 min"),
+    (r"\b(DT|TND)\b", "د.ت", "TND"),
+]
+
+
+def meta_l(texte, langue=None):
+    """« demi-journée », « 1 h 30 », « 8 DT »... dans la langue du visiteur."""
+    langue = langue or getattr(g, "langue", "fr")
+    texte = texte or ""
+    if langue == "fr" or not texte:
+        return texte
+    rang = 1 if langue == "ar" else 2
+    for regle in META_EXPERIENCE:
+        texte = re.sub(regle[0], regle[rang], texte, flags=re.I)
+    return texte
+
+
 def taux_frais():
     """Frais de service du site, en % : ils s'ajoutent au prix du proprietaire pour donner le prix affiche au client."""
     p = getattr(g, "parametres", None)
@@ -1572,7 +1602,7 @@ def injecter():
     destinations = destinations_actives()
     return dict(jour_fr=jour_fr, heure_locale=heure_locale, today=date.today().isoformat(), wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
-                t=t, prix=prix, prix_client=prix_client, taux_frais=taux_frais(), equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
+                t=t, prix=prix, meta_l=meta_l, prix_client=prix_client, taux_frais=taux_frais(), equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
@@ -1757,6 +1787,13 @@ def initialiser():
             e = dict(e)
             e["quartier_cle"] = e.pop("quartier")
             db.session.add(Experience(ordre=i, **e))
+    else:
+        # les experiences creees avant leur traduction recoivent le texte qui leur manque (si le francais n'a pas ete reecrit)
+        for e in donnees.EXPERIENCES:
+            for x in Experience.query.filter_by(cle=e["cle"]).all():
+                for champ in ("texte_ar", "texte_en", "titre_ar", "titre_en"):
+                    if e.get(champ) and not (getattr(x, champ) or "").strip() and x.texte == e["texte"]:
+                        setattr(x, champ, e[champ])
     if not Maison.query.first():
         quartiers = {q.cle: q for q in Quartier.query.all()}
         for m in donnees.MAISONS:

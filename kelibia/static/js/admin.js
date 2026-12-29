@@ -43,6 +43,69 @@
   }
 })();
 
+// Fiche d'une maison : deplacer le repere sur la carte pour changer sa position
+(function () {
+  var boite = document.getElementById("position-carte"); if (!boite) return;
+  function lancer() {
+    if (!window.L) return;
+    var champLat = document.getElementById("position-lat"), champLng = document.getElementById("position-lng");
+    var etat = document.getElementById("position-etat"), lienGoogle = document.getElementById("position-google");
+    var recalcul = document.getElementById("recalculer-distances"), section = document.getElementById("section-position");
+    var lat = parseFloat(champLat.value) || 36.848, lng = parseFloat(champLng.value) || 11.094;
+    var carte = L.map(boite.querySelector(".position-carte-fond"), { zoomControl: true, scrollWheelZoom: false }).setView([lat, lng], 17);
+    var fonds = {
+      plan: L.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", { maxZoom: 19, attribution: "© OpenStreetMap" }),
+      satellite: L.tileLayer("https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}", { maxZoom: 19, attribution: "Esri" })
+    };
+    fonds.satellite.addTo(carte);
+    var boutons = Array.prototype.slice.call(boite.querySelectorAll(".carte-bascule button"));
+    boutons.forEach(function (b) {
+      b.addEventListener("click", function () {
+        boutons.forEach(function (x) { x.classList.remove("actif"); });
+        b.classList.add("actif");
+        Object.keys(fonds).forEach(function (k) { carte.removeLayer(fonds[k]); });
+        fonds[b.dataset.fond].addTo(carte);
+      });
+    });
+    var repere = L.marker([lat, lng], { draggable: true, icon: L.divIcon({ className: "pin-maison", iconSize: [34, 44], iconAnchor: [17, 44] }) }).addTo(carte);
+    function dire(message, classe) { etat.textContent = message; etat.className = "position-etat " + (classe || ""); }
+    // le repere a bouge : les champs suivent, et les distances (plage, port, centre) seront recalculees a l'enregistrement
+    function poser(ll) {
+      var la = ll.lat.toFixed(6), lo = ll.lng.toFixed(6);
+      champLat.value = la; champLng.value = lo;
+      lienGoogle.href = "https://www.google.com/maps/search/?api=1&query=" + la + "," + lo;
+      if (recalcul) recalcul.checked = true;
+      dire("Nouvelle position : " + la + ", " + lo + ". Cliquez sur « Enregistrer » en bas de la page pour la garder.", "ok");
+    }
+    function placer(la, lo, zoom) { var ll = L.latLng(la, lo); repere.setLatLng(ll); carte.setView(ll, zoom || 18); poser(ll); }
+    repere.on("dragend", function () { poser(repere.getLatLng()); });
+    carte.on("click", function (e) { repere.setLatLng(e.latlng); poser(e.latlng); });
+    carte.on("focus", function () { carte.scrollWheelZoom.enable(); });
+    carte.on("blur", function () { carte.scrollWheelZoom.disable(); });
+    function depuisChamps() {
+      var la = parseFloat(String(champLat.value).replace(",", ".")), lo = parseFloat(String(champLng.value).replace(",", "."));
+      if (!isNaN(la) && !isNaN(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180) placer(la, lo, carte.getZoom());
+    }
+    champLat.addEventListener("change", depuisChamps); champLng.addEventListener("change", depuisChamps);
+    var champLien = document.getElementById("position-lien"), boutonLien = document.getElementById("position-lien-bouton");
+    function depuisLien() {
+      var texte = champLien.value.trim(); if (!texte) return;
+      var corps = new FormData(); corps.append("lien", texte); corps.append("csrf", boite.dataset.csrf);
+      boutonLien.disabled = true; dire("Recherche de la position…", "");
+      fetch(boite.dataset.urlPosition, { method: "POST", body: corps, credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (d) { boutonLien.disabled = false; if (d.ok) { placer(d.lat, d.lng, 18); champLien.value = ""; } else { dire(d.message || "Ce lien ne donne pas de position. Ouvrez la maison dans Google Maps, touchez « Partager » et collez le lien.", "erreur"); } })
+        .catch(function () { boutonLien.disabled = false; dire("La position n'a pas pu être lue. Vérifiez la connexion puis réessayez.", "erreur"); });
+    }
+    boutonLien.addEventListener("click", depuisLien);
+    champLien.addEventListener("keydown", function (e) { if (e.key === "Enter") { e.preventDefault(); depuisLien(); } });
+    // la carte se redessine quand on rouvre la section
+    if (section) section.addEventListener("toggle", function () { if (section.open) setTimeout(function () { carte.invalidateSize(); }, 50); });
+    setTimeout(function () { carte.invalidateSize(); }, 200);
+  }
+  if (document.readyState === "complete") lancer(); else window.addEventListener("load", lancer);
+})();
+
 // Administration installable : meme service worker que le site, bandeau « Installer »
 (function () {
   if ("serviceWorker" in navigator && location.protocol === "https:") navigator.serviceWorker.register("/sw.js").catch(function () {});

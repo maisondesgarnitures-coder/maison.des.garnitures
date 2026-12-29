@@ -322,3 +322,17 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 /* Maisons, tablette couchee : on garde l'essentiel (quartier et note restent visibles dans la fiche) */
 @media (min-width: 861px) and (max-width: 1000px) { .table-maisons th:nth-child(3), .table-maisons td:nth-child(3), .table-maisons th:nth-child(6), .table-maisons td:nth-child(6) { display: none; } }
 @media (min-width: 861px) and (max-width: 1100px) { .table-maisons th:first-child, .table-maisons td.c-vignette { display: none; } }
+
+/* Fiche d'une maison : la carte ou l'on deplace le repere */
+.position-outils { display: flex; gap: 8px; flex-wrap: wrap; margin: 10px 0; }
+.position-outils input { flex: 1 1 260px; min-width: 0; }
+.position-carte { position: relative; height: clamp(320px, 55vh, 520px); border-radius: 12px; overflow: hidden; border: 1px solid var(--fil); background: #e8edf2; }
+.position-carte-fond { height: 100%; }
+.position-carte .carte-bascule { position: absolute; top: 12px; right: 12px; z-index: 500; display: inline-flex; background: #fff; border: 1px solid var(--fil); border-radius: 999px; padding: 3px; box-shadow: 0 6px 16px -8px rgba(0, 0, 0, .4); }
+.position-carte .carte-bascule button { border: 0; background: transparent; color: #46586a; font: inherit; font-size: 13px; font-weight: 600; padding: 6px 12px; border-radius: 999px; cursor: pointer; }
+.position-carte .carte-bascule button.actif { background: #0b1f33; color: #fff; }
+.pin-maison { width: 34px; height: 44px; margin: -44px 0 0 -17px !important; background: #ff6b3d; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 3px solid #fff; box-shadow: 0 6px 16px rgba(0, 0, 0, .3); cursor: grab; }
+.pin-maison::after { content: ""; position: absolute; inset: 7px; background: #fff; border-radius: 50%; }
+.position-etat { min-height: 20px; margin: 8px 0; font-size: 14px; color: #46586a; }
+.position-etat.ok { color: #1f7a5c; font-weight: 600; } .position-etat.erreur { color: #b3261e; font-weight: 600; }
+.position-google { align-self: end; margin: 0 0 10px; }
