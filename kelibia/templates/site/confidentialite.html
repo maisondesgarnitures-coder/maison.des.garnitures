@@ -1,0 +1,47 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ t('confidentialite') }} · {{ parametres.nom_site }}{% endblock %}
+{% block contenu %}
+<section class="page-entete"><h1 class="page-titre">{{ t('confidentialite') }}</h1><p class="page-sous">{{ t('confidentialite_sous') }}</p></section>
+<div class="texte-long texte-page">
+{% if langue == 'ar' %}
+<h2>ما الذي نحتفظ به</h2>
+<p><b>المسافرون:</b> الاسم، رقم الهاتف، البريد الإلكتروني إن وُجد، تواريخ الإقامة وعدد الأشخاص، ووصل الدفع الذي ترسلونه. لا حاجة إلى حساب للحجز.</p>
+<p><b>أصحاب البيوت:</b> الاسم، رقم واتساب، البريد الإلكتروني إن وُجد، ومعلومات الإعلان (العنوان، الصور، الأسعار).</p>
+<h2>الدخول عبر فيسبوك أو جوجل</h2>
+<p>إذا اخترتم «المتابعة عبر فيسبوك» أو «المتابعة عبر جوجل»، نستلم فقط اسمكم، بريدكم الإلكتروني ومعرّف حسابكم. لا نستلم أبداً كلمة السر ولا قائمة الأصدقاء، ولا ننشر أي شيء باسمكم.</p>
+<h2>لماذا</h2>
+<p>لمعالجة طلبات الحجز، لربط المسافر بصاحب البيت عند تأكيد الإقامة، وللتواصل معكم بخصوص حجزكم أو إعلانكم. لا نبيع بياناتكم ولا نعطيها لأي جهة إشهارية.</p>
+<h2>الكوكيز</h2>
+<p>يستعمل الموقع كوكي تقني واحد ليتذكر لغتكم ودخولكم إلى حسابكم.{% if parametres.google_analytics_id %} نقيس أيضاً عدد الزيارات عبر Google Analytics، دون تحديد هويتكم.{% endif %}</p>
+<h2 id="suppression">حذف بياناتكم</h2>
+<p>يمكنكم في أي وقت طلب الاطلاع على بياناتكم أو تصحيحها أو حذفها، بما فيها الحساب المرتبط بفيسبوك أو جوجل. راسلونا على <a href="mailto:{{ parametres.email }}">{{ parametres.email }}</a> أو عبر <a href="{{ lien_whatsapp(parametres.whatsapp, 'مرحبا، أريد حذف بياناتي من ' + parametres.nom_site) }}">واتساب</a> مع ذكر رقم هاتفكم أو بريدكم. نحذف الحساب وبياناته خلال 30 يوماً. نحتفظ فقط بما يفرضه القانون من وثائق الحجوزات والدفوعات.</p>
+<p>هذه الحقوق يكفلها القانون الأساسي عدد 63 لسنة 2004 المتعلق بحماية المعطيات الشخصية.</p>
+{% elif langue == 'en' %}
+<h2>What we keep</h2>
+<p><b>Travellers:</b> name, phone number, e-mail if given, stay dates and number of guests, and the payment proof you send. No account is needed to book.</p>
+<p><b>Owners:</b> name, WhatsApp number, e-mail if given, and the listing details (address, photos, prices).</p>
+<h2>Signing in with Facebook or Google</h2>
+<p>If you choose “Continue with Facebook” or “Continue with Google”, we only receive your name, your e-mail address and an account identifier. We never receive your password or your friends list, and we never post anything on your behalf.</p>
+<h2>Why</h2>
+<p>To handle booking requests, to put the traveller in touch with the owner once a stay is confirmed, and to contact you about your booking or your listing. We do not sell your data and we do not pass it on to advertisers.</p>
+<h2>Cookies</h2>
+<p>The site uses one technical cookie to remember your language and keep you signed in.{% if parametres.google_analytics_id %} We also count visits with Google Analytics, without identifying you.{% endif %}</p>
+<h2 id="suppression">Deleting your data</h2>
+<p>You can ask at any time to see, correct or delete your data, including an account linked to Facebook or Google. Write to <a href="mailto:{{ parametres.email }}">{{ parametres.email }}</a> or on <a href="{{ lien_whatsapp(parametres.whatsapp, 'Hello, I would like my data deleted from ' + parametres.nom_site) }}">WhatsApp</a>, giving your phone number or e-mail. We delete the account and its data within 30 days. We only keep the booking and payment records the law requires.</p>
+<p>These rights are guaranteed by Tunisian organic law no. 2004-63 on the protection of personal data.</p>
+{% else %}
+<h2>Ce que nous gardons</h2>
+<p><b>Voyageurs :</b> le nom, le numéro de téléphone, l'e-mail s'il est donné, les dates du séjour et le nombre de personnes, ainsi que la preuve de paiement que vous envoyez. Aucun compte n'est nécessaire pour réserver.</p>
+<p><b>Propriétaires :</b> le nom, le numéro WhatsApp, l'e-mail s'il est donné, et les informations de l'annonce (adresse, photos, prix).</p>
+<h2>Connexion avec Facebook ou Google</h2>
+<p>Si vous choisissez « Continuer avec Facebook » ou « Continuer avec Google », nous recevons uniquement votre nom, votre adresse e-mail et un identifiant de compte. Nous ne recevons jamais votre mot de passe ni la liste de vos amis, et nous ne publions rien en votre nom.</p>
+<h2>Pourquoi</h2>
+<p>Pour traiter les demandes de réservation, mettre en relation le voyageur et le propriétaire quand un séjour est confirmé, et vous contacter au sujet de votre réservation ou de votre annonce. Nous ne vendons pas vos données et nous ne les transmettons à aucun annonceur.</p>
+<h2>Cookies</h2>
+<p>Le site utilise un seul cookie technique, pour retenir votre langue et votre connexion à votre compte.{% if parametres.google_analytics_id %} Nous mesurons aussi le nombre de visites avec Google Analytics, sans vous identifier.{% endif %}</p>
+<h2 id="suppression">Supprimer vos données</h2>
+<p>Vous pouvez à tout moment demander à consulter, corriger ou supprimer vos données, y compris un compte relié à Facebook ou Google. Écrivez-nous à <a href="mailto:{{ parametres.email }}">{{ parametres.email }}</a> ou sur <a href="{{ lien_whatsapp(parametres.whatsapp, 'Bonjour, je souhaite faire supprimer mes données de ' + parametres.nom_site) }}">WhatsApp</a>, en indiquant votre numéro de téléphone ou votre e-mail. Nous supprimons le compte et ses données sous 30 jours. Nous ne conservons que les pièces de réservation et de paiement que la loi impose de garder.</p>
+<p>Ces droits sont garantis par la loi organique n° 2004-63 du 27 juillet 2004 relative à la protection des données à caractère personnel.</p>
+{% endif %}
+</div>
+{% endblock %}

@@ -31,6 +31,19 @@
   </div>
   <label class="case"><input type="checkbox" name="paiement_test" {% if p.paiement_test %}checked{% endif %}> Mode test (bac à sable de la passerelle, aucun vrai débit)</label>
   {% if p.paiement_fournisseur %}<p class="aide">Adresse de notification (webhook) à indiquer chez {{ FOURNISSEURS_PAIEMENT[p.paiement_fournisseur].nom }} si elle est demandée : <code>{{ racine }}/api/paiement/{{ p.paiement_fournisseur }}</code></p>{% endif %}
+  <h3 class="sous-titre">Connexion des propriétaires avec Facebook et Google</h3>
+  <p class="aide">Une fois ces cases remplies, les boutons « Continuer avec Facebook » et « Continuer avec Google » apparaissent sur les pages de connexion et d'inscription des propriétaires. Tant qu'elles sont vides, rien ne change sur le site. Le secret n'est jamais réaffiché : laissez la case vide pour garder celui qui est enregistré.</p>
+  <div class="grille-champs">
+    <label>Facebook : identifiant de l'application (App ID)<input name="facebook_app_id" value="{{ p.facebook_app_id or '' }}" autocomplete="off"></label>
+    <label>Facebook : clé secrète (App Secret)<input type="password" name="facebook_app_secret" value="" placeholder="{{ '•••••••• enregistrée' if p.facebook_app_secret else '' }}" autocomplete="new-password"></label>
+    <label>Google : ID client<input name="google_client_id" value="{{ p.google_client_id or '' }}" autocomplete="off"></label>
+    <label>Google : code secret du client<input type="password" name="google_client_secret" value="" placeholder="{{ '•••••••• enregistré' if p.google_client_secret else '' }}" autocomplete="new-password"></label>
+  </div>
+  <p class="aide">Adresses à recopier chez Facebook et Google :<br>
+    Retour Facebook (« URI de redirection OAuth valides ») : <code>{{ racine }}/hote/auth/facebook/retour</code><br>
+    Retour Google (« URI de redirection autorisés ») : <code>{{ racine }}/hote/auth/google/retour</code><br>
+    Politique de confidentialité : <code>{{ racine }}/confidentialite</code><br>
+    Suppression des données : <code>{{ racine }}/confidentialite#suppression</code></p>
   <label>Google Analytics (G-…)<input name="google_analytics_id" value="{{ p.google_analytics_id }}"></label>
   <label>Pixel Meta<input name="pixel_meta_id" value="{{ p.pixel_meta_id }}"></label>
   <button class="bouton">Enregistrer</button>

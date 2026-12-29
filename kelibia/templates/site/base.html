@@ -27,7 +27,7 @@
   <meta property="og:image" content="{{ racine_site() }}{{ url_for('static', filename='img/app/partage.png') }}">
   <meta name="twitter:card" content="summary_large_image">
   {% endblock %}
-  {% if parametres.google_analytics_id %}
+  {% if parametres.google_analytics_id and not sans_mesure %}
   <script async src="https://www.googletagmanager.com/gtag/js?id={{ parametres.google_analytics_id }}"></script>
   <script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','{{ parametres.google_analytics_id }}');</script>
   {% endif %}
@@ -116,6 +116,7 @@
       <p><a href="{{ url_for('comparer') }}">{{ t('nav_comparer') }}</a></p>
       <p><a href="{{ url_for('suivi') }}">{{ t('suivre') }}</a></p>
       <p><a href="{{ url_for('a_propos') }}">{{ t('a_propos') }}</a></p>
+      <p><a href="{{ url_for('confidentialite') }}">{{ t('confidentialite') }}</a></p>
     </div>
   </div>
   <p class="pied-bas">© {{ aujourd_hui.year }} {{ parametres.nom_site }} · {{ t('tous_droits') }} · {% if PHOTOS_CREDITS %}<a href="{{ url_for('credits_photos') }}">{{ t('credits_photos') }}</a> · {% endif %}{% if utilisateur and utilisateur.role == 'proprietaire' %}<a href="{{ url_for('hote_espace') }}">{{ t('hote_connexion') }}</a>{% else %}<a href="{{ url_for('hote_connexion') }}">{{ t('hote_connexion') }}</a> · <a href="{{ url_for('admin_tableau') }}">{{ t('nav_admin') }}</a>{% endif %}</p>

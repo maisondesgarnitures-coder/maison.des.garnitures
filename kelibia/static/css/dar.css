@@ -1155,3 +1155,18 @@ html[dir="rtl"] .badge-video { left: auto; right: 12px; }
 .liste-credits li { padding: 4px 0; break-inside: avoid; font-size: 15px; }
 .liste-credits small { color: var(--encre-3); }
 @media (max-width: 600px) { .liste-credits { columns: 1; } }
+
+/* Connexion d'un clic : boutons Facebook et Google au-dessus du formulaire d'acces */
+.sociale { display: grid; gap: 10px; }
+.sociale-bouton { display: flex; align-items: center; justify-content: center; gap: 12px; text-decoration: none; font-weight: 600; }
+.sociale-bouton svg { flex: none; }
+.sociale-facebook, .sociale-facebook:hover { background: #1877f2; border-color: #1877f2; color: #fff; }
+.sociale-facebook:hover { background: #166fe5; }
+.sociale-google, .sociale-google:hover { background: #fff; border-color: #dadce0; color: #3c4043; }
+.sociale-google:hover { background: #f7f8f8; }
+.sociale-ou { display: flex; align-items: center; gap: 14px; margin: 6px 0 0; color: var(--encre-3); font-size: 13.5px; text-transform: lowercase; }
+.sociale-ou::before, .sociale-ou::after { content: ""; flex: 1; height: 1px; background: var(--fil); }
+.formulaire-acces .champ small a { color: var(--encre-2); }
+.acces-legal { font-size: 13px; }
+.acces-legal a { color: var(--encre-3); }
+.texte-long h2 { font-size: 21px; margin: 30px 0 10px; }

@@ -1,0 +1,28 @@
+{% extends "site/base.html" %}
+{% block titre %}{{ t('social_terminer_titre') }} · {{ parametres.nom_site }}{% endblock %}
+{% block contenu %}
+<div class="hote-acces">
+  {% if existant %}
+  <section class="page-entete"><h1 class="page-titre">{{ t('social_relier_titre') }}</h1>
+    <p class="page-sous">{% if par_email %}{{ t('social_relier_email') % (profil.email, fournisseur) }}{% else %}{{ t('social_relier_tel') % fournisseur }}{% endif %}</p></section>
+  <form method="post" class="formulaire formulaire-acces">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if not par_email %}<input type="hidden" name="telephone" value="{{ form.get('telephone', '') }}">{% endif %}
+    {% if erreur %}<p class="erreur champ-large">{{ erreur }}</p>{% endif %}
+    <label class="champ champ-large"><span>{{ t('mot_de_passe') }}</span><input type="password" name="mot_de_passe" required autofocus autocomplete="current-password"><small><a href="{{ url_for('hote_mdp_oublie') }}">{{ t('mdp_oublie') }}</a></small></label>
+    <button class="bouton bouton-plein bouton-large champ-large" type="submit">{{ t('social_relier_bouton') }}</button>
+    {% if not par_email %}<p class="acces-autre champ-large"><a href="{{ url_for('hote_auth_terminer') }}">← {{ t('social_autre_numero') }}</a></p>{% endif %}
+  </form>
+  {% else %}
+  <section class="page-entete"><h1 class="page-titre">{{ t('social_terminer_titre') }}</h1>
+    <p class="page-sous">{{ t('social_terminer_intro') % (profil.nom or fournisseur) }}</p></section>
+  <form method="post" class="formulaire formulaire-acces">
+    <input type="hidden" name="csrf" value="{{ csrf }}">
+    {% if erreur %}<p class="erreur champ-large">{{ erreur }}</p>{% endif %}
+    <label class="champ champ-large"><span>{{ t('whatsapp_num') }} *</span>{% with nom='telephone', valeur=form.get('telephone', ''), requis=True %}{% include 'site/_champ_tel.html' %}{% endwith %}</label>
+    <button class="bouton bouton-plein bouton-large champ-large" type="submit">{{ t('social_creer') }} →</button>
+    <p class="acces-autre acces-legal champ-large"><a href="{{ url_for('confidentialite') }}">{{ t('confidentialite') }}</a></p>
+  </form>
+  {% endif %}
+</div>
+{% endblock %}

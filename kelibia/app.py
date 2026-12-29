@@ -27,7 +27,7 @@ import uuid
 from datetime import date, datetime, timedelta
 from email.message import EmailMessage
 from functools import wraps
-from urllib.parse import quote, urlparse
+from urllib.parse import quote, urlencode, urlparse
 from urllib.request import Request, urlopen
 
 from flask import (Flask, Response, abort, flash, g, jsonify, redirect,
@@ -169,6 +169,11 @@ class Parametres(db.Model):
     paiement_wallet = db.Column(db.String(100), default="")       # Konnect : identifiant du portefeuille receveur
     paiement_test = db.Column(db.Boolean, default=True)           # bac a sable (aucun vrai debit) tant que le compte n'est pas valide
     notification_email = db.Column(db.String(120), default="")
+    # Connexion des hotes d'un clic : identifiants donnes par Facebook (Meta for Developers) et Google (Cloud Console)
+    facebook_app_id = db.Column(db.String(60), default="")
+    facebook_app_secret = db.Column(db.String(120), default="")
+    google_client_id = db.Column(db.String(200), default="")
+    google_client_secret = db.Column(db.String(120), default="")
     google_analytics_id = db.Column(db.String(40), default="")
     pixel_meta_id = db.Column(db.String(40), default="")
     sous_titre = db.Column(db.String(120), default="Maisons de vacances · Tunisie")
@@ -190,6 +195,9 @@ class Utilisateur(db.Model):
     telephone = db.Column(db.String(30), default="")
     actif = db.Column(db.Boolean, default=True)
     cree_le = db.Column(db.DateTime, default=datetime.utcnow)
+    facebook_id = db.Column(db.String(40), default="")  # compte Facebook relie : la connexion se fait d'un clic
+    google_id = db.Column(db.String(40), default="")    # compte Google relie
+    reinit_demandee_le = db.Column(db.DateTime, nullable=True)  # « mot de passe oublie » demande, en attente du lien
 
     def verifier(self, mdp):
         return check_password_hash(self.mot_de_passe, mdp or "")
@@ -1526,7 +1534,7 @@ def injecter():
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
-                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp, paiement_en_ligne_actif=paiement_en_ligne_actif, FOURNISSEURS_PAIEMENT=FOURNISSEURS_PAIEMENT,
+                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp, paiement_en_ligne_actif=paiement_en_ligne_actif, FOURNISSEURS_PAIEMENT=FOURNISSEURS_PAIEMENT, connexions_actives=connexions_actives,
                 STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE, PROFILS_COLOC=PROFILS_COLOC,
                 GROUPES_EQUIPEMENTS=donnees.GROUPES_EQUIPEMENTS, EQUIPEMENTS_ATTENDUS=donnees.EQUIPEMENTS_ATTENDUS, REGLES_MAISON=REGLES_MAISON, VERIFICATIONS=VERIFICATIONS,
                 LANGUES_HOTE=LANGUES_HOTE, CRITERES_AVIS=CRITERES_AVIS, piece_l=piece_l, lits_l=lits_l,
@@ -1616,7 +1624,8 @@ def migrer():
     from sqlalchemy import inspect, text
     insp = inspect(db.engine)
     manquantes = {
-        "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''"},
+        "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''", "facebook_id": "VARCHAR(40) DEFAULT ''", "google_id": "VARCHAR(40) DEFAULT ''",
+                        "reinit_demandee_le": "TIMESTAMP"},
         "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
                    "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
                    "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "details_json": "TEXT DEFAULT '{}'",
@@ -1636,6 +1645,8 @@ def migrer():
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
         "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10", "frais_annee_pct": "INTEGER DEFAULT 50",
+                       "facebook_app_id": "VARCHAR(60) DEFAULT ''", "facebook_app_secret": "VARCHAR(120) DEFAULT ''",
+                       "google_client_id": "VARCHAR(200) DEFAULT ''", "google_client_secret": "VARCHAR(120) DEFAULT ''",
                        "paiement_fournisseur": "VARCHAR(20) DEFAULT ''", "paiement_cle": "VARCHAR(200) DEFAULT ''", "paiement_wallet": "VARCHAR(100) DEFAULT ''", "paiement_test": "BOOLEAN DEFAULT 1"},
         "reservation": {"encaisse_le": "TIMESTAMP", "annulee_le": "TIMESTAMP", "annulee_par": "VARCHAR(12) DEFAULT ''",
                         "rembourse_montant": "INTEGER", "rembourse_le": "TIMESTAMP", "rembourse_reference": "VARCHAR(120) DEFAULT ''", "rembourse_note": "TEXT DEFAULT ''",
@@ -3139,6 +3150,267 @@ def hote_deconnexion():
     return redirect(url_for("accueil"))
 
 
+# ---------------------------------------------------------------------------
+# Connexion d'un clic (Facebook, Google) et mot de passe oublie
+# ---------------------------------------------------------------------------
+
+FOURNISSEURS_CONNEXION = {
+    "facebook": {"nom": "Facebook", "colonne": "facebook_id", "id": "facebook_app_id", "secret": "facebook_app_secret",
+                 "autoriser": "https://www.facebook.com/dialog/oauth",
+                 "jeton": "https://graph.facebook.com/oauth/access_token",
+                 "profil": "https://graph.facebook.com/me?fields=id,name,email", "portee": "public_profile,email"},
+    "google": {"nom": "Google", "colonne": "google_id", "id": "google_client_id", "secret": "google_client_secret",
+               "autoriser": "https://accounts.google.com/o/oauth2/v2/auth",
+               "jeton": "https://oauth2.googleapis.com/token",
+               "profil": "https://openidconnect.googleapis.com/v1/userinfo", "portee": "openid email profile"},
+}
+# Google refuse de s'ouvrir dans le navigateur integre de Facebook, Instagram ou TikTok (erreur « disallowed_useragent »)
+NAVIGATEURS_INTEGRES = re.compile(r"FBAN|FBAV|FB_IAB|Instagram|musical_ly|TikTok|; wv\)", re.I)
+REINIT_VALIDITE_H = 48
+
+
+def connexions_reglees(p=None):
+    """Les connexions d'un clic dont l'identifiant et le secret sont renseignes dans Parametres."""
+    p = p or getattr(g, "parametres", None) or Parametres.query.first()
+    return [c for c, f in FOURNISSEURS_CONNEXION.items() if p and getattr(p, f["id"], "") and getattr(p, f["secret"], "")]
+
+
+def connexions_actives():
+    """Les boutons « Continuer avec ... » a montrer a ce visiteur."""
+    actives = connexions_reglees()
+    if "google" in actives and NAVIGATEURS_INTEGRES.search(request.headers.get("User-Agent", "")):
+        actives.remove("google")
+    return actives
+
+
+def appel_connexion(url, donnees=None, jeton=None):
+    """Un appel HTTP vers Facebook ou Google, reponse JSON (isole pour les tests)."""
+    corps = urlencode(donnees).encode("utf-8") if donnees is not None else None
+    entetes = {"Accept": "application/json"}
+    if jeton:
+        entetes["Authorization"] = "Bearer " + jeton
+    with urlopen(Request(url, data=corps, headers=entetes), timeout=15) as rep:
+        return json.loads(rep.read().decode("utf-8") or "{}")
+
+
+def adresse_retour_connexion(fournisseur):
+    """L'adresse ou Facebook ou Google renvoie le visiteur : elle doit etre declaree a l'identique chez eux."""
+    return racine_site() + url_for("hote_auth_retour", fournisseur=fournisseur)
+
+
+def ouvrir_session_de(u):
+    session["utilisateur_id"] = u.id
+    session.permanent = True
+
+
+@app.route("/hote/auth/<fournisseur>")
+def hote_auth(fournisseur):
+    """Depart : on envoie le visiteur chez Facebook ou Google, qui le renverra sur /retour."""
+    if fournisseur not in connexions_reglees():
+        abort(404)
+    if g.utilisateur:
+        return redirect(accueil_de(g.utilisateur))
+    # La session doit vivre sur l'adresse officielle (sans www) : c'est la que le visiteur reviendra.
+    officielle = urlparse(racine_site()).netloc.lower()
+    if officielle and officielle != (request.host or "").lower() and not request.args.get("o"):
+        return redirect(racine_site() + request.path + "?o=1")
+    f = FOURNISSEURS_CONNEXION[fournisseur]
+    etat = secrets.token_urlsafe(24)
+    session["connexion_etat"] = {"f": fournisseur, "etat": etat}
+    params = {"client_id": getattr(g.parametres, f["id"]), "redirect_uri": adresse_retour_connexion(fournisseur),
+              "response_type": "code", "scope": f["portee"], "state": etat}
+    if fournisseur == "google":
+        params["prompt"] = "select_account"
+    return redirect(f["autoriser"] + "?" + urlencode(params))
+
+
+@app.route("/hote/auth/<fournisseur>/retour")
+def hote_auth_retour(fournisseur):
+    """Retour de Facebook ou Google : on echange le code contre le nom, l'e-mail et l'identifiant du compte."""
+    if fournisseur not in connexions_reglees():
+        abort(404)
+    f = FOURNISSEURS_CONNEXION[fournisseur]
+    attendu = session.pop("connexion_etat", None) or {}
+
+    def echec(cle):
+        flash(traduire(cle, g.langue), "erreur")
+        return redirect(url_for("hote_connexion"))
+
+    if request.args.get("error") or not request.args.get("code"):
+        return echec("social_annule")
+    if attendu.get("f") != fournisseur or not attendu.get("etat") \
+            or not hmac.compare_digest(str(attendu["etat"]), request.args.get("state", "")):
+        return echec("social_echec")
+    p = g.parametres
+    secret = getattr(p, f["secret"])
+    try:
+        rep = appel_connexion(f["jeton"], {"client_id": getattr(p, f["id"]), "client_secret": secret,
+                                           "redirect_uri": adresse_retour_connexion(fournisseur),
+                                           "code": request.args["code"], "grant_type": "authorization_code"})
+        jeton = rep.get("access_token")
+        if not jeton:
+            raise ValueError("pas de jeton d'acces")
+        url_profil = f["profil"]
+        if fournisseur == "facebook":
+            url_profil += "&appsecret_proof=" + hmac.new(secret.encode(), jeton.encode(), hashlib.sha256).hexdigest()
+        profil = appel_connexion(url_profil, jeton=jeton)
+    except Exception as e:  # reseau, code deja utilise, secret errone...
+        app.logger.warning("Connexion %s : echec (%s)", fournisseur, e)
+        return echec("social_echec")
+    identifiant = str(profil.get("id") or profil.get("sub") or "")[:40]
+    if not identifiant:
+        return echec("social_echec")
+    email = (profil.get("email") or "").strip().lower()[:120]
+    if "@" not in email or (fournisseur == "google" and not profil.get("email_verified")):
+        email = ""
+    u = Utilisateur.query.filter(getattr(Utilisateur, f["colonne"]) == identifiant).first()
+    if u:
+        if not u.actif:
+            return echec("social_inactif")
+        ouvrir_session_de(u)
+        return redirect(accueil_de(u))
+    # Premiere fois : il reste a donner un numero WhatsApp, ou a relier un compte deja cree.
+    session["profil_social"] = {"f": fournisseur, "id": identifiant, "nom": (profil.get("name") or "").strip()[:120], "email": email}
+    return redirect(url_for("hote_auth_terminer"))
+
+
+@app.route("/hote/auth/terminer", methods=["GET", "POST"])
+def hote_auth_terminer():
+    """Derniere etape apres Facebook ou Google : le numero WhatsApp (nouveau compte),
+    ou le mot de passe d'un compte existant pour le relier (lui seul prouve que le compte est bien a cette personne)."""
+    profil = session.get("profil_social") or {}
+    if g.utilisateur:
+        return redirect(accueil_de(g.utilisateur))
+    if profil.get("f") not in FOURNISSEURS_CONNEXION or not profil.get("id"):
+        return redirect(url_for("hote_connexion"))
+    f = FOURNISSEURS_CONNEXION[profil["f"]]
+    form = request.form if request.method == "POST" else {}
+    erreur = None
+    existant = trouver_utilisateur(profil["email"]) if profil.get("email") else None
+    par_email = bool(existant)
+    telephone = (form.get("telephone") or "").strip()
+    if request.method == "POST":
+        if not existant:
+            if not telephone:
+                erreur = traduire("champ_requis", g.langue)
+            elif not telephone_valide(telephone):
+                erreur = traduire("hote_tel_invalide", g.langue)
+            else:
+                existant = Utilisateur.query.filter(Utilisateur.telephone == normaliser_telephone(telephone)).first()
+        if existant and not erreur:
+            if existant.role != "proprietaire" or not existant.actif:
+                erreur = traduire("social_compte_reserve", g.langue)
+            elif form.get("mot_de_passe"):
+                if existant.verifier(form.get("mot_de_passe")):
+                    setattr(existant, f["colonne"], profil["id"])
+                    existant.reinit_demandee_le = None
+                    db.session.commit()
+                    session.pop("profil_social", None)
+                    ouvrir_session_de(existant)
+                    return redirect(url_for("hote_espace"))
+                erreur = traduire("mdp_incorrect", g.langue)
+        elif not erreur:
+            u = Utilisateur(email=profil.get("email") or None, nom=profil.get("nom") or "", role="proprietaire",
+                            telephone=normaliser_telephone(telephone),
+                            mot_de_passe=generate_password_hash(secrets.token_urlsafe(32)))  # personne ne le connait : la connexion passe par Facebook ou Google
+            setattr(u, f["colonne"], profil["id"])
+            db.session.add(u)
+            db.session.commit()
+            session.pop("profil_social", None)
+            ouvrir_session_de(u)
+            envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouvel hôte inscrit : " + u.libelle,
+                             "%s\n%s\n%s\n(inscription avec %s)" % (u.nom, telephone, u.email or "", f["nom"]))
+            return redirect(url_for("hote_nouvelle_annonce"))
+    return render_template("site/hote_auth_terminer.html", profil=profil, fournisseur=f["nom"], existant=existant,
+                           par_email=par_email, form=form, erreur=erreur)
+
+
+def serialiseur_reinit():
+    from itsdangerous import URLSafeTimedSerializer
+    return URLSafeTimedSerializer(app.config["SECRET_KEY"], salt="reinit-mot-de-passe")
+
+
+def empreinte_mdp(u):
+    """Change des que le mot de passe change : un lien de reinitialisation ne sert donc qu'une fois."""
+    return hashlib.sha256((u.mot_de_passe or "").encode()).hexdigest()[:16]
+
+
+def lien_reinit(u):
+    return racine_site() + url_for("hote_mdp_nouveau", jeton=serialiseur_reinit().dumps([u.id, empreinte_mdp(u)]))
+
+
+def utilisateur_du_jeton(jeton):
+    try:
+        uid, empreinte = serialiseur_reinit().loads(jeton, max_age=REINIT_VALIDITE_H * 3600)
+    except Exception:
+        return None
+    u = db.session.get(Utilisateur, uid)
+    if not u or not u.actif or not hmac.compare_digest(str(empreinte), empreinte_mdp(u)):
+        return None
+    return u
+
+
+def message_reinit(u):
+    """Le message que l'equipe envoie (WhatsApp ou e-mail) avec le lien, en francais et en arabe."""
+    lien = lien_reinit(u)
+    nom = g.parametres.nom_site
+    return ("Bonjour %s, voici votre lien pour choisir un nouveau mot de passe %s (valable %d heures) :\n%s\n\n"
+            "مرحبا، هذا رابطك لاختيار كلمة سر جديدة على %s (صالح %d ساعة) :\n%s"
+            % (u.nom or "", nom, REINIT_VALIDITE_H, lien, nom, REINIT_VALIDITE_H, lien))
+
+
+@app.route("/hote/mot-de-passe-oublie", methods=["GET", "POST"])
+def hote_mdp_oublie():
+    """Le visiteur donne son e-mail ou son numero. Le lien part par e-mail quand c'est possible ;
+    dans tous les cas l'equipe est prevenue et peut l'envoyer par WhatsApp depuis Admin > Comptes.
+    La reponse est la meme que le compte existe ou non."""
+    if g.utilisateur:
+        return redirect(accueil_de(g.utilisateur))
+    erreur, envoye = None, False
+    identifiant = (request.form.get("identifiant") or "").strip()[:120]
+    if request.method == "POST":
+        if not identifiant:
+            erreur = traduire("champ_requis", g.langue)
+        else:
+            u = trouver_utilisateur(identifiant)
+            maintenant = datetime.utcnow()
+            recente = u and u.reinit_demandee_le and maintenant - u.reinit_demandee_le < timedelta(minutes=10)
+            if u and u.actif and not recente:  # une demande toutes les dix minutes au plus par compte
+                u.reinit_demandee_le = maintenant
+                db.session.commit()
+                if u.email:
+                    envoyer_courriel(u.email, traduire("mdp_mail_sujet", g.langue) % g.parametres.nom_site,
+                                     traduire("mdp_mail_corps", g.langue) % (REINIT_VALIDITE_H, lien_reinit(u)))
+                envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Mot de passe oublié : " + u.libelle,
+                                 "%s (%s) a oublié son mot de passe.\nEnvoyez-lui son lien depuis Comptes : %s"
+                                 % (u.libelle, u.telephone or u.email or "", racine_site() + url_for("admin_utilisateurs")))
+            envoye = True
+    return render_template("site/hote_mdp_oublie.html", erreur=erreur, envoye=envoye, identifiant=identifiant)
+
+
+@app.route("/hote/mot-de-passe/<jeton>", methods=["GET", "POST"])
+def hote_mdp_nouveau(jeton):
+    """La page du lien : choisir un nouveau mot de passe. Le lien vaut 48 heures et une seule fois."""
+    u = utilisateur_du_jeton(jeton)
+    erreur = None
+    if u and request.method == "POST":
+        nouveau = request.form.get("mot_de_passe") or ""
+        if len(nouveau) < 8:
+            erreur = traduire("hote_mdp_court", g.langue)
+        elif nouveau != (request.form.get("confirmation") or ""):
+            erreur = traduire("mdp_different", g.langue)
+        else:
+            u.mot_de_passe = generate_password_hash(nouveau)
+            u.reinit_demandee_le = None
+            db.session.commit()
+            ouvrir_session_de(u)
+            flash(traduire("mdp_change", g.langue), "ok")
+            return redirect(accueil_de(u))
+    reponse = app.make_response(render_template("site/hote_mdp_nouveau.html", compte=u, erreur=erreur, sans_mesure=True))
+    reponse.headers["Referrer-Policy"] = "no-referrer"
+    return reponse
+
+
 @app.route("/hote/annonce/nouvelle", methods=["POST", "GET"])
 @hote_requis
 def hote_nouvelle_annonce():
@@ -3389,6 +3661,12 @@ def a_propos():
     return render_template("site/a_propos.html")
 
 
+@app.route("/confidentialite")
+def confidentialite():
+    """Ce que le site garde, pourquoi, et comment faire supprimer ses donnees (page demandee par Facebook et Google pour la connexion d'un clic)."""
+    return render_template("site/confidentialite.html")
+
+
 @app.route("/credits-photos")
 def credits_photos():
     """Les auteurs des photos de destinations (Wikimedia Commons) : la licence impose de les nommer, on le fait ici plutot qu'en bas de chaque page."""
@@ -3451,7 +3729,7 @@ def robots():
 @app.route("/sitemap.xml")
 def sitemap():
     racine = racine_site()
-    urls = [racine + url_for(e) for e in ("accueil", "maisons", "proprietaires", "a_propos")]
+    urls = [racine + url_for(e) for e in ("accueil", "maisons", "proprietaires", "a_propos", "confidentialite")]
     for d in destinations_actives():
         urls += [racine + url_for("destination_page", cle=d.cle), racine + url_for("cote_destination", cle=d.cle),
                  racine + url_for("passeport_destination", cle=d.cle)]
@@ -3620,6 +3898,9 @@ def ouvrir_session(form):
     if u and u.actif and u.verifier(form.get("mot_de_passe")):
         session["utilisateur_id"] = u.id
         session.permanent = True
+        if u.reinit_demandee_le:  # il s'est souvenu de son mot de passe : plus besoin de lien
+            u.reinit_demandee_le = None
+            db.session.commit()
         return u
     return None
 
@@ -3671,6 +3952,7 @@ def admin_tableau():
     avis_attente = Avis.query.filter_by(approuve=False).count() if g.utilisateur.role == "admin" else 0
     demandes_proprio = DemandeProprietaire.query.filter_by(traite=False).count() if g.utilisateur.role == "admin" else 0
     annonces_attente = Maison.query.filter_by(statut="en_validation").count() if g.utilisateur.role == "admin" else 0
+    mdp_oublies = Utilisateur.query.filter(Utilisateur.reinit_demandee_le.isnot(None)).count() if g.utilisateur.role == "admin" else 0
     a_verser = sum(r.du_proprietaire for r in reservations_visibles().filter(Reservation.statut.in_(("acompte", "terminee")), Reservation.versement_le.is_(None)).all()
                    if r.versement_etat == "a_verser")
     a_verifier = reservations_visibles().filter(Reservation.statut == "confirmee", Reservation.paiement_declare_le.isnot(None)).count()
@@ -3679,7 +3961,7 @@ def admin_tableau():
     return render_template("admin/tableau.html", maisons=maisons, en_attente=en_attente, arrivees=arrivees, a_verser=a_verser,
                            a_verifier=a_verifier, a_rembourser=a_rembourser,
                            occupation=int(round(100.0 * nuits_prises / nuits_possibles)), ca_mois=ca_mois,
-                           avis_attente=avis_attente, demandes_proprio=demandes_proprio, annonces_attente=annonces_attente)
+                           avis_attente=avis_attente, demandes_proprio=demandes_proprio, annonces_attente=annonces_attente, mdp_oublies=mdp_oublies)
 
 
 # --- Maisons ---------------------------------------------------------------
@@ -4455,8 +4737,13 @@ def admin_utilisateurs():
     erreur = None
     if request.method == "POST":
         f = request.form
-        action = f.get("action")
+        # Chaque ligne envoie « modifier » par defaut ; un bouton (lien, suppression) ajoute sa propre action : c'est la derniere qui compte.
+        action = (f.getlist("action") or [""])[-1]
         u = db.session.get(Utilisateur, entier(f.get("id"))) if f.get("id") else None
+        if action == "lien_reinit" and u:
+            # Un lien a usage unique que l'equipe envoie elle-meme (WhatsApp, e-mail) a qui a oublie son mot de passe
+            return render_template("admin/utilisateurs.html", utilisateurs=liste_comptes(), erreur=None,
+                                   reinit=u, reinit_lien=lien_reinit(u), reinit_message=message_reinit(u))
         if action == "supprimer" and u and u.id != g.utilisateur.id:
             for m in u.maisons:
                 m.utilisateur_id = None
@@ -4488,10 +4775,17 @@ def admin_utilisateurs():
                     u.actif = bool(f.get("actif")) or u.id == g.utilisateur.id
                     if f.get("mot_de_passe") and len(f.get("mot_de_passe")) >= 8:
                         u.mot_de_passe = generate_password_hash(f.get("mot_de_passe"))
+                        u.reinit_demandee_le = None
         if not erreur:
             db.session.commit()
             return redirect(url_for("admin_utilisateurs"))
-    return render_template("admin/utilisateurs.html", utilisateurs=Utilisateur.query.order_by(Utilisateur.role, Utilisateur.nom).all(), erreur=erreur)
+    return render_template("admin/utilisateurs.html", utilisateurs=liste_comptes(), erreur=erreur)
+
+
+def liste_comptes():
+    """Les comptes, ceux qui attendent un lien « mot de passe oublie » en premier."""
+    comptes = Utilisateur.query.order_by(Utilisateur.role, Utilisateur.nom).all()
+    return sorted(comptes, key=lambda u: 0 if u.reinit_demandee_le else 1)
 
 
 @app.route("/admin/parametres", methods=["GET", "POST"])
@@ -4515,8 +4809,12 @@ def admin_parametres():
                 return redirect(url_for("admin_parametres"))
         elif g.utilisateur.role == "admin":
             for champ in ("nom_site", "sous_titre", "sous_titre_ar", "url_site", "whatsapp", "telephone", "email", "adresse", "instagram", "facebook", "rib", "d17",
-                          "notification_email", "google_analytics_id", "pixel_meta_id", "paiement_cle", "paiement_wallet"):
+                          "notification_email", "google_analytics_id", "pixel_meta_id", "paiement_cle", "paiement_wallet",
+                          "facebook_app_id", "google_client_id"):
                 setattr(p, champ, (request.form.get(champ) or "").strip())
+            for champ in ("facebook_app_secret", "google_client_secret"):  # jamais reaffiches : une case vide garde le secret en place
+                if (request.form.get(champ) or "").strip():
+                    setattr(p, champ, request.form.get(champ).strip())
             p.paiement_fournisseur = request.form.get("paiement_fournisseur") if request.form.get("paiement_fournisseur") in FOURNISSEURS_PAIEMENT else ""
             p.paiement_test = bool(request.form.get("paiement_test"))
             p.commission = max(0, min(100, entier(request.form.get("commission"), 12)))
@@ -4529,7 +4827,7 @@ def admin_parametres():
             db.session.commit()
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))
-    return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site())
+    return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site(), FOURNISSEURS_CONNEXION=FOURNISSEURS_CONNEXION)
 
 
 def cle_proprietaire(m):

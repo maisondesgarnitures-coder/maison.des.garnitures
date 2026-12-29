@@ -3,18 +3,30 @@
 {% block contenu %}
 <h1>Comptes</h1>
 <p><small>Un compte « propriétaire » ne voit que ses maisons, leurs calendriers et leurs réservations. Un compte « admin » voit tout. Un compte peut n'avoir qu'un numéro de téléphone : il sert alors d'identifiant de connexion.</small></p>
+{#- Les champs portent form="..." : dans un tableau, c'est le seul lien fiable entre une ligne et son formulaire. -#}
 {% if erreur %}<p class="flash flash-erreur">{{ erreur }}</p>{% endif %}
+{% if reinit %}
+<div class="panneau panneau-reinit"><h2>Lien pour {{ reinit.libelle }}</h2>
+  <p><small>Ce lien lui permet de choisir un nouveau mot de passe. Il est valable 48 heures et ne sert qu'une fois. Envoyez-le uniquement à cette personne.</small></p>
+  <input readonly value="{{ reinit_lien }}" onclick="this.select()" style="width:100%">
+  <p class="actions" style="margin-top:12px">
+    {% if reinit.telephone %}<a class="bouton" href="{{ lien_whatsapp(reinit.telephone, reinit_message) }}" target="_blank" rel="noopener">Envoyer par WhatsApp au {{ reinit.telephone }}</a>{% endif %}
+    {% if reinit.email %}<a class="bouton bouton-ligne" href="mailto:{{ reinit.email }}?subject={{ ('Votre mot de passe ' + parametres.nom_site) | urlencode }}&body={{ reinit_message | urlencode }}">Envoyer par e-mail</a>{% endif %}
+    <a class="bouton bouton-ligne" href="{{ url_for('admin_utilisateurs') }}">Fermer</a>
+  </p>
+</div>
+{% endif %}
 <table><thead><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Rôle</th><th>Maisons</th><th>État</th><th></th></tr></thead><tbody>
 {% for u in utilisateurs %}<tr>
-<form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="id" value="{{ u.id }}"><input type="hidden" name="action" value="modifier">
-<td><input name="nom" value="{{ u.nom }}"></td><td><input type="email" name="email" value="{{ u.email or '' }}" placeholder="—"></td><td><input name="telephone" value="{{ u.telephone or '' }}" inputmode="tel" placeholder="+216 …"></td>
-<td><select name="role" {% if u.id == utilisateur.id %}disabled{% endif %}><option value="admin" {% if u.role == 'admin' %}selected{% endif %}>admin</option><option value="proprietaire" {% if u.role == 'proprietaire' %}selected{% endif %}>propriétaire</option></select>{% if u.id == utilisateur.id %}<input type="hidden" name="role" value="{{ u.role }}">{% endif %}</td>
+<form method="post" id="compte-{{ u.id }}"><input form="compte-{{ u.id }}" type="hidden" name="csrf" value="{{ csrf }}"><input form="compte-{{ u.id }}" type="hidden" name="id" value="{{ u.id }}"><input form="compte-{{ u.id }}" type="hidden" name="action" value="modifier">
+<td><input form="compte-{{ u.id }}" name="nom" value="{{ u.nom }}">{% if u.reinit_demandee_le %}<br><small class="alerte-reinit">🔑 a oublié son mot de passe ({{ u.reinit_demandee_le.strftime('%d/%m %H:%M') }})</small>{% endif %}{% if u.facebook_id or u.google_id %}<br><small>connexion {{ ['Facebook' if u.facebook_id, 'Google' if u.google_id] | select | join(' + ') }}</small>{% endif %}</td><td><input form="compte-{{ u.id }}" type="email" name="email" value="{{ u.email or '' }}" placeholder="—"></td><td><input form="compte-{{ u.id }}" name="telephone" value="{{ u.telephone or '' }}" inputmode="tel" placeholder="+216 …"></td>
+<td><select form="compte-{{ u.id }}" name="role" {% if u.id == utilisateur.id %}disabled{% endif %}><option value="admin" {% if u.role == 'admin' %}selected{% endif %}>admin</option><option value="proprietaire" {% if u.role == 'proprietaire' %}selected{% endif %}>propriétaire</option></select>{% if u.id == utilisateur.id %}<input form="compte-{{ u.id }}" type="hidden" name="role" value="{{ u.role }}">{% endif %}</td>
 <td><small>{{ u.maisons | map(attribute='titre') | join(', ') or '—' }}</small></td>
-<td><label class="case"><input type="checkbox" name="actif" {% if u.actif %}checked{% endif %} {% if u.id == utilisateur.id %}disabled{% endif %}> actif</label></td>
-<td class="actions"><input type="password" name="mot_de_passe" placeholder="nouveau mot de passe" autocomplete="new-password"> <button class="bouton bouton-petit">Enregistrer</button> {% if u.id != utilisateur.id %}<button name="action" value="supprimer" class="bouton bouton-petit bouton-danger" onclick="return confirm('Supprimer ce compte ?')">×</button>{% endif %}</td>
+<td><label class="case"><input form="compte-{{ u.id }}" type="checkbox" name="actif" {% if u.actif %}checked{% endif %} {% if u.id == utilisateur.id %}disabled{% endif %}> actif</label></td>
+<td class="actions"><input form="compte-{{ u.id }}" type="password" name="mot_de_passe" placeholder="nouveau mot de passe" autocomplete="new-password"> <button form="compte-{{ u.id }}" class="bouton bouton-petit">Enregistrer</button> <button form="compte-{{ u.id }}" name="action" value="lien_reinit" class="bouton bouton-petit bouton-ligne" title="Créer un lien pour choisir un nouveau mot de passe, à envoyer par WhatsApp">🔑 Lien</button> {% if u.id != utilisateur.id %}<button form="compte-{{ u.id }}" name="action" value="supprimer" class="bouton bouton-petit bouton-danger" onclick="return confirm('Supprimer ce compte ?')">×</button>{% endif %}</td>
 </form></tr>{% endfor %}
-<tr class="ligne-nouvelle"><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="creer">
-<td><input name="nom" placeholder="Nom"></td><td><input type="email" name="email" placeholder="e-mail (facultatif)"></td><td><input name="telephone" placeholder="+216 … (facultatif)" inputmode="tel"></td><td><select name="role"><option value="proprietaire">propriétaire</option><option value="admin">admin</option></select></td><td></td><td><input type="hidden" name="actif" value="1"></td>
-<td class="actions"><input type="password" name="mot_de_passe" placeholder="mot de passe (8 min.)" required autocomplete="new-password"> <button class="bouton bouton-petit">Créer</button></td></form></tr>
+<tr class="ligne-nouvelle"><form method="post" id="compte-nouveau"><input form="compte-nouveau" type="hidden" name="csrf" value="{{ csrf }}"><input form="compte-nouveau" type="hidden" name="action" value="creer">
+<td><input form="compte-nouveau" name="nom" placeholder="Nom"></td><td><input form="compte-nouveau" type="email" name="email" placeholder="e-mail (facultatif)"></td><td><input form="compte-nouveau" name="telephone" placeholder="+216 … (facultatif)" inputmode="tel"></td><td><select form="compte-nouveau" name="role"><option value="proprietaire">propriétaire</option><option value="admin">admin</option></select></td><td></td><td><input form="compte-nouveau" type="hidden" name="actif" value="1"></td>
+<td class="actions"><input form="compte-nouveau" type="password" name="mot_de_passe" placeholder="mot de passe (8 min.)" required autocomplete="new-password"> <button form="compte-nouveau" class="bouton bouton-petit">Créer</button></td></form></tr>
 </tbody></table>
 {% endblock %}

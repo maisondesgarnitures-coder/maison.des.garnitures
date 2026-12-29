@@ -283,3 +283,7 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 .tirer.pret .tirer-rond { transform: rotate(180deg); background: #d4b35e; color: #0b1f33; }
 .tirer.charge .tirer-rond { animation: tirer-tourne .8s linear infinite; }
 @keyframes tirer-tourne { to { transform: rotate(360deg); } }
+
+/* Comptes : lien « mot de passe oublie » */
+.panneau-reinit { border-color: var(--mer, #2a7f8f); }
+.alerte-reinit { color: #b5471f; font-weight: 600; }
