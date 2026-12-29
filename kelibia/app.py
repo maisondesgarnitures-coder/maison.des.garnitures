@@ -174,6 +174,9 @@ class Parametres(db.Model):
     facebook_app_secret = db.Column(db.String(120), default="")
     google_client_id = db.Column(db.String(200), default="")
     google_client_secret = db.Column(db.String(120), default="")
+    # Messages WhatsApp automatiques (Kapso) : cle API du projet et identifiant du numero expediteur
+    kapso_cle = db.Column(db.String(200), default="")
+    kapso_numero_id = db.Column(db.String(40), default="")
     google_analytics_id = db.Column(db.String(40), default="")
     pixel_meta_id = db.Column(db.String(40), default="")
     sous_titre = db.Column(db.String(120), default="Maisons de vacances · Tunisie")
@@ -425,7 +428,7 @@ class Maison(db.Model):
     autour_json = db.Column(db.Text, default="[]")
     palette = db.Column(db.String(20), default="matin")
     vedette = db.Column(db.Boolean, default=False)
-    reservation_instantanee = db.Column(db.Boolean, default=True)  # comme Airbnb/Booking : le calendrier fait foi, la reservation est confirmee tout de suite
+    reservation_instantanee = db.Column(db.Boolean, default=False)  # coche : le calendrier fait foi, la reservation est confirmee tout de suite ; sinon le proprietaire accepte ou refuse
     annulations_hote = db.Column(db.Integer, default=0)            # annulations d'une reservation confirmee par l'hote : a 2, l'instantane est retire
     actif = db.Column(db.Boolean, default=True)
     visitee_le = db.Column(db.Date)
@@ -1150,6 +1153,102 @@ def lien_whatsapp(numero, texte):
     return "https://wa.me/%s?text=%s" % (numero, quote(texte))
 
 
+# ---------------------------------------------------------------------------
+# Messages WhatsApp automatiques (Kapso, qui relaie l'API WhatsApp de Meta). Hors d'une conversation
+# ouverte, WhatsApp n'accepte que des modeles approuves : un pour la demande a accepter ou refuser
+# (deux boutons), un pour la reservation confirmee tout de suite.
+# ---------------------------------------------------------------------------
+KAPSO_URL = os.environ.get("KAPSO_URL", "https://api.kapso.ai/meta/whatsapp/v24.0").rstrip("/")
+MODELE_WA_DEMANDE = "ikrilidar_demande_reservation"
+MODELE_WA_CONFIRMEE = "ikrilidar_reservation_confirmee"
+LANGUE_MODELES_WA = "fr"
+
+
+def whatsapp_auto_actif(p=None):
+    p = p or getattr(g, "parametres", None) or Parametres.query.first()
+    return bool(p and p.kapso_cle and p.kapso_numero_id)
+
+
+def texte_modele(valeur, maxi=120):
+    """Une valeur de modele : WhatsApp refuse les retours a la ligne, les tabulations et les longs blancs."""
+    return (re.sub(r"\s+", " ", str(valeur if valeur is not None else "")).strip() or "-")[:maxi]
+
+
+def envoyer_modele_whatsapp(numero, modele, champs, boutons=(), p=None):
+    """Envoie un modele approuve a un numero. champs : [(nom, valeur)] du corps ; boutons : la fin du lien
+    de chaque bouton. Retourne (ok, detail) : l'identifiant du message, ou la raison du refus."""
+    p = p or getattr(g, "parametres", None) or Parametres.query.first()
+    if not whatsapp_auto_actif(p):
+        return False, "WhatsApp automatique non réglé"
+    destinataire = re.sub(r"\D", "", normaliser_telephone(numero))
+    if not 10 <= len(destinataire) <= 15:
+        return False, "numéro invalide"
+    composants = [{"type": "body", "parameters": [{"type": "text", "parameter_name": nom, "text": texte_modele(valeur)}
+                                                  for nom, valeur in champs]}]
+    for i, suffixe in enumerate(boutons):
+        composants.append({"type": "button", "sub_type": "url", "index": str(i),
+                           "parameters": [{"type": "text", "text": texte_modele(suffixe, 200)}]})
+    charge = json.dumps({"messaging_product": "whatsapp", "to": destinataire, "type": "template",
+                         "template": {"name": modele, "language": {"code": LANGUE_MODELES_WA}, "components": composants}}).encode()
+    req = Request("%s/%s/messages" % (KAPSO_URL, quote(p.kapso_numero_id.strip(), safe="")), data=charge, method="POST",
+                  headers={"X-API-Key": p.kapso_cle.strip(), "Content-Type": "application/json"})
+    try:
+        with urlopen(req, timeout=8) as rep:
+            donnees_rep = json.loads(rep.read().decode("utf-8", "replace") or "{}")
+        messages = donnees_rep.get("messages") or [{}]
+        return True, str(messages[0].get("id") or "envoyé")[:80]
+    except Exception as e:
+        detail = str(getattr(e, "reason", "") or e)
+        try:   # Meta explique le refus : modele pas encore approuve, numero sans WhatsApp, cle refusee...
+            erreur = json.loads(e.read().decode("utf-8", "replace")).get("error") or {}
+            if isinstance(erreur, dict):
+                detail = "%s %s" % (erreur.get("message") or detail, (erreur.get("error_data") or {}).get("details") or "")
+            elif erreur:
+                detail = str(erreur)
+        except Exception:
+            pass
+        app.logger.warning("WhatsApp automatique non parti (%s, %s) : %s", modele, destinataire[-4:], detail)
+        return False, detail.strip()[:200]
+
+
+def numero_whatsapp_hote(m):
+    return m.proprietaire_whatsapp or (m.utilisateur.telephone if m.utilisateur_id and m.utilisateur else "") or ""
+
+
+def jour_court(d):
+    return d.strftime("%d/%m/%Y")
+
+
+def prevenir_hote_whatsapp(r):
+    """Le proprietaire recoit tout seul, sur WhatsApp, la demande avec ses boutons Accepter / Refuser
+    (ou la reservation confirmee). Le resultat est note au journal de la reservation."""
+    p = g.parametres
+    if not whatsapp_auto_actif(p):
+        return None
+    m = r.maison
+    numero = numero_whatsapp_hote(m)
+    if not numero:
+        ok, detail = False, "aucun numéro WhatsApp pour le propriétaire"
+    else:
+        champs = [("maison", m.titre), ("arrivee", jour_court(r.arrivee)), ("depart", jour_court(r.depart)),
+                  ("nuits", r.nuits), ("voyageurs", r.voyageurs), ("part", r.part_proprietaire)]
+        if r.statut == "en_attente":
+            jeton = jeton_decision(r)
+            ok, detail = envoyer_modele_whatsapp(numero, MODELE_WA_DEMANDE, champs + [("delai", p.delai_reponse_h or 24)],
+                                                 boutons=["%s/%s/%s" % (r.numero, jeton, d) for d in ("accepter", "refuser")], p=p)
+        else:
+            ok, detail = envoyer_modele_whatsapp(numero, MODELE_WA_CONFIRMEE,
+                                                 champs + [("client", r.nom), ("telephone", r.telephone)], p=p)
+    if ok:
+        journaliser(r, "whatsapp", "Message WhatsApp envoyé automatiquement au propriétaire (%s)%s." % (
+            normaliser_telephone(numero), ", avec les boutons Accepter et Refuser" if r.statut == "en_attente" else ""), acteur="automatique")
+    else:
+        journaliser(r, "whatsapp", "Message WhatsApp automatique au propriétaire non parti : %s. Prévenez-le avec le bouton WhatsApp de cette page." % detail,
+                    acteur="automatique")
+    db.session.commit()
+    return ok
+
+
 def envoyer_courriel(destinataire, sujet, corps):
     """Envoi par le service e-mail de l'hebergeur (AMPLE_EMAIL_*) ou par SMTP ; sinon on se contente de consigner."""
     if not destinataire:
@@ -1717,6 +1816,7 @@ def migrer():
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
         "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10", "frais_annee_pct": "INTEGER DEFAULT 50",
+                       "kapso_cle": "VARCHAR(200) DEFAULT ''", "kapso_numero_id": "VARCHAR(40) DEFAULT ''",
                        "facebook_app_id": "VARCHAR(60) DEFAULT ''", "facebook_app_secret": "VARCHAR(120) DEFAULT ''",
                        "google_client_id": "VARCHAR(200) DEFAULT ''", "google_client_secret": "VARCHAR(120) DEFAULT ''",
                        "paiement_fournisseur": "VARCHAR(20) DEFAULT ''", "paiement_cle": "VARCHAR(200) DEFAULT ''", "paiement_wallet": "VARCHAR(100) DEFAULT ''", "paiement_test": "BOOLEAN DEFAULT 1"},
@@ -2668,6 +2768,26 @@ def prevenir_hote(r):
     envoyer_courriel(g.parametres.notification_email or g.parametres.email, sujet, corps)
     if m.utilisateur_id and m.utilisateur and m.utilisateur.email and m.utilisateur.email != (g.parametres.notification_email or g.parametres.email):
         envoyer_courriel(m.utilisateur.email, "%s - %s" % (traduire("hote_msg_confirmee_sujet" if r.statut != "en_attente" else "hote_msg_sujet", "fr"), m.titre), texte)
+    try:
+        prevenir_hote_whatsapp(r)
+    except Exception:   # un message qui ne part pas ne doit jamais faire echouer une reservation
+        db.session.rollback()
+        app.logger.exception("WhatsApp automatique : erreur inattendue pour %s", r.numero)
+
+
+def bloquer_depuis_lien(r, formulaire):
+    """Le proprietaire a loue ces dates ailleurs : depuis le lien recu, sans se connecter, il les bloque dans
+    son calendrier. Les dates de la demande sont proposees ; il peut les corriger. Retourne le blocage, ou None."""
+    debut = lire_date(formulaire.get("bloquer_debut")) or r.arrivee
+    fin = lire_date(formulaire.get("bloquer_fin")) or r.depart
+    aujourdhui = date.today()
+    if fin <= debut or fin <= aujourdhui or (fin - debut).days > 92 or debut > aujourdhui + timedelta(days=550):
+        return None
+    blocage = Indisponibilite(maison=r.maison, debut=debut, fin=fin, motif=("Loué ailleurs (indiqué par l'hôte, demande %s)" % r.numero)[:120])
+    db.session.add(blocage)
+    journaliser(r, "blocage", "L'hôte a bloqué son calendrier du %s au %s depuis le lien reçu : dates louées ailleurs." % (
+        jour_court(debut), jour_court(fin)), acteur="hôte")
+    return blocage
 
 
 @app.route("/hote/demande/<numero>/<jeton>/<decision>", methods=["GET", "POST"])
@@ -2676,10 +2796,17 @@ def hote_decision(numero, jeton, decision):
     if decision not in ("accepter", "refuser") or not hmac.compare_digest(jeton, jeton_decision(r)):
         abort(404)
     conflit = []
+    if request.method == "POST" and request.form.get("action") == "bloquer" and r.statut in ("refusee", "expiree"):
+        # Apres coup : la demande est deja refusee, le proprietaire met son calendrier a jour
+        blocage = bloquer_depuis_lien(r, request.form)
+        db.session.commit()
+        return render_template("site/hote_decision.html", r=r, decision="refuser", fait=True, conflit=[],
+                               blocage=blocage, blocage_erreur=blocage is None)
     if r.statut == "en_attente":
         occupes = r.maison.jours_bloques(r.arrivee, r.depart)
         conflit = sorted(occupes)
     if request.method == "POST" and r.statut == "en_attente":
+        blocage, blocage_erreur = None, False
         if decision == "accepter":
             ok, conflit = confirmer_demande(r, par="l'hôte via le lien")
             if not ok:
@@ -2688,11 +2815,15 @@ def hote_decision(numero, jeton, decision):
             poser_statut(r, "refusee", par="hote")
             r.note_interne = ((r.note_interne or "") + "\nRefusée par l'hôte via le lien, le %s." % date.today().isoformat()).strip()
             journaliser(r, "refus", "Refusée par l'hôte depuis le lien reçu. Le client est prévenu.", acteur="hôte")
+            if request.form.get("bloquer"):
+                blocage = bloquer_depuis_lien(r, request.form)
+                blocage_erreur = blocage is None
             db.session.commit()
         prevenir_client(r)
         envoyer_courriel(g.parametres.notification_email or g.parametres.email, "%s %s - %s" % (traduire("statut_" + r.statut, "fr"), r.numero, r.maison.titre),
                          "L'hôte a répondu depuis le lien : %s.\n%s -> %s, %s." % (traduire("statut_" + r.statut, "fr"), r.arrivee, r.depart, r.nom))
-        return render_template("site/hote_decision.html", r=r, decision=decision, fait=True, conflit=[])
+        return render_template("site/hote_decision.html", r=r, decision=decision, fait=True, conflit=[],
+                               blocage=blocage, blocage_erreur=blocage_erreur)
     return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, conflit=conflit, bloque=False)
 
 
@@ -4899,12 +5030,23 @@ def admin_parametres():
                 db.session.commit()
                 flash("Mot de passe modifié.", "ok")
                 return redirect(url_for("admin_parametres"))
+        elif request.form.get("action") == "essai_whatsapp" and g.utilisateur.role == "admin":
+            # Un message d'essai, avec des valeurs d'exemple, pour verifier la cle et le modele
+            essai_ok, detail = envoyer_modele_whatsapp(request.form.get("numero") or "", MODELE_WA_CONFIRMEE, [
+                ("maison", "Maison d'essai"), ("arrivee", jour_court(date.today() + timedelta(days=30))),
+                ("depart", jour_court(date.today() + timedelta(days=33))), ("nuits", 3), ("voyageurs", 4),
+                ("part", 600), ("client", "Client d'essai"), ("telephone", p.telephone or "+216 00 000 000")], p=p)
+            if essai_ok:
+                flash("Message d'essai envoyé. Il arrive sur WhatsApp en quelques secondes.", "ok")
+            else:
+                flash("Le message d'essai n'est pas parti : %s" % detail, "erreur")
+            return redirect(url_for("admin_parametres") + "#whatsapp-auto")
         elif g.utilisateur.role == "admin":
             for champ in ("nom_site", "sous_titre", "sous_titre_ar", "url_site", "whatsapp", "telephone", "email", "adresse", "instagram", "facebook", "rib", "d17",
                           "notification_email", "google_analytics_id", "pixel_meta_id", "paiement_cle", "paiement_wallet",
-                          "facebook_app_id", "google_client_id"):
+                          "facebook_app_id", "google_client_id", "kapso_numero_id"):
                 setattr(p, champ, (request.form.get(champ) or "").strip())
-            for champ in ("facebook_app_secret", "google_client_secret"):  # jamais reaffiches : une case vide garde le secret en place
+            for champ in ("facebook_app_secret", "google_client_secret", "kapso_cle"):  # jamais reaffiches : une case vide garde le secret en place
                 if (request.form.get(champ) or "").strip():
                     setattr(p, champ, request.form.get(champ).strip())
             p.paiement_fournisseur = request.form.get("paiement_fournisseur") if request.form.get("paiement_fournisseur") in FOURNISSEURS_PAIEMENT else ""
@@ -4919,7 +5061,8 @@ def admin_parametres():
             db.session.commit()
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))
-    return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site(), FOURNISSEURS_CONNEXION=FOURNISSEURS_CONNEXION)
+    return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site(), FOURNISSEURS_CONNEXION=FOURNISSEURS_CONNEXION,
+                           whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE))
 
 
 def cle_proprietaire(m):

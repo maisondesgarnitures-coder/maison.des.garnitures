@@ -1174,3 +1174,14 @@ html[dir="rtl"] .badge-video { left: auto; right: 12px; }
 .acces-legal { font-size: 13px; }
 .acces-legal a { color: var(--encre-3); }
 .texte-long h2 { font-size: 21px; margin: 30px 0 10px; }
+
+/* Refuser une demande : bloquer les dates louees ailleurs, sans se connecter */
+.decision-blocage { border: 1px solid var(--trait, #e3ddd0); border-radius: 14px; padding: 14px 16px; margin: 0 auto 6px; max-width: 420px; width: 100%; text-align: start; display: grid; gap: 10px; background: #fff; }
+.decision-blocage .case { display: flex; gap: 10px; align-items: flex-start; font-size: .95rem; line-height: 1.35; }
+.decision-blocage .case input { margin-top: 3px; flex: none; }
+.decision-blocage small { color: #6b6558; line-height: 1.4; }
+.decision-dates { display: flex; gap: 10px; flex-wrap: wrap; }
+.decision-dates label { flex: 1 1 140px; display: grid; gap: 4px; font-size: .85rem; color: #6b6558; }
+.decision-dates input { padding: 9px 10px; border: 1px solid #d8d1c2; border-radius: 10px; font: inherit; min-width: 0; width: 100%; }
+.decision-apres { margin-top: 22px; }
+.decision-ok { color: #1f7a4a; font-weight: 600; }

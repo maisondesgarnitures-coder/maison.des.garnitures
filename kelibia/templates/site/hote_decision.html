@@ -6,6 +6,8 @@
     <span class="confirmation-coche {% if r.statut == 'refusee' %}coche-rouge{% endif %}">{{ '✓' if r.statut == 'confirmee' else '×' }}</span>
     <h1 class="page-titre">{{ t('hote_decision_acceptee') if r.statut == 'confirmee' else t('hote_decision_refusee') }}</h1>
     <p class="page-sous">{{ t('hote_decision_acceptee_texte') if r.statut == 'confirmee' else t('hote_decision_refusee_texte') }}</p>
+    {% if blocage %}<p class="suivi-fin decision-ok">✓ {{ t('hote_decision_bloque_ok') | format(date_l(blocage.debut, true), date_l(blocage.fin, true)) }}</p>{% endif %}
+    {% if blocage_erreur %}<p class="suivi-fin suivi-fin-rouge">{{ t('hote_decision_bloquer_erreur') }}</p>{% endif %}
   {% elif r.statut != 'en_attente' %}
     <h1 class="page-titre">{{ t('hote_decision_deja') }}</h1>
     <p class="page-sous">{{ r.numero }} · <span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></p>
@@ -34,11 +36,31 @@
       {% if not conflit %}<button class="bouton bouton-plein bouton-large" type="submit">✓ {{ t('hote_decision_accepter') }}</button>{% endif %}
       <a class="{{ 'bouton bouton-plein bouton-large bouton-rouge' if conflit else 'lien-discret' }}" href="{{ url_for('hote_decision', numero=r.numero, jeton=request.view_args.jeton, decision='refuser') }}">{{ t('hote_decision_plutot_refuser') if not conflit else t('hote_decision_refuser') }}</a>
       {% else %}
+      <fieldset class="decision-blocage">
+        <label class="case"><input type="checkbox" name="bloquer" value="1" checked> <b>{{ t('hote_decision_bloquer') }}</b></label>
+        <div class="decision-dates">
+          <label>{{ t('hote_saison_du') }} <input type="date" name="bloquer_debut" value="{{ r.arrivee.isoformat() }}"></label>
+          <label>{{ t('hote_saison_au') }} <input type="date" name="bloquer_fin" value="{{ r.depart.isoformat() }}"></label>
+        </div>
+        <small>{{ t('hote_decision_bloquer_aide') }}</small>
+      </fieldset>
       <button class="bouton bouton-plein bouton-large bouton-rouge" type="submit">× {{ t('hote_decision_refuser') }}</button>
       <a class="lien-discret" href="{{ url_for('hote_decision', numero=r.numero, jeton=request.view_args.jeton, decision='accepter') }}">{{ t('hote_decision_plutot_accepter') }}</a>
       {% endif %}
     </form>
   {% endif %}
-  <p class="hote-pied"><a href="{{ url_for('hote_espace') }}">{{ t('hote_espace_lien') }}</a></p>
+  {% if r.statut in ('refusee', 'expiree') and not blocage %}
+  <form method="post" class="decision-blocage decision-apres">
+    <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="bloquer">
+    <b>{{ t('hote_decision_bloquer_titre') }}</b>
+    <div class="decision-dates">
+      <label>{{ t('hote_saison_du') }} <input type="date" name="bloquer_debut" value="{{ r.arrivee.isoformat() }}" required></label>
+      <label>{{ t('hote_saison_au') }} <input type="date" name="bloquer_fin" value="{{ r.depart.isoformat() }}" required></label>
+    </div>
+    <small>{{ t('hote_decision_bloquer_aide') }}</small>
+    <button class="bouton bouton-ligne" type="submit">{{ t('hote_decision_bloquer_bouton') }}</button>
+  </form>
+  {% endif %}
+  <p class="hote-pied"><a href="{{ url_for('admin_calendrier', maison_id=r.maison_id) }}">{{ t('hote_calendrier') }} →</a> · <a href="{{ url_for('hote_espace') }}">{{ t('hote_espace_lien') }}</a></p>
 </section>
 {% endblock %}

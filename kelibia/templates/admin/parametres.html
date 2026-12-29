@@ -45,10 +45,24 @@
     Retour Google (« URI de redirection autorisés ») : <code>{{ racine }}/hote/auth/google/retour</code><br>
     Politique de confidentialité : <code>{{ racine }}/confidentialite</code><br>
     Suppression des données : <code>{{ racine }}/confidentialite#suppression</code></p>
+  <h3 class="sous-titre" id="whatsapp-auto">Messages WhatsApp automatiques aux propriétaires</h3>
+  <p class="aide">À chaque demande de réservation, le propriétaire reçoit tout seul un message WhatsApp avec deux boutons, <b>Accepter</b> et <b>Refuser</b>. S'il refuse parce qu'il a loué ailleurs, la même page lui fait bloquer ces dates dans son calendrier. Vous n'avez personne à appeler. Les messages partent du numéro WhatsApp relié à Kapso. La clé n'est jamais réaffichée : laissez la case vide pour garder celle qui est enregistrée.{% if whatsapp_auto %} <b>Activé.</b>{% else %} <b>Pas encore activé : il manque la clé ou l'identifiant du numéro.</b>{% endif %}</p>
+  <div class="grille-champs">
+    <label>Kapso : clé API du projet<input type="password" name="kapso_cle" value="" placeholder="{{ '•••••••• enregistrée' if p.kapso_cle else '' }}" autocomplete="new-password"></label>
+    <label>Kapso : identifiant du numéro WhatsApp (Phone number ID)<input name="kapso_numero_id" value="{{ p.kapso_numero_id or '' }}" autocomplete="off" inputmode="numeric"></label>
+  </div>
+  <p class="aide">Modèles de message utilisés (approuvés par WhatsApp) : <code>{{ modeles_wa[0] }}</code> et <code>{{ modeles_wa[1] }}</code>.</p>
   <label>Google Analytics (G-…)<input name="google_analytics_id" value="{{ p.google_analytics_id }}"></label>
   <label>Pixel Meta<input name="pixel_meta_id" value="{{ p.pixel_meta_id }}"></label>
   <button class="bouton">Enregistrer</button>
 </form>
+{% if whatsapp_auto %}
+<form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="essai_whatsapp"><h2>Essayer le message WhatsApp automatique</h2>
+  <p class="aide">Envoie un message d'essai, avec des valeurs d'exemple, au numéro de votre choix. Il doit être différent du numéro qui envoie les messages.</p>
+  <label>Numéro WhatsApp qui recevra l'essai<input name="numero" required inputmode="tel" placeholder="98 123 456"></label>
+  <button class="bouton">Envoyer l'essai</button>
+</form>
+{% endif %}
 {% endif %}
 <form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="mot_de_passe"><h2>Mon mot de passe</h2>
   <label>Mot de passe actuel<input type="password" name="actuel" required autocomplete="current-password"></label>
