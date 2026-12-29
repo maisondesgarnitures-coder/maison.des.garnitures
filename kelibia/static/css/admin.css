@@ -287,3 +287,26 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 /* Comptes : lien « mot de passe oublie » */
 .panneau-reinit { border-color: var(--mer, #2a7f8f); }
 .alerte-reinit { color: #b5471f; font-weight: 600; }
+
+/* Comptes, sur grand ecran : la case « nouveau mot de passe » ne pousse plus les boutons hors du tableau ; sur ecran moyen ils passent a la ligne */
+@media (min-width: 861px) {
+  .table-comptes td input:not([type=checkbox]) { min-width: 120px; }
+  .table-comptes td select { min-width: 118px; }
+  .table-comptes td.actions { white-space: normal; text-align: left; }
+  .table-comptes td.actions .v { display: flex; align-items: center; gap: 6px; }
+  .table-comptes td.actions input { flex: 1 1 150px; width: 150px; min-width: 130px; max-width: 240px; }
+  .table-comptes td.actions .bouton { flex: 0 0 auto; margin: 0; }
+}
+/* Comptes, ecran moyen (petit portable, tablette couchee) : les six colonnes sur une ligne, le mot de passe et les boutons sur la ligne du dessous */
+@media (min-width: 861px) and (max-width: 1500px) {
+  .table-comptes, .table-comptes thead, .table-comptes tbody { display: block; }
+  .table-comptes tr { display: grid; grid-template-columns: 1.2fr 1.5fr 1.2fr 1.05fr .9fr .7fr; align-items: center; border-bottom: 1px solid var(--fil); }
+  .table-comptes tr:last-child { border-bottom: 0; }
+  .table-comptes th, .table-comptes td { border-bottom: 0; min-width: 0; padding: 10px 8px; }
+  .table-comptes th:last-child { display: none; }
+  .table-comptes td input:not([type=checkbox]), .table-comptes td select { min-width: 0; }
+  .table-comptes td.actions { grid-column: 1 / -1; padding-top: 0; }
+  .table-comptes td.actions input { flex: 0 1 240px; }
+  .table-comptes tr.ligne-nouvelle { background: #faf8f3; }
+  .table-comptes tr.ligne-nouvelle td { background: transparent; }
+}

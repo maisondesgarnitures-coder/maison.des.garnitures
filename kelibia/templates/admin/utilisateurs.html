@@ -16,7 +16,7 @@
   </p>
 </div>
 {% endif %}
-<table><thead><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Rôle</th><th>Maisons</th><th>État</th><th></th></tr></thead><tbody>
+<table class="table-comptes"><thead><tr><th>Nom</th><th>E-mail</th><th>Téléphone</th><th>Rôle</th><th>Maisons</th><th>État</th><th></th></tr></thead><tbody>
 {% for u in utilisateurs %}<tr>
 <form method="post" id="compte-{{ u.id }}"><input form="compte-{{ u.id }}" type="hidden" name="csrf" value="{{ csrf }}"><input form="compte-{{ u.id }}" type="hidden" name="id" value="{{ u.id }}"><input form="compte-{{ u.id }}" type="hidden" name="action" value="modifier">
 <td><input form="compte-{{ u.id }}" name="nom" value="{{ u.nom }}">{% if u.reinit_demandee_le %}<br><small class="alerte-reinit">🔑 a oublié son mot de passe ({{ u.reinit_demandee_le.strftime('%d/%m %H:%M') }})</small>{% endif %}{% if u.facebook_id or u.google_id %}<br><small>connexion {{ ['Facebook' if u.facebook_id, 'Google' if u.google_id] | select | join(' + ') }}</small>{% endif %}</td><td><input form="compte-{{ u.id }}" type="email" name="email" value="{{ u.email or '' }}" placeholder="—"></td><td><input form="compte-{{ u.id }}" name="telephone" value="{{ u.telephone or '' }}" inputmode="tel" placeholder="+216 …"></td>
