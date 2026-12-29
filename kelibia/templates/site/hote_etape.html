@@ -275,7 +275,7 @@
     <article class="apercu-annonce palette-{{ m.palette }}">
       <img src="{{ m.image_url() }}" alt="">
       <div class="apercu-corps">
-        <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.destination %} · {{ m.destination.nom_l(langue) }}{% endif %}{% if m.quartier %} · {{ m.quartier.nom_l(langue) }}{% endif %} · {{ m.couchages }} {{ t('voyageurs') | lower }} · {{ m.chambres }} {{ t('chambres') | lower }}</p>
+        <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.destination %} · {{ m.destination.nom_l(langue) }}{% endif %} · {{ m.couchages }} {{ t('voyageurs') | lower }} · {{ m.chambres }} {{ t('chambres') | lower }}</p>
         <h2>{{ m.titre_l(langue) }}</h2>
         <p class="apercu-accroche">{{ m.accroche_l(langue) }}</p>
         {% if m.annuelle %}<p class="apercu-prix"><b>{{ prix(m.prix_mois or m.prix_base) }} {{ t('tnd') }}</b> {{ t('par_mois') }}</p>{% else %}<p class="apercu-prix"><b>{{ prix(m.prix_base) }} {{ t('tnd') }}</b> / {{ t('nuit') }}{% if m.prix_haute and m.prix_haute != m.prix_base %} · {{ prix(m.prix_haute) }} {{ t('tnd') }} (07–08){% endif %} <span class="apercu-pour-vous">{{ t('hote_pour_vous') }}</span></p>

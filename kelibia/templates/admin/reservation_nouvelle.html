@@ -12,6 +12,7 @@
     <label>Voyageurs<input type="number" name="voyageurs" min="1" value="2"></label>
     <label>Nom<input name="nom" required></label>
     <label>Téléphone<input name="telephone" required></label>
+    <label>N° carte d'identité ou passeport<input name="piece_identite" maxlength="20"></label>
     <label>E-mail<input type="email" name="email"></label>
     <label>Total DT (vide = calculé)<input type="number" name="total" min="0"></label>
     <label>Statut<select name="statut">{% for s in ('confirmee', 'acompte', 'en_attente') %}<option value="{{ s }}">{{ t('statut_' + s) }}</option>{% endfor %}</select></label>

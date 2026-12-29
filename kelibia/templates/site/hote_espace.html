@@ -22,7 +22,7 @@
     <div class="hote-annonce-corps">
       <p class="hote-annonce-statut"><span class="pastille pastille-{{ m.statut }}">{{ t('statut_' + m.statut) }}</span>{% if m.statut == 'publiee' and not m.actif %} <span class="pastille pastille-brouillon">{{ t('hote_en_pause') }}</span>{% endif %}</p>
       <h3>{{ m.titre_l(langue) }}</h3>
-      <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.quartier %} · {{ m.quartier.nom_l(langue) }}{% endif %} · {{ m.photos | length }} {{ t('hote_photos_n') }}{% if m.prix_base and not m.annuelle %} · {{ prix(m.prix_base) }} {{ t('tnd') }}/{{ t('nuit') }} {{ t('hote_pour_vous') }} ({{ t('hote_prix_affiche') | lower | replace('%s', prix(prix_client(m.prix_base)) ~ ' ' ~ t('tnd')) }}){% elif m.prix_base %} · {{ prix(m.prix_mois or m.prix_base) }} {{ t('tnd') }} {{ t('par_mois') }}{% endif %}</p>
+      <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.destination %} · {{ m.destination.nom_l(langue) }}{% endif %} · {{ m.photos | length }} {{ t('hote_photos_n') }}{% if m.prix_base and not m.annuelle %} · {{ prix(m.prix_base) }} {{ t('tnd') }}/{{ t('nuit') }} {{ t('hote_pour_vous') }} ({{ t('hote_prix_affiche') | lower | replace('%s', prix(prix_client(m.prix_base)) ~ ' ' ~ t('tnd')) }}){% elif m.prix_base %} · {{ prix(m.prix_mois or m.prix_base) }} {{ t('tnd') }} {{ t('par_mois') }}{% endif %}</p>
       {% if m.statut == 'refusee' and m.note_admin %}<p class="hote-note"><b>{{ t('hote_note_admin') }} :</b> {{ m.note_admin }}</p>{% endif %}
       {% if manques and m.statut in ('brouillon', 'refusee') %}<p class="hote-manques">{{ t('hote_il_manque') }} {% for c in manques %}{{ t(c) }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
       <div class="hote-annonce-boutons">
@@ -53,7 +53,7 @@
 {% if arrivees %}
 <h2 class="section-titre">{{ t('hote_arrivees') }}</h2>
 <table class="hote-table">
-  {% for r in arrivees %}<tr><td><b>{{ date_l(r.arrivee, True) }}</b></td><td>{{ r.maison.titre_l(langue) }}</td><td>{{ r.nom }} · {{ r.voyageurs }} {{ t('voyageurs') | lower }}</td><td>{{ r.nuits }} {{ t('nuits') }}</td><td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}">{{ t('voir') }} →</a></td></tr>{% endfor %}
+  {% for r in arrivees %}<tr><td><b>{{ date_l(r.arrivee, True) }}</b></td><td>{{ r.maison.titre_l(langue) }}</td><td>{{ r.nom if voit_contact_client(r) else prenom_client(r) }} · {{ r.voyageurs }} {{ t('voyageurs') | lower }}</td><td>{{ r.nuits }} {{ t('nuits') }}</td><td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}">{{ t('voir') }} →</a></td></tr>{% endfor %}
 </table>
 {% endif %}
 <h2 class="section-titre">{{ t('hote_argent') }}</h2>
@@ -67,7 +67,7 @@
 <table class="hote-table">
   <thead><tr><th>{{ t('hote_sejour') }}</th><th>{{ t('hote_paye_client') }}</th><th>{{ t('hote_encaisse') }}</th><th>{{ t('hote_commission') }}</th><th>{{ t('hote_votre_part') }}</th><th></th></tr></thead>
   {% for r in sejours %}<tr>
-    <td><b>{{ r.maison.titre_l(langue) }}</b><br><small>{{ date_l(r.arrivee, True) }} → {{ date_l(r.depart, True) }} · {{ r.nom }}</small></td>
+    <td><b>{{ r.maison.titre_l(langue) }}</b><br><small>{{ date_l(r.arrivee, True) }} → {{ date_l(r.depart, True) }} · {{ r.nom if voit_contact_client(r) else prenom_client(r) }}</small></td>
     <td>{{ prix(r.total) }}</td><td>{{ prix(r.encaisse) }}{% if r.solde_arrivee %}<br><small>+ {{ prix(r.solde_arrivee) }} {{ t('hote_sur_place') }}</small>{% endif %}</td>
     <td>{{ prix(r.commission_montant) }}</td><td><b>{{ prix(r.du_proprietaire) }}</b></td>
     <td>{% if r.versement_le %}<span class="pastille pastille-publiee">{{ t('hote_verse') }} {{ date_l(r.versement_le.date(), True) }}</span>{% elif r.versement_etat == 'a_verser' %}<span class="pastille pastille-en_validation">{{ t('hote_en_cours') }}</span>{% else %}<span class="pastille pastille-brouillon">{{ t('hote_apres_arrivee_court') }}</span>{% endif %}</td>

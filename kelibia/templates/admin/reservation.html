@@ -7,7 +7,7 @@
     <h2>{{ r.maison.titre }}</h2>
     <dl class="fiche-dl">
       <dt>Dates</dt><dd><b>{{ jour_fr(r.arrivee) }} {{ r.arrivee.strftime('%d/%m/%Y') }}</b> → <b>{{ jour_fr(r.depart) }} {{ r.depart.strftime('%d/%m/%Y') }}</b> · {{ r.nuits }} nuits · {{ r.voyageurs }} voyageurs</dd>
-      <dt>Client</dt><dd>{{ r.nom }}<br><a href="tel:{{ r.telephone }}">{{ r.telephone }}</a>{% if r.email %} · <a href="mailto:{{ r.email }}">{{ r.email }}</a>{% endif %} · langue : {{ r.langue }}</dd>
+      <dt>Client</dt><dd>{% if voit_contact_client(r) %}{{ r.nom }}<br><a href="tel:{{ r.telephone }}">{{ r.telephone }}</a>{% if r.email %} · <a href="mailto:{{ r.email }}">{{ r.email }}</a>{% endif %}<br>Pièce d'identité : <b>{{ r.piece_identite or '—' }}</b>{% else %}{{ prenom_client(r) }}<br><small>Son téléphone vous est communiqué dès que son paiement est reçu. D'ici là, le site le prévient pour vous.</small>{% endif %} · langue : {{ r.langue }}</dd>
       <dt>Montants</dt><dd>Total <b>{{ prix(r.total) }} DT</b> · acompte <b>{{ prix(r.acompte) }} DT</b> · solde à l'arrivée <b>{{ prix(r.total - r.acompte) }} DT</b></dd>
       <dt>Paiement</dt><dd>Souhaite payer <b>{{ 'la totalité' if r.paiement_choix == 'total' else "l'acompte" }}</b> ({{ prix(r.a_payer) }} DT) par <b>{{ 'D17 / Flouci' if r.mode_paiement == 'd17' else 'virement bancaire' }}</b>
         {% if r.statut == 'confirmee' %}<br>À régler avant le {{ r.limite_paiement(parametres.delai_paiement_h).strftime('%d/%m/%Y %H:%M') }}{% endif %}
@@ -19,7 +19,7 @@
         {% else %}· à verser après l'arrivée, une fois le paiement reçu{% endif %}</dd>
       {% if r.annulee_le %}<dt>Annulation</dt><dd>Le {{ r.annulee_le.strftime('%d/%m/%Y à %H:%M') }} par {{ {'client': 'le client', 'hote': "l'hôte", 'equipe': "l'équipe", 'auto': 'le système (délai dépassé)', 'inconnu': 'auteur non enregistré'}.get(r.annulee_par, r.annulee_par or '—') }}
         {% if r.annulation_gratuite is not none %}· {% if r.annulation_gratuite %}dans le délai d'annulation gratuite ({{ parametres.annulation_jours }} j){% else %}<b>hors délai</b> d'annulation gratuite ({{ parametres.annulation_jours }} j avant l'arrivée){% endif %}{% endif %}</dd>{% endif %}
-      {% if r.message %}<dt>Message</dt><dd class="message-client">{{ r.message }}</dd>{% endif %}
+      {% if r.message %}<dt>Message</dt><dd class="message-client">{{ r.message if voit_contact_client(r) else masquer_contacts(r.message) }}</dd>{% endif %}
       <dt>Reçue</dt><dd>{{ r.cree_le.strftime('%d/%m/%Y à %H:%M') }} · modifiée {{ r.modifie_le.strftime('%d/%m/%Y %H:%M') }}</dd>
     </dl>
     {% if r.a_rembourser or r.rembourse_le %}
@@ -45,7 +45,9 @@
       {% endif %}
     </div>
     {% endif %}
-    <a class="bouton bouton-whatsapp" href="{{ whatsapp }}" target="_blank" rel="noopener">Répondre au client sur WhatsApp</a>
+    {% if voit_contact_client(r) %}<a class="bouton bouton-whatsapp" href="{{ whatsapp }}" target="_blank" rel="noopener">Répondre au client sur WhatsApp</a>{% endif %}
+    {% if r.statut == 'acompte' and utilisateur.role == 'admin' %}<a class="bouton bouton-whatsapp" href="{{ hote_wa }}" target="_blank" rel="noopener">Envoyer la confirmation au propriétaire sur WhatsApp</a>
+    <p><small>Paiement reçu : client, téléphone, pièce d'identité, ce que vous gardez pour lui et ce qu'il encaisse à l'arrivée.</small></p>{% endif %}
     {% if liens_hote %}
     <h2>Demander la réponse de l'hôte</h2>
     <p><small>L'hôte a reçu ces deux liens par e-mail. Vous pouvez aussi les lui envoyer sur WhatsApp : il accepte ou refuse en un clic, sans se connecter, et le client est prévenu automatiquement.</small></p>
@@ -68,7 +70,7 @@
 <section class="panneau">
   <h2>Historique</h2>
   <p><small>Tout ce qui est arrivé à cette réservation, par qui et quand (heure de Tunis). Ce journal ne s'efface pas.</small></p>
-  <p><a class="bouton bouton-whatsapp" href="{{ historique_wa }}" target="_blank" rel="noopener">Envoyer l'historique au client sur WhatsApp</a><br><small>Message pré-rempli dans la langue du client ({{ r.langue }}) : les étapes qui le concernent, le statut actuel, ce qu'il a payé. Les notes internes et les versements au propriétaire n'y figurent pas.</small></p>
+  {% if voit_contact_client(r) %}<p><a class="bouton bouton-whatsapp" href="{{ historique_wa }}" target="_blank" rel="noopener">Envoyer l'historique au client sur WhatsApp</a><br><small>Message pré-rempli dans la langue du client ({{ r.langue }}) : les étapes qui le concernent, le statut actuel, ce qu'il a payé. Les notes internes et les versements au propriétaire n'y figurent pas.</small></p>{% endif %}
   <ol class="journal">
     {% for e in r.evenements | reverse %}
     <li class="journal-{{ e.type }}"><time>{{ heure_locale(e.quand).strftime('%d/%m/%Y %H:%M') }}</time><span class="journal-acteur">{{ e.acteur }}</span><span class="journal-detail">{{ e.detail }}</span></li>

@@ -54,6 +54,7 @@
       <div class="formulaire formulaire-nu">
         <label class="champ"><span>{{ t('nom') }} *</span><input name="nom" required maxlength="120" value="{{ form.get('nom', '') }}" autocomplete="name"></label>
         <label class="champ"><span>{{ t('telephone') }} *</span>{% with nom='telephone', valeur=form.get('telephone', ''), requis=True %}{% include 'site/_champ_tel.html' %}{% endwith %}</label>
+        <label class="champ"><span>{{ t('piece_identite') }} *</span><input name="piece_identite" required minlength="5" maxlength="20" inputmode="text" autocomplete="off" value="{{ form.get('piece_identite', '') }}"><small class="champ-aide">{{ t('piece_identite_aide') }}</small></label>
         <label class="champ"><span>{{ t('email') }}</span><input type="email" name="email" maxlength="120" value="{{ form.get('email', '') }}" autocomplete="email"></label>
         <label class="champ"><span>{{ t('message') }}</span><input name="message" maxlength="2000" placeholder="{{ t('message_aide') }}" value="{{ form.get('message', '') }}"></label>
       </div>
@@ -75,7 +76,7 @@
   <aside class="recap palette-{{ m.palette }}">
     <div class="recap-tete">
       <img src="{{ m.image_url() }}" alt="" width="800" height="560">
-      <div><small>{{ type_l(m.type_logement) }} · {{ m.quartier.nom_l(langue) if m.quartier }}</small><h2>{{ m.titre_l(langue) }}</h2>{% if m.note_moyenne %}<span class="note">★ {{ m.note_moyenne }}<small>/10</small> · {{ m.nb_avis }} {{ t('avis') }}</span>{% endif %}</div>
+      <div><small>{{ type_l(m.type_logement) }} · {{ m.destination.nom_l(langue) if m.destination }}</small><h2>{{ m.titre_l(langue) }}</h2>{% if m.note_moyenne %}<span class="note">★ {{ m.note_moyenne }}<small>/10</small> · {{ m.nb_avis }} {{ t('avis') }}</span>{% endif %}</div>
     </div>
     <h3 class="sous-titre">{{ t('recap') }}</h3>
     <div class="devis" id="devis" {% if not devis %}hidden{% endif %}>

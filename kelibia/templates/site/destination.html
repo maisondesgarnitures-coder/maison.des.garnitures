@@ -21,7 +21,7 @@
         <label class="champ">
           <span>{{ t('chercher_ambiance') }}</span>
           <select name="ambiance">
-            <option value="">{{ t('tous_quartiers') }}</option>
+            <option value="">{{ t('peu_importe') }}</option>
             {% for a in AMBIANCES %}<option value="{{ a }}">{{ t('amb_' + a) }}</option>{% endfor %}
           </select>
         </label>
@@ -89,21 +89,6 @@
 </section>
 {% endif %}
 
-{% if quartiers %}
-<section class="section">
-  <h2 class="section-titre">{{ t('quartiers_titre') }}</h2>
-  <div class="quartiers">
-    {% for q in quartiers %}
-    <a class="quartier-carte" href="{{ url_for('maisons', destination=d.cle, quartier=q.cle) }}">
-      <img src="{{ url_for('illustration_quartier', cle=q.cle) }}" alt="" width="800" height="420" loading="lazy">
-      <h3>{{ q.nom_l(langue) }}</h3>
-      <p>{{ q.description }}</p>
-      <small>{{ q.maisons | selectattr('actif') | list | length }} {{ t('resultats') }}</small>
-    </a>
-    {% endfor %}
-  </div>
-</section>
-{% endif %}
 
 {% if adresses %}
 <section class="section section-adresses" id="decouvrir">
@@ -163,7 +148,7 @@
 {% if journee and journee.journee %}
 <section class="section section-journee palette-{{ journee.palette }}">
   <div class="section-entete">
-    <div><h2 class="section-titre">{{ t('section_journee') }}</h2><p class="section-texte"><a href="{{ url_for('fiche', slug=journee.slug) }}">{{ journee.titre_l(langue) }}</a>, {{ journee.quartier.nom_l(langue) if journee.quartier }}</p></div>
+    <div><h2 class="section-titre">{{ t('section_journee') }}</h2><p class="section-texte"><a href="{{ url_for('fiche', slug=journee.slug) }}">{{ journee.titre_l(langue) }}</a>, {{ d.nom_l(langue) }}</p></div>
   </div>
   <ol class="journee">
     {% for heure, texte in journee.journee %}

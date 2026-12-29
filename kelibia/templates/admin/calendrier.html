@@ -53,6 +53,6 @@
 </section>
 <section class="panneau">
   <h2>Réservations à venir</h2>
-  {% if reservations %}<table><thead><tr><th>N°</th><th>Dates</th><th>Client</th><th>Total</th><th>Statut</th></tr></thead><tbody>{% for r in reservations %}<tr><td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}"><code>{{ r.numero }}</code></a></td><td>{{ r.arrivee.strftime('%d/%m/%Y') }} → {{ r.depart.strftime('%d/%m/%Y') }}</td><td>{{ r.nom }}</td><td>{{ prix(r.total) }} DT</td><td><span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></td></tr>{% endfor %}</tbody></table>{% else %}<p class="vide">Aucune.</p>{% endif %}
+  {% if reservations %}<table><thead><tr><th>N°</th><th>Dates</th><th>Client</th><th>Total</th><th>Statut</th></tr></thead><tbody>{% for r in reservations %}<tr><td><a href="{{ url_for('admin_reservation', reservation_id=r.id) }}"><code>{{ r.numero }}</code></a></td><td>{{ r.arrivee.strftime('%d/%m/%Y') }} → {{ r.depart.strftime('%d/%m/%Y') }}</td><td>{{ r.nom if voit_contact_client(r) else prenom_client(r) }}</td><td>{{ prix(r.total) }} DT</td><td><span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></td></tr>{% endfor %}</tbody></table>{% else %}<p class="vide">Aucune.</p>{% endif %}
 </section>
 {% endblock %}

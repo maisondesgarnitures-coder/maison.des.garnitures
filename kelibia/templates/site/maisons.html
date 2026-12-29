@@ -14,9 +14,11 @@
 <form class="filtres" method="get" action="{{ url_for('maisons') }}" id="filtres">
   {% if criteres.mode != 'nuit' %}<input type="hidden" name="mode" value="{{ criteres.mode }}">{% endif %}
   <label class="champ"><span>{{ t('destination') }}</span>
-    <select name="destination" onchange="this.form.quartier.value=''; this.form.submit()"><option value="">{{ t('toutes_destinations') }}</option>{% for region, liste in par_region(destinations) %}<optgroup label="{{ region }}">{% for dd in liste %}<option value="{{ dd.cle }}" {% if dd.cle == criteres.destination %}selected{% endif %}>{{ dd.nom_l(langue) }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
-  <label class="champ" {% if not d or not quartiers %}hidden{% endif %}><span>{{ t('quartier') }}</span>
-    <select name="quartier"><option value="">{{ t('tous_quartiers') }}</option>{% for q in quartiers %}<option value="{{ q.cle }}" {% if q.cle == criteres.quartier %}selected{% endif %}>{{ q.nom_l(langue) }}</option>{% endfor %}</select></label>
+    <select name="destination" onchange="this.form.submit()"><option value="">{{ t('toutes_destinations') }}</option>{% for region, liste in par_region(destinations) %}<optgroup label="{{ region }}">{% for dd in liste %}<option value="{{ dd.cle }}" {% if dd.cle == criteres.destination %}selected{% endif %}>{{ dd.nom_l(langue) }}</option>{% endfor %}</optgroup>{% endfor %}</select></label>
+  <label class="champ"><span>{{ t('filtre_plage') }}</span>
+    <select name="plage"><option value="">{{ t('peu_importe') }}</option>{% for v in ('0.5', '1', '2', '5') %}<option value="{{ v }}" {% if v == criteres.plage %}selected{% endif %}>{{ t('dist_' + v | replace('.', '')) }}</option>{% endfor %}</select></label>
+  <label class="champ"><span>{{ t('filtre_centre') }}</span>
+    <select name="centre"><option value="">{{ t('peu_importe') }}</option>{% for v in ('0.5', '1', '2', '5') %}<option value="{{ v }}" {% if v == criteres.centre %}selected{% endif %}>{{ t('dist_' + v | replace('.', '')) }}</option>{% endfor %}</select></label>
   {% if criteres.mode == 'coloc' %}
   <label class="champ"><span>{{ t('coloc_profil') }}</span><select name="profil"><option value="">{{ t('tous_profils') }}</option>{% for pr in PROFILS_COLOC %}<option value="{{ pr }}" {% if criteres.profil == pr %}selected{% endif %}>{{ t('profil_' + pr) }}</option>{% endfor %}</select></label>
   {% endif %}
@@ -34,7 +36,7 @@
   <label class="champ"><span>{{ t('chercher_ambiance') }}</span>
     <select name="ambiance"><option value="">—</option>{% for a in AMBIANCES %}<option value="{{ a }}" {% if a == criteres.ambiance %}selected{% endif %}>{{ t('amb_' + a) }}</option>{% endfor %}</select></label>
   <label class="champ"><span>{{ t('trier') }}</span>
-    <select name="tri">{% for v in ('pertinence', 'prix_asc', 'prix_desc', 'plage', 'note', 'recent') %}<option value="{{ v }}" {% if v == criteres.tri %}selected{% endif %}>{{ t('tri_' + v) }}</option>{% endfor %}</select></label>
+    <select name="tri">{% for v in ('pertinence', 'prix_asc', 'prix_desc', 'plage', 'centre', 'note', 'recent') %}<option value="{{ v }}" {% if v == criteres.tri %}selected{% endif %}>{{ t('tri_' + v) }}</option>{% endfor %}</select></label>
   {% if criteres.mode == 'nuit' %}  <label class="champ champ-case"><input type="checkbox" name="instantane" value="1" {% if criteres.instantane %}checked{% endif %}> <span>⚡ {{ t('filtre_instantane') }}</span></label>{% endif %}
   <details class="filtres-plus" {% if criteres.equipements %}open{% endif %}>
     <summary>{{ t('filtres_plus') }}{% if criteres.equipements %} · {{ criteres.equipements | length }} {{ t('filtres_actifs') }}{% endif %}</summary>

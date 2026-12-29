@@ -767,6 +767,7 @@ class Reservation(db.Model):
     arrivee = db.Column(db.Date, nullable=False)
     depart = db.Column(db.Date, nullable=False)
     voyageurs = db.Column(db.Integer, default=2)
+    piece_identite = db.Column(db.String(30), default="")  # n° de carte d'identite ou de passeport : transmis au proprietaire apres le paiement
     nom = db.Column(db.String(120), nullable=False)
     telephone = db.Column(db.String(30), nullable=False)
     email = db.Column(db.String(120), default="")
@@ -1129,7 +1130,7 @@ def texte_historique(r, lg):
     lignes = ["%s %s · %s" % (traduire("hist_titre", lg), r.numero, r.maison.titre_l(lg)),
               "%s → %s" % (r.arrivee.strftime("%d/%m/%Y"), r.depart.strftime("%d/%m/%Y")), ""]
     for e in r.evenements:
-        if e.type in ("note", "versement"):
+        if e.type in ("note", "versement", "whatsapp", "blocage"):
             continue
         if e.type == "remboursement":
             cle = "hist_remboursement" if (r.rembourse_montant or 0) > 0 else "hist_remboursement_zero"
@@ -1161,6 +1162,7 @@ def lien_whatsapp(numero, texte):
 KAPSO_URL = os.environ.get("KAPSO_URL", "https://api.kapso.ai/meta/whatsapp/v24.0").rstrip("/")
 MODELE_WA_DEMANDE = "ikrilidar_demande_reservation"
 MODELE_WA_CONFIRMEE = "ikrilidar_reservation_confirmee"
+MODELE_WA_PAIEMENT_HOTE = "ikrilidar_paiement_recu_proprietaire"  # paiement recu : client, telephone, piece d'identite, argent
 MODELE_WA_CLIENT_ACCEPTEE = "ikrilidar_client_acceptee"          # demande acceptee : montant a regler, delai, bouton vers le suivi
 MODELE_WA_CLIENT_PAIEMENT = "ikrilidar_client_paiement_recu"     # paiement recu : reservation ferme
 MODELE_WA_CLIENT_NON_RETENUE = "ikrilidar_client_non_retenue"    # refusee, expiree, annulee : avec le motif
@@ -1230,6 +1232,50 @@ def jour_court(d):
     return d.strftime("%d/%m/%Y")
 
 
+STATUTS_PAYES = ("acompte", "terminee")
+CONTACT_APRES_PAIEMENT = "communiqué après le paiement"
+MOTS_NOM_COLLECTIF = ("famille", "mme", "m.", "mr", "dr", "si", "hadj", "lalla", "dar", "maison", "villa", "résidence", "residence")
+
+
+def lire_piece_identite(valeur):
+    """Un numero de carte d'identite (8 chiffres en Tunisie) ou de passeport, nettoye ; "" s'il n'est pas plausible."""
+    v = re.sub(r"[^A-Za-z0-9]", "", valeur or "").upper()
+    return v if 5 <= len(v) <= 20 else ""
+
+
+def contact_client_visible(r):
+    """Comme sur les grandes plateformes : le proprietaire ne recoit le nom complet, le telephone et l'e-mail du
+    client qu'une fois le paiement recu. Avant, tout passe par le site, et personne ne traite en direct."""
+    return r.statut in STATUTS_PAYES
+
+
+def voit_contact_client(r):
+    """Pour les pages de l'espace connecte : l'equipe voit toujours, le proprietaire apres le paiement."""
+    u = getattr(g, "utilisateur", None)
+    return bool(u and u.role == "admin") or contact_client_visible(r)
+
+
+def prenom_client(r):
+    mots = (r.nom or "").split()
+    return mots[0] if mots else "Client"
+
+
+def masquer_contacts(texte):
+    """Retire d'un texte libre les numeros de telephone, adresses e-mail et liens qu'on y aurait glisses."""
+    t = re.sub(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+", "•••", texte or "")
+    t = re.sub(r"(?:https?://|www\.)[^\s,;]+", "•••", t)
+    t = re.sub(r"\+?\d(?:[\s.\-/]*\d){5,}", "•••", t)
+    return t.strip()
+
+
+def nom_public_hote(m):
+    """Le nom du proprietaire tel que le voit un visiteur : le prenom et l'initiale du nom, pas de quoi le retrouver."""
+    mots = (m.proprietaire or "").split()
+    if len(mots) < 2 or mots[0].lower() in MOTS_NOM_COLLECTIF:
+        return m.proprietaire or ""
+    return "%s %s." % (mots[0], mots[-1][:1].upper())
+
+
 def prevenir_hote_whatsapp(r):
     """Le proprietaire recoit tout seul, sur WhatsApp, la demande avec ses boutons Accepter / Refuser
     (ou la reservation confirmee). Le resultat est note au journal de la reservation."""
@@ -1247,12 +1293,18 @@ def prevenir_hote_whatsapp(r):
             jeton = jeton_decision(r)
             ok, detail = envoyer_modele_whatsapp(numero, MODELE_WA_DEMANDE, champs + [("delai", p.delai_reponse_h or 24)],
                                                  boutons=["%s/%s/%s" % (r.numero, jeton, d) for d in ("accepter", "refuser")], p=p)
+        elif contact_client_visible(r):   # paiement recu : tout ce qu'il lui faut pour accueillir le client
+            ok, detail = envoyer_modele_whatsapp(numero, MODELE_WA_PAIEMENT_HOTE, champs[:5] + [
+                ("client", r.nom), ("telephone", r.telephone), ("cin", r.piece_identite or "non communiquée"),
+                ("chez_nous", max(0, r.du_proprietaire)), ("a_l_arrivee", r.solde_arrivee)], p=p)
         else:
-            ok, detail = envoyer_modele_whatsapp(numero, MODELE_WA_CONFIRMEE,
-                                                 champs + [("client", r.nom), ("telephone", r.telephone)], p=p)
+            ok, detail = envoyer_modele_whatsapp(numero, MODELE_WA_CONFIRMEE, champs + [
+                ("client", prenom_client(r)), ("telephone", CONTACT_APRES_PAIEMENT)], p=p)
     if ok:
-        journaliser(r, "whatsapp", "Message WhatsApp envoyé automatiquement au propriétaire (%s)%s." % (
-            normaliser_telephone(numero), ", avec les boutons Accepter et Refuser" if r.statut == "en_attente" else ""), acteur="automatique")
+        suite = (", avec les boutons Accepter et Refuser" if r.statut == "en_attente"
+                 else " : paiement reçu, coordonnées du client transmises" if contact_client_visible(r)
+                 else " : dates bloquées, coordonnées du client transmises après le paiement")
+        journaliser(r, "whatsapp", "Message WhatsApp envoyé automatiquement au propriétaire (%s)%s." % (normaliser_telephone(numero), suite), acteur="automatique")
     else:
         journaliser(r, "whatsapp", "Message WhatsApp automatique au propriétaire non parti : %s. Prévenez-le avec le bouton WhatsApp de cette page." % detail,
                     acteur="automatique")
@@ -1281,7 +1333,7 @@ def prevenir_client_whatsapp(r, motif=""):
     else:
         return None
     if ok:
-        journaliser(r, "whatsapp", "Message WhatsApp envoyé automatiquement au client (%s) : %s." % (normaliser_telephone(r.telephone), quoi), acteur="automatique")
+        journaliser(r, "whatsapp", "Message WhatsApp envoyé automatiquement au client : %s." % quoi, acteur="automatique")
     else:
         journaliser(r, "whatsapp", "Message WhatsApp automatique au client non parti (%s) : %s. Prévenez-le avec le bouton WhatsApp de cette page." % (quoi, detail),
                     acteur="automatique")
@@ -1745,7 +1797,8 @@ def injecter():
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
-                csrf=session.get("csrf", ""), AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp, paiement_en_ligne_actif=paiement_en_ligne_actif, FOURNISSEURS_PAIEMENT=FOURNISSEURS_PAIEMENT, connexions_actives=connexions_actives,
+                csrf=session.get("csrf", ""), voit_contact_client=voit_contact_client, prenom_client=prenom_client, masquer_contacts=masquer_contacts,
+                nom_public_hote=nom_public_hote, AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp, paiement_en_ligne_actif=paiement_en_ligne_actif, FOURNISSEURS_PAIEMENT=FOURNISSEURS_PAIEMENT, connexions_actives=connexions_actives,
                 STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE, PROFILS_COLOC=PROFILS_COLOC,
                 GROUPES_EQUIPEMENTS=donnees.GROUPES_EQUIPEMENTS, EQUIPEMENTS_ATTENDUS=donnees.EQUIPEMENTS_ATTENDUS, REGLES_MAISON=REGLES_MAISON, VERIFICATIONS=VERIFICATIONS,
                 LANGUES_HOTE=LANGUES_HOTE, CRITERES_AVIS=CRITERES_AVIS, piece_l=piece_l, lits_l=lits_l,
@@ -1860,7 +1913,7 @@ def migrer():
                        "facebook_app_id": "VARCHAR(60) DEFAULT ''", "facebook_app_secret": "VARCHAR(120) DEFAULT ''",
                        "google_client_id": "VARCHAR(200) DEFAULT ''", "google_client_secret": "VARCHAR(120) DEFAULT ''",
                        "paiement_fournisseur": "VARCHAR(20) DEFAULT ''", "paiement_cle": "VARCHAR(200) DEFAULT ''", "paiement_wallet": "VARCHAR(100) DEFAULT ''", "paiement_test": "BOOLEAN DEFAULT 1"},
-        "reservation": {"encaisse_le": "TIMESTAMP", "annulee_le": "TIMESTAMP", "annulee_par": "VARCHAR(12) DEFAULT ''",
+        "reservation": {"piece_identite": "VARCHAR(30) DEFAULT ''", "encaisse_le": "TIMESTAMP", "annulee_le": "TIMESTAMP", "annulee_par": "VARCHAR(12) DEFAULT ''",
                         "rembourse_montant": "INTEGER", "rembourse_le": "TIMESTAMP", "rembourse_reference": "VARCHAR(120) DEFAULT ''", "rembourse_note": "TEXT DEFAULT ''",
                         "paiement_avant": "DATETIME", "paiement_en_ligne_ref": "VARCHAR(120) DEFAULT ''", "paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
@@ -2054,6 +2107,15 @@ def destination_ou_404(cle):
     return d
 
 
+SEUILS_DISTANCE = {"0.5": 0.5, "1": 1.0, "2": 2.0, "5": 5.0}   # km jusqu'a la plage ou au centre-ville
+
+
+def distance_connue(m, cible):
+    """Les kilometres jusqu'a la plage ou au centre (a pied, sinon en voiture), ou None si la maison n'est pas situee."""
+    km = getattr(m, "km_" + cible)
+    return km if km is not None else getattr(m, "kmv_" + cible)
+
+
 def rechercher(args):
     """Filtre et trie les maisons selon la requete. Retourne (maisons, criteres)."""
     arrivee = lire_date(args.get("arrivee"))
@@ -2064,6 +2126,8 @@ def rechercher(args):
     budget = entier(args.get("budget"), 0)
     ambiance = args.get("ambiance") if args.get("ambiance") in donnees.AMBIANCES else ""
     quartier = args.get("quartier", "")
+    plage = args.get("plage") if args.get("plage") in SEUILS_DISTANCE else ""
+    centre = args.get("centre") if args.get("centre") in SEUILS_DISTANCE else ""
     destination = args.get("destination", "")
     type_logement = args.get("type") if args.get("type") in TYPES_LOGEMENT else ""
     tri = args.get("tri", "pertinence")
@@ -2093,6 +2157,9 @@ def rechercher(args):
         requete = requete.filter(Maison.chambres >= chambres)
     maisons = requete.all()
 
+    for cible, seuil in (("plage", plage), ("centre", centre)):
+        if seuil:
+            maisons = [m for m in maisons if distance_connue(m, cible) is not None and distance_connue(m, cible) <= SEUILS_DISTANCE[seuil]]
     if ambiance:
         maisons = [m for m in maisons if ambiance in m.liste_ambiances]
     if equipements:
@@ -2120,8 +2187,8 @@ def rechercher(args):
             return info["prix_affiche"]
         if tri == "prix_desc":
             return -info["prix_affiche"]
-        if tri == "plage":
-            return m.km_plage if m.km_plage is not None else 999
+        if tri in ("plage", "centre"):
+            return distance_connue(m, tri) if distance_connue(m, tri) is not None else 999
         if tri == "note":
             return -(m.note_moyenne or 0), -(m.note_equipe or 0)
         if tri == "recent":
@@ -2130,7 +2197,7 @@ def rechercher(args):
 
     resultats.sort(key=cle_tri)
     criteres = dict(arrivee=arrivee, depart=depart, voyageurs=voyageurs, budget=budget, chambres=chambres, equipements=equipements, instantane=instantane,
-                    ambiance=ambiance, quartier=quartier, destination=destination, tri=tri, type=type_logement, mode=mode, meuble=meuble, profil=profil)
+                    ambiance=ambiance, quartier=quartier, plage=plage, centre=centre, destination=destination, tri=tri, type=type_logement, mode=mode, meuble=meuble, profil=profil)
     return resultats, criteres
 
 
@@ -2281,11 +2348,14 @@ def reserver(slug):
         nom = (request.form.get("nom") or "").strip()
         telephone = (request.form.get("telephone") or "").strip()
         email = (request.form.get("email") or "").strip()
+        piece = lire_piece_identite(request.form.get("piece_identite"))
         if not (nom and telephone and devis):
             erreur = erreur or traduire("champ_requis", g.langue)
+        elif not piece:
+            erreur = traduire("piece_invalide", g.langue)
         else:
             r = Reservation(numero=numero_demande(), maison=m, arrivee=arrivee, depart=depart,
-                            voyageurs=max(1, min(voyageurs, m.couchages)), nom=nom, telephone=telephone,
+                            voyageurs=max(1, min(voyageurs, m.couchages)), nom=nom, telephone=telephone, piece_identite=piece,
                             email=email, message=(request.form.get("message") or "").strip()[:2000],
                             langue=g.langue, total=devis["total"], acompte=devis["acompte"],
                             paiement_choix="total" if request.form.get("paiement_choix") == "total" and not m.annuelle else "acompte",
@@ -2705,9 +2775,14 @@ def liens_decision(r):
 def message_hote(r, lg="fr"):
     """Le texte envoye a l'hote (e-mail, WhatsApp) : la demande en bref et les deux liens,
     ou, en reservation instantanee, la reservation ferme et ce qu'il doit faire."""
+    if contact_client_visible(r):
+        return traduire("hote_msg_payee", lg) % (r.maison.titre_l(lg), jour_court(r.arrivee), jour_court(r.depart), r.nuits, r.voyageurs, r.nom, r.telephone,
+                                                 r.piece_identite or "—", max(0, r.du_proprietaire), r.solde_arrivee)
     if r.statut != "en_attente":
+        visible = False
         return traduire("hote_msg_confirmee", lg) % (r.maison.titre_l(lg), jour_court(r.arrivee), jour_court(r.depart), r.nuits, r.voyageurs,
-                                                     r.nom, r.telephone, r.part_proprietaire, racine_site() + url_for("admin_calendrier", maison_id=r.maison_id))
+                                                     r.nom if visible else prenom_client(r),
+                                                     r.telephone if visible else traduire("contact_apres_paiement", lg), r.part_proprietaire, racine_site() + url_for("admin_calendrier", maison_id=r.maison_id))
     liens = liens_decision(r)
     return traduire("hote_msg_demande", lg) % (r.maison.titre_l(lg), jour_court(r.arrivee), jour_court(r.depart), r.nuits, r.voyageurs,
                                                r.part_proprietaire, liens["accepter"], liens["refuser"])
@@ -4287,7 +4362,8 @@ def admin_maison_form(maison_id=None):
             pass
         if f.get("recalculer_distances"):
             appliquer_distances(m, m.destination)
-        m.quartier_id = entier(f.get("quartier_id"), None) or None
+        if "quartier_id" in f:   # le formulaire ne le demande plus : on garde celui que la position a donne
+            m.quartier_id = entier(f.get("quartier_id"), None) or None
         if f.get("type_logement") in TYPES_LOGEMENT:
             m.type_logement = f.get("type_logement")
         m.destination_id = entier(f.get("destination_id"), None) or None
@@ -4561,6 +4637,12 @@ def prevenir_client(r, motif=""):
     except Exception:   # un message qui ne part pas ne doit jamais bloquer une reponse ou un paiement
         db.session.rollback()
         app.logger.exception("WhatsApp automatique au client : erreur inattendue pour %s", r.numero)
+    if r.statut == "acompte" and not motif and not any(e.type == "whatsapp" and "coordonnées du client transmises." in (e.detail or "") for e in r.evenements):
+        try:
+            prevenir_hote_whatsapp(r)
+        except Exception:
+            db.session.rollback()
+            app.logger.exception("WhatsApp automatique au proprietaire (paiement recu) : erreur inattendue pour %s", r.numero)
     if not r.email:
         return
     lg = r.langue if r.langue in LANGUES else "fr"
@@ -4704,6 +4786,7 @@ def admin_reservation_nouvelle():
             # total saisi a la main : c'est ce que paie le client, la part du proprietaire s'en deduit
             part_hote = devis["part_hote"] if total == devis["total"] else part_hote_depuis(total)
             r = Reservation(numero=numero_demande(), maison=m, arrivee=arrivee, depart=depart, nom=nom, telephone=tel,
+                            piece_identite=lire_piece_identite(request.form.get("piece_identite")),
                             email=(request.form.get("email") or "").strip(), voyageurs=entier(request.form.get("voyageurs"), 2),
                             statut=request.form.get("statut") if request.form.get("statut") in STATUTS else "confirmee",
                             total=total, acompte=int(round(total * g.parametres.acompte_pct / 100.0)), commission_pct=g.parametres.commission,
@@ -5107,7 +5190,7 @@ def admin_parametres():
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))
     return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site(), FOURNISSEURS_CONNEXION=FOURNISSEURS_CONNEXION,
-                           whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE, MODELE_WA_CLIENT_ACCEPTEE, MODELE_WA_CLIENT_PAIEMENT, MODELE_WA_CLIENT_NON_RETENUE))
+                           whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE, MODELE_WA_PAIEMENT_HOTE, MODELE_WA_CLIENT_ACCEPTEE, MODELE_WA_CLIENT_PAIEMENT, MODELE_WA_CLIENT_NON_RETENUE))
 
 
 def cle_proprietaire(m):
@@ -5233,9 +5316,11 @@ def admin_export_csv():
     import io
     tampon = io.StringIO()
     w = csv.writer(tampon, delimiter=";")
-    w.writerow(["Numéro", "Maison", "Arrivée", "Départ", "Nuits", "Voyageurs", "Nom", "Téléphone", "E-mail", "Total DT", "Acompte DT", "Statut", "Créée le"])
+    w.writerow(["Numéro", "Maison", "Arrivée", "Départ", "Nuits", "Voyageurs", "Nom", "Téléphone", "Pièce d'identité", "E-mail", "Total DT", "Acompte DT", "Statut", "Créée le"])
     for r in reservations_visibles().order_by(Reservation.arrivee.desc()).all():
-        w.writerow([r.numero, r.maison.titre, r.arrivee, r.depart, r.nuits, r.voyageurs, r.nom, r.telephone, r.email,
+        visible = voit_contact_client(r)
+        w.writerow([r.numero, r.maison.titre, r.arrivee, r.depart, r.nuits, r.voyageurs, r.nom if visible else prenom_client(r),
+                    r.telephone if visible else "", (r.piece_identite or "") if visible else "", r.email if visible else "",
                     r.total, r.acompte, r.statut, r.cree_le.strftime("%Y-%m-%d %H:%M")])
     return Response("\ufeff" + tampon.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=reservations.csv"})

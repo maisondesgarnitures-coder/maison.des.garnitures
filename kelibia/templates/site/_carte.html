@@ -14,6 +14,6 @@
     "tnd": t('tnd'), "nuit": t('nuit'), "voir": t('voir'), "itineraire": t('carte_itineraire'),
     "maisons": maisons | map('fiche_carte') | list,
     "destination": (d | destination_carte) if d is defined and d else none,
-    "quartiers": (quartiers | map('quartier_carte') | list) if quartiers is defined else []
+    "quartiers": []
   } | tojson }}</script>
 </div>

@@ -4,7 +4,7 @@
   <div class="recap-ligne">
     <img src="{{ r.maison.image_url() }}" alt="" width="800" height="560">
     <div>
-      <small>{{ r.maison.quartier.nom_l(langue) if r.maison.quartier }} · <span class="numero">{{ r.numero }}</span></small>
+      <small>{{ r.maison.destination.nom_l(langue) if r.maison.destination }} · <span class="numero">{{ r.numero }}</span></small>
       <b>{{ r.maison.titre_l(langue) }}</b>
       {% if r.maison.annuelle %}
       <p>{{ t('mode_annee') }} · {{ t('date_entree') }} : {{ date_l(r.arrivee, true) }}</p>

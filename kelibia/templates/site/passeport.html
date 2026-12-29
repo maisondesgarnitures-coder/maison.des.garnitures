@@ -17,7 +17,7 @@
   <article class="page-passeport categorie-{{ e.categorie }}" id="{{ e.cle }}">
     <span class="visa">{{ categorie_l(e.categorie) }}</span>
     <h2>{{ e.titre_l(langue) }}</h2>
-    <p class="passeport-meta">{{ meta_l(e.duree) }} · {{ meta_l(e.prix) }}{% if e.quartier_cle in quartiers %} · <a href="{{ url_for('maisons', destination=d.cle, quartier=e.quartier_cle) }}">{{ quartiers[e.quartier_cle].nom_l(langue) }}</a>{% endif %}</p>
+    <p class="passeport-meta">{{ meta_l(e.duree) }} · {{ meta_l(e.prix) }}</p>
     <p>{{ e.texte_l(langue) }}</p>
     <a class="lien-maps" href="https://www.google.com/maps/search/?api=1&query={{ e.lat }},{{ e.lng }}" target="_blank" rel="noopener">Maps ↗</a>
   </article>

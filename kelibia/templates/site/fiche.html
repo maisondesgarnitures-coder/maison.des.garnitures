@@ -1,5 +1,5 @@
 {% extends "site/base.html" %}
-{% block titre %}{{ m.titre_l(langue) }} · {{ m.quartier.nom_l(langue) if m.quartier }} · {{ parametres.nom_site }}{% endblock %}
+{% block titre %}{{ m.titre_l(langue) }} · {{ m.destination.nom_l(langue) if m.destination }} · {{ parametres.nom_site }}{% endblock %}
 {% block description %}{{ m.accroche_l(langue) }}{% endblock %}
 {% block meta_partage %}
 <meta property="og:type" content="article">
@@ -16,7 +16,7 @@
 <article class="fiche palette-{{ m.palette }}" data-slug="{{ m.slug }}" data-sejour-min="{{ m.sejour_min }}">
 
   <header class="fiche-entete">
-    <p class="fil">{% if m.destination %}<a href="{{ url_for('destination_page', cle=m.destination.cle) }}">{{ m.destination.nom_l(langue) }}</a> › {% endif %}<a href="{{ url_for('maisons', destination=m.destination.cle if m.destination else none) }}">{{ t('nav_maisons') }}</a>{% if m.quartier %} › <a href="{{ url_for('maisons', destination=m.destination.cle if m.destination else none, quartier=m.quartier.cle) }}">{{ m.quartier.nom_l(langue) }}</a>{% endif %}</p>
+    <p class="fil">{% if m.destination %}<a href="{{ url_for('destination_page', cle=m.destination.cle) }}">{{ m.destination.nom_l(langue) }}</a> › {% endif %}<a href="{{ url_for('maisons', destination=m.destination.cle if m.destination else none) }}">{{ t('nav_maisons') }}</a></p>
     <div class="fiche-titre-ligne">
       <h1 class="fiche-titre">{{ m.titre_l(langue) }}</h1>
       <div class="fiche-outils">
@@ -117,7 +117,7 @@
       {% if m.carnet %}
       <section class="bloc carnet">
         <h2 class="bloc-titre">{{ t('carnet') }}</h2>
-        <p class="carnet-signature">— {{ m.proprietaire }}</p>
+        <p class="carnet-signature">— {{ nom_public_hote(m) }}</p>
         <dl class="carnet-notes">{% for titre, texte in m.carnet %}<div><dt>{{ titre }}</dt><dd>{{ texte }}</dd></div>{% endfor %}</dl>
       </section>
       {% endif %}
@@ -135,7 +135,6 @@
             <iframe title="Google Maps" src="https://www.google.com/maps?q={{ m.lat }},{{ m.lng }}&z=15&hl={{ langue }}&output=embed" loading="lazy" referrerpolicy="no-referrer-when-downgrade" allowfullscreen></iframe>
           </div>
           <div>
-            <p>{{ m.quartier.description if m.quartier }}</p>
             <h3 class="sous-titre">{{ t('autour') }}</h3>
             <ul class="autour">{% for lieu, duree, mode in m.autour %}<li><span>{{ lieu }}</span><b>{{ duree }}</b> <small>{{ t('a_pied') if mode == 'pied' else (t('en_voiture') if mode == 'voiture' else mode) }}</small></li>{% endfor %}</ul>
             <a class="lien-maps" href="https://www.google.com/maps/search/?api=1&query={{ m.lat }},{{ m.lng }}" target="_blank" rel="noopener">Google Maps ↗</a>
@@ -258,7 +257,7 @@
         <a class="bouton bouton-whatsapp bouton-large" href="{{ whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>
         <div class="hote">
           <span class="hote-initiale">{{ m.proprietaire[:1] }}</span>
-          <div><b>{{ t('proprietaire') }} : {{ m.proprietaire }}</b><small>{% if m.reservation_instantanee %}⚡ {{ t('instantane_desc') }}{% else %}{{ t('repond_en') }} {{ m.delai_reponse }}{% endif %}{% if m.proprietaire_depuis %} · {{ 'hôte depuis' if langue == 'fr' else ('host since' if langue == 'en' else 'مضيف منذ') }} {{ m.proprietaire_depuis }}{% endif %}</small>{% if m.liste_langues %}<small>{{ t('langues_parlees') }} : {% for c in m.liste_langues %}{{ LANGUES_HOTE[c] }}{% if not loop.last %}, {% endif %}{% endfor %}</small>{% endif %}</div>
+          <div><b>{{ t('proprietaire') }} : {{ nom_public_hote(m) }}</b><small>{% if m.reservation_instantanee %}⚡ {{ t('instantane_desc') }}{% else %}{{ t('repond_en') }} {{ m.delai_reponse }}{% endif %}{% if m.proprietaire_depuis %} · {{ 'hôte depuis' if langue == 'fr' else ('host since' if langue == 'en' else 'مضيف منذ') }} {{ m.proprietaire_depuis }}{% endif %}</small>{% if m.liste_langues %}<small>{{ t('langues_parlees') }} : {% for c in m.liste_langues %}{{ LANGUES_HOTE[c] }}{% if not loop.last %}, {% endif %}{% endfor %}</small>{% endif %}</div>
         </div>
       </div>
       {{ pourquoi }}

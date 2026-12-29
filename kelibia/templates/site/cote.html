@@ -8,16 +8,4 @@
 </section>
 {% with classe='carte-grande' %}{% include "site/_carte.html" %}{% endwith %}
 <p class="carte-legende-texte">{{ t('carte_legende') }}</p>
-<section class="section">
-  <div class="quartiers">
-    {% for q in quartiers %}
-    <a class="quartier-carte" href="{{ url_for('maisons', destination=d.cle, quartier=q.cle) }}">
-      <img src="{{ url_for('illustration_quartier', cle=q.cle) }}" alt="" width="800" height="420" loading="lazy">
-      <h3>{{ q.nom_l(langue) }}</h3>
-      <p>{{ q.description }}</p>
-      <small>{{ q.maisons | selectattr('actif') | list | length }} {{ t('resultats') }}</small>
-    </a>
-    {% endfor %}
-  </div>
-</section>
 {% endblock %}

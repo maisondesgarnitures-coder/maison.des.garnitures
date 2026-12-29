@@ -22,7 +22,7 @@
       <small><span class="numero">{{ r.numero }}</span></small>
       <b>{{ r.maison.titre_l(langue) }}</b>
       <p>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }} · {{ r.nuits }} {{ t('nuits') }} · {{ r.voyageurs }} {{ t('voyageur_s') }}</p>
-      <p>{{ r.nom }} · {{ r.telephone }}{% if r.message %}<br><em>« {{ r.message }} »</em>{% endif %}</p>
+      <p>{% if voit_contact_client(r) %}{{ r.nom }} · {{ r.telephone }}{% else %}{{ prenom_client(r) }} · <small>{{ t('contact_apres_paiement') }}</small>{% endif %}{% if r.message %}<br><em>« {{ r.message if voit_contact_client(r) else masquer_contacts(r.message) }} »</em>{% endif %}</p>
       <p>{{ t('hote_votre_part') }} : <b>{{ prix(r.part_proprietaire) }} {{ t('tnd') }}</b> · {{ t('hote_paye_client') }} : {{ prix(r.total) }} {{ t('tnd') }}</p>
     </div>
   </div>

@@ -11,7 +11,7 @@
     <div>
       <p><span class="statut statut-{{ m.statut }}">{{ t('statut_' + m.statut) }}</span> <small>créée le {{ m.cree_le.strftime('%d/%m/%Y') }}</small></p>
       <h2>{{ m.titre }}</h2>
-      <p>{{ type_l(m.type_logement) }} · {{ m.quartier.nom if m.quartier else 'quartier ?' }} · {{ m.chambres }} ch. · {{ m.couchages }} pers. · {{ m.prix_base }} / {{ m.prix_haute }} DT · {{ m.photos | length }} photo(s)</p>
+      <p>{{ type_l(m.type_logement) }} · {{ m.destination.nom if m.destination else 'ville ?' }} · {{ m.chambres }} ch. · {{ m.couchages }} pers. · {{ m.prix_base }} / {{ m.prix_haute }} DT · {{ m.photos | length }} photo(s)</p>
       <p><b>Hôte :</b> {{ m.utilisateur.nom if m.utilisateur else m.proprietaire }} · {{ m.utilisateur.telephone if m.utilisateur else m.proprietaire_whatsapp }} · {{ m.utilisateur.email if m.utilisateur else '' }}</p>
       <p class="accroche">{{ m.accroche }}</p>
       {% if manques %}<p class="flash flash-erreur">Incomplet : {% for c in manques %}{{ t(c) }}{{ ', ' if not loop.last }}{% endfor %}.</p>{% endif %}
