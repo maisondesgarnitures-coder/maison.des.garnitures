@@ -3,7 +3,7 @@
 {% block contenu %}
 <section class="page-entete">
   <h1 class="page-titre">{% if criteres.ambiance %}{{ t('amb_' + criteres.ambiance) }}{% elif criteres.quartier %}{% for q in quartiers if q.cle == criteres.quartier %}{{ q.nom_l(langue) }}{% endfor %}{% elif d %}{{ t('nav_maisons') }} · {{ d.nom_l(langue) }}{% else %}{{ t('nav_maisons') }}{% endif %}</h1>
-  <p class="page-sous">{{ resultats | length }} {{ t('resultats') if resultats | length != 1 else t('resultat') }}{% if criteres.arrivee and criteres.depart %} · {{ date_l(criteres.arrivee) }} → {{ date_l(criteres.depart) }}{% endif %}</p>
+  <p class="page-sous">{% if criteres.arrivee and criteres.depart %}<b class="dispo-compte">{{ resultats | length }} {{ t('resultats_dispo') if resultats | length != 1 else t('resultat_dispo') }}</b> · {{ t('dispo_du_au') | format(criteres.arrivee.strftime('%d/%m/%Y'), criteres.depart.strftime('%d/%m/%Y')) }}{% else %}{{ resultats | length }} {{ t('resultats') if resultats | length != 1 else t('resultat') }}{% endif %}</p>
 </section>
 
 <nav class="onglets-mode" aria-label="{{ t('hote_mode_t') }}">

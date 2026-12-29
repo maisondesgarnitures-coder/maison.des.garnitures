@@ -189,6 +189,10 @@ TEXTES = {
     # --- Recherche ---
     "resultats": ("maisons", "بيوت", "houses"),
     "resultat": ("maison", "بيت", "house"),
+    "resultats_dispo": ("maisons disponibles", "بيوت متاحة", "houses available"),
+    "resultat_dispo": ("maison disponible", "بيت متاح", "house available"),
+    "dispo_du_au": ("du %s au %s", "من %s إلى %s", "from %s to %s"),
+    "dispo_vos_dates": ("Disponible à vos dates", "متاح في تواريخكم", "Available for your dates"),
     "aucun_resultat": ("Aucune maison ne correspond. Élargissez les dates ou le budget.", "لا يوجد بيت مطابق. وسّع التواريخ أو الميزانية.", "No house matches. Widen the dates or the budget."),
     "trier": ("Trier", "رتّب", "Sort"),
     "tri_pertinence": ("Recommandées", "موصى بها", "Recommended"),
