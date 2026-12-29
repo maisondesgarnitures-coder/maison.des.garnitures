@@ -2183,7 +2183,7 @@ def fiche(slug):
         {"fr": "je suis intéressé(e) par la maison", "ar": "أنا مهتم بالبيت", "en": "I'm interested in the house"}[g.langue],
         m.titre_l(g.langue), racine_site() + url_for("fiche", slug=m.slug))
     if arrivee and depart:
-        texte_wa += " %s %s -> %s." % ({"fr": "Dates :", "ar": "التواريخ:", "en": "Dates:"}[g.langue], arrivee.isoformat(), depart.isoformat())
+        texte_wa += " %s %s -> %s." % ({"fr": "Dates :", "ar": "التواريخ:", "en": "Dates:"}[g.langue], jour_court(arrivee), jour_court(depart))
     return render_template("site/fiche.html", m=m, arrivee=arrivee, depart=depart, devis=devis, erreur=erreur, autour=adresses_autour(m), aujourd_hui=date.today(),
                            voisines=voisines, experiences=experiences, voyageurs=entier(request.args.get("voyageurs"), 2),
                            whatsapp=lien_whatsapp(g.parametres.whatsapp, texte_wa), points_forts=points_forts(m), faq=faq_maison(m))
@@ -2279,7 +2279,7 @@ def confirmation(numero):
     if numero not in session.get("mes_demandes", []) and not g.utilisateur:
         return redirect(url_for("suivi", numero=numero))
     texte = "%s %s. %s %s -> %s." % ({"fr": "Bonjour, ma demande", "ar": "مرحباً، طلبي", "en": "Hello, my request"}[g.langue],
-                                      r.numero, r.maison.titre_l(g.langue), r.arrivee.isoformat(), r.depart.isoformat())
+                                      r.numero, r.maison.titre_l(g.langue), jour_court(r.arrivee), jour_court(r.depart))
     return render_template("site/confirmation.html", r=r, whatsapp=lien_whatsapp(g.parametres.whatsapp, texte))
 
 
@@ -2378,7 +2378,7 @@ def enregistrer_paiement_carte(r):
     prevenir_client(r)
     envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Paiement carte reçu %s - %s" % (r.numero, r.maison.titre),
                      "%s a payé %d DT par carte bancaire pour %s (%s -> %s). Référence : %s. La réservation est passée en « Paiement reçu »."
-                     % (r.nom, r.a_payer, r.maison.titre, r.arrivee, r.depart, r.paiement_en_ligne_ref))
+                     % (r.nom, r.a_payer, r.maison.titre, jour_court(r.arrivee), jour_court(r.depart), r.paiement_en_ligne_ref))
 
 
 @app.route("/demande/<numero>/payer-en-ligne", methods=["POST"])
@@ -2482,7 +2482,7 @@ def demande_annuler(numero):
         journaliser(r, "annulation", detail, acteur="client")
         db.session.commit()
         envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Annulation %s - %s" % (r.numero, r.maison.titre),
-                         "%s a annulé sa demande %s (%s -> %s)." % (r.nom, r.numero, r.arrivee, r.depart))
+                         "%s a annulé sa demande %s (%s -> %s)." % (r.nom, r.numero, jour_court(r.arrivee), jour_court(r.depart)))
         flash(traduire("demande_annulee_ok", g.langue), "ok")
     return redirect(url_for("confirmation", numero=r.numero))
 
@@ -2666,10 +2666,10 @@ def message_hote(r, lg="fr"):
     """Le texte envoye a l'hote (e-mail, WhatsApp) : la demande en bref et les deux liens,
     ou, en reservation instantanee, la reservation ferme et ce qu'il doit faire."""
     if r.statut != "en_attente":
-        return traduire("hote_msg_confirmee", lg) % (r.maison.titre_l(lg), r.arrivee.isoformat(), r.depart.isoformat(), r.nuits, r.voyageurs,
+        return traduire("hote_msg_confirmee", lg) % (r.maison.titre_l(lg), jour_court(r.arrivee), jour_court(r.depart), r.nuits, r.voyageurs,
                                                      r.nom, r.telephone, r.part_proprietaire, racine_site() + url_for("admin_calendrier", maison_id=r.maison_id))
     liens = liens_decision(r)
-    return traduire("hote_msg_demande", lg) % (r.maison.titre_l(lg), r.arrivee.isoformat(), r.depart.isoformat(), r.nuits, r.voyageurs,
+    return traduire("hote_msg_demande", lg) % (r.maison.titre_l(lg), jour_court(r.arrivee), jour_court(r.depart), r.nuits, r.voyageurs,
                                                r.part_proprietaire, liens["accepter"], liens["refuser"])
 
 
@@ -2701,7 +2701,7 @@ def confirmer_demande(r, par="l'hôte", instantane=False):
     for x in ecartees:
         poser_statut(x, "refusee", par="auto")
         x.note_interne = ((x.note_interne or "") + "\nRefusée automatiquement le %s : les dates ont été confirmées pour la demande %s (%s)."
-                          % (date.today().isoformat(), r.numero, par)).strip()
+                          % (jour_court(date.today()), r.numero, par)).strip()
         journaliser(x, "refus", "Refusée automatiquement : les mêmes dates viennent d'être confirmées pour la demande %s (%s). Le client est prévenu." % (r.numero, par), acteur="automatique")
     db.session.commit()
     for x in ecartees:
@@ -2719,13 +2719,13 @@ def appliquer_echeances():
     for r in expirees:
         poser_statut(r, "expiree", par="auto")
         journaliser(r, "expiration", "Expirée automatiquement : l'hôte n'a pas répondu dans le délai de %d h. Le client est prévenu." % ((p.delai_reponse_h if p else 24) or 24), acteur="automatique")
-        r.note_interne = ((r.note_interne or "") + "\nExpirée le %s : pas de réponse de l'hôte dans le délai." % date.today().isoformat()).strip()
+        r.note_interne = ((r.note_interne or "") + "\nExpirée le %s : pas de réponse de l'hôte dans le délai." % jour_court(date.today())).strip()
     liberees = [r for r in Reservation.query.filter_by(statut="confirmee").all()
                 if not r.paiement_declare_le and r.limite_paiement((p.delai_paiement_h if p else 48) or 48) < maintenant and r.arrivee >= date.today()]
     for r in liberees:
         poser_statut(r, "annulee", par="auto")
         journaliser(r, "annulation", "Annulée automatiquement : aucun paiement déclaré avant la limite du %s. Dates libérées, client et équipe prévenus." % r.limite_paiement().strftime("%d/%m/%Y %H:%M"), acteur="automatique")
-        r.note_interne = ((r.note_interne or "") + "\nAnnulée le %s : paiement non reçu dans le délai, dates libérées." % date.today().isoformat()).strip()
+        r.note_interne = ((r.note_interne or "") + "\nAnnulée le %s : paiement non reçu dans le délai, dates libérées." % jour_court(date.today())).strip()
     if expirees or liberees:
         db.session.commit()
         for r in expirees:
@@ -2735,7 +2735,7 @@ def appliquer_echeances():
             envoyer_courriel(g.parametres.notification_email or g.parametres.email if hasattr(g, "parametres") else (p.email if p else ""),
                              "Dates libérées %s - %s" % (r.numero, r.maison.titre),
                              "Le client n'a pas déclaré de paiement dans le délai : la réservation %s (%s -> %s) est annulée et les dates sont de nouveau libres."
-                             % (r.numero, r.arrivee, r.depart))
+                             % (r.numero, jour_court(r.arrivee), jour_court(r.depart)))
     return expirees, liberees
 
 
@@ -2761,7 +2761,7 @@ def prevenir_hote(r):
     entete = "Réservation confirmée (instantanée) %s" if r.statut != "en_attente" else "Nouvelle demande %s"
     corps = ((entete + "\nMaison : %s\nDu %s au %s (%d nuits), %d voyageurs\n%s, %s, %s\nTotal %d DT, acompte %d DT\n"
              "Souhaite payer : %s par %s\n\n%s\n\n%s")
-             % (r.numero, m.titre, r.arrivee, r.depart, r.nuits, r.voyageurs, r.nom, r.telephone, r.email, r.total, r.acompte,
+             % (r.numero, m.titre, jour_court(r.arrivee), jour_court(r.depart), r.nuits, r.voyageurs, r.nom, r.telephone, r.email, r.total, r.acompte,
                 "la totalité" if r.paiement_choix == "total" else "l'acompte", NOMS_MODES_PAIEMENT.get(r.mode_paiement, "virement"),
                 r.message, texte))
     sujet = ("Réservation confirmée %s - %s" if r.statut != "en_attente" else "Demande %s - %s") % (r.numero, m.titre)
@@ -2813,7 +2813,7 @@ def hote_decision(numero, jeton, decision):
                 return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, conflit=conflit, bloque=True)
         else:
             poser_statut(r, "refusee", par="hote")
-            r.note_interne = ((r.note_interne or "") + "\nRefusée par l'hôte via le lien, le %s." % date.today().isoformat()).strip()
+            r.note_interne = ((r.note_interne or "") + "\nRefusée par l'hôte via le lien, le %s." % jour_court(date.today())).strip()
             journaliser(r, "refus", "Refusée par l'hôte depuis le lien reçu. Le client est prévenu.", acteur="hôte")
             if request.form.get("bloquer"):
                 blocage = bloquer_depuis_lien(r, request.form)
@@ -2821,7 +2821,7 @@ def hote_decision(numero, jeton, decision):
             db.session.commit()
         prevenir_client(r)
         envoyer_courriel(g.parametres.notification_email or g.parametres.email, "%s %s - %s" % (traduire("statut_" + r.statut, "fr"), r.numero, r.maison.titre),
-                         "L'hôte a répondu depuis le lien : %s.\n%s -> %s, %s." % (traduire("statut_" + r.statut, "fr"), r.arrivee, r.depart, r.nom))
+                         "L'hôte a répondu depuis le lien : %s.\n%s -> %s, %s." % (traduire("statut_" + r.statut, "fr"), jour_court(r.arrivee), jour_court(r.depart), r.nom))
         return render_template("site/hote_decision.html", r=r, decision=decision, fait=True, conflit=[],
                                blocage=blocage, blocage_erreur=blocage_erreur)
     return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, conflit=conflit, bloque=False)
@@ -4522,7 +4522,7 @@ def prevenir_client(r, motif=""):
     lien = racine_site() + url_for("suivi", numero=r.numero)
     sujet = "%s %s - %s" % (traduire("statut_" + r.statut, lg), r.numero, r.maison.titre_l(lg))
     lignes = [traduire("mail_bonjour", lg) % r.nom, "", "%s : %s" % (r.maison.titre_l(lg), traduire("statut_" + r.statut, lg)),
-              "%s -> %s" % (r.arrivee.isoformat(), r.depart.isoformat())]
+              "%s -> %s" % (jour_court(r.arrivee), jour_court(r.depart))]
     if motif:
         lignes += ["", traduire("mail_" + motif, lg), traduire("mail_autres_maisons", lg) + " " + racine_site() + url_for("maisons", destination=r.maison.destination.cle if r.maison.destination else None, arrivee=r.arrivee.isoformat(), depart=r.depart.isoformat())]
     if r.statut == "confirmee":
@@ -4560,7 +4560,7 @@ def admin_reservation(reservation_id):
             m_.annulations_hote = (m_.annulations_hote or 0) + 1
             avant = r.statut
             poser_statut(r, "annulee", par="hote")
-            r.note_interne = ((r.note_interne or "") + "\nAnnulée par l'hôte le %s (annulation n°%d de cet hôte)." % (date.today().isoformat(), m_.annulations_hote)).strip()
+            r.note_interne = ((r.note_interne or "") + "\nAnnulée par l'hôte le %s (annulation n°%d de cet hôte)." % (jour_court(date.today()), m_.annulations_hote)).strip()
             retire = False
             if m_.annulations_hote >= 2 and m_.reservation_instantanee:
                 m_.reservation_instantanee = False
@@ -4627,7 +4627,7 @@ def admin_reservation(reservation_id):
     }
     statut_txt = traduire("statut_" + r.statut, r.langue)
     texte = messages.get(r.langue, messages["fr"]) % (r.nom, g.parametres.nom_site, r.numero, r.maison.titre_l(r.langue),
-                                                       r.arrivee.isoformat(), r.depart.isoformat(), statut_txt.lower(), r.total, r.acompte)
+                                                       jour_court(r.arrivee), jour_court(r.depart), statut_txt.lower(), r.total, r.acompte)
     if g.parametres.rib or g.parametres.d17:
         texte += " %s %s %s" % ({"fr": "Acompte par virement", "ar": "التسبقة عبر تحويل", "en": "Deposit by transfer"}[r.langue if r.langue in LANGUES else "fr"],
                                  g.parametres.rib, ("/ D17 " + g.parametres.d17) if g.parametres.d17 else "")

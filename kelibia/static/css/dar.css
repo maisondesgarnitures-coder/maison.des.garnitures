@@ -1185,3 +1185,10 @@ html[dir="rtl"] .badge-video { left: auto; right: 12px; }
 .decision-dates input { padding: 9px 10px; border: 1px solid #d8d1c2; border-radius: 10px; font: inherit; min-width: 0; width: 100%; }
 .decision-apres { margin-top: 22px; }
 .decision-ok { color: #1f7a4a; font-weight: 600; }
+
+/* Champs de date : toujours jj/mm/aaaa (voir js/dates.js). Le calendrier du navigateur s'ouvre en touchant le champ. */
+input[type="date"].jma { position: relative; }
+input[type="date"].jma::-webkit-datetime-edit { display: none; }
+input[type="date"].jma::before { content: attr(data-jma); flex: 1 1 auto; white-space: nowrap; text-align: start; unicode-bidi: plaintext; }
+input[type="date"].jma.jma-vide::before { opacity: .5; }
+input[type="date"].jma::-webkit-calendar-picker-indicator { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }

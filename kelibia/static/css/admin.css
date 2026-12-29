@@ -336,3 +336,11 @@ body.connexion { display: grid; place-items: center; min-height: 100vh; padding:
 .position-etat { min-height: 20px; margin: 8px 0; font-size: 14px; color: #46586a; }
 .position-etat.ok { color: #1f7a5c; font-weight: 600; } .position-etat.erreur { color: #b3261e; font-weight: 600; }
 .position-google { align-self: end; margin: 0 0 10px; }
+
+/* Champs de date : toujours jj/mm/aaaa (voir js/dates.js). Le calendrier du navigateur s'ouvre en touchant le champ. */
+input[type="date"].jma { position: relative; }
+input[type="date"].jma::-webkit-datetime-edit { display: none; }
+input[type="date"].jma::before { content: attr(data-jma); flex: 1 1 auto; white-space: nowrap; text-align: start; unicode-bidi: plaintext; }
+input[type="date"].jma.jma-vide::before { opacity: .5; }
+input[type="date"].jma::-webkit-calendar-picker-indicator { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
+input[type="date"].jma { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%230b1f33' stroke-width='1.6'><rect x='3' y='5' width='18' height='16' rx='3'/><path d='M3 10h18M8 3v4M16 3v4'/></svg>"); background-repeat: no-repeat; background-position: right 9px center; padding-right: 32px; min-width: 132px; }
