@@ -2,7 +2,7 @@
 {% block titre %}Saisir une réservation{% endblock %}
 {% block contenu %}
 <div class="entete-page"><h1>Saisir une réservation</h1><a class="bouton bouton-ligne" href="{{ url_for('admin_reservations') }}">← Retour</a></div>
-<p><small>Pour une réservation prise par téléphone, au comptoir ou via un autre site. Le total est calculé d'après les tarifs si vous le laissez vide.</small></p>
+<p><small>Pour une réservation prise par téléphone, au comptoir ou via un autre site. Le total est ce que paie le client (prix du propriétaire + frais de service) : il est calculé d'après les tarifs si vous le laissez vide.</small></p>
 {% if erreur %}<p class="flash flash-erreur">{{ erreur }}</p>{% endif %}
 <form method="post" class="formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}">
   <div class="grille-champs">

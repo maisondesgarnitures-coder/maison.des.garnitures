@@ -21,7 +21,7 @@
       <b>{{ r.maison.titre_l(langue) }}</b>
       <p>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }} · {{ r.nuits }} {{ t('nuits') }} · {{ r.voyageurs }} {{ t('voyageur_s') }}</p>
       <p>{{ r.nom }} · {{ r.telephone }}{% if r.message %}<br><em>« {{ r.message }} »</em>{% endif %}</p>
-      <p>{{ t('total_court') }} : <b>{{ prix(r.total) }} {{ t('tnd') }}</b> · {{ t('hote_votre_part') }} : <b>{{ prix(r.total - r.commission_montant) }} {{ t('tnd') }}</b></p>
+      <p>{{ t('hote_votre_part') }} : <b>{{ prix(r.part_proprietaire) }} {{ t('tnd') }}</b> · {{ t('hote_paye_client') }} : {{ prix(r.total) }} {{ t('tnd') }}</p>
     </div>
   </div>
 

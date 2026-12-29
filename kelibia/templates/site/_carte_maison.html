@@ -1,5 +1,5 @@
 {# Carte d'une maison : m = Maison, prix_affiche facultatif, devis facultatif #}
-{% set p = prix_affiche if prix_affiche is defined and prix_affiche else m.prix_base %}
+{% set p = prix_affiche if prix_affiche is defined and prix_affiche else m.prix_public %}
 <article class="carte palette-{{ m.palette }}" data-slug="{{ m.slug }}">
   <a class="carte-image" href="{{ url_for('fiche', slug=m.slug) }}{% if criteres is defined and criteres.arrivee and criteres.depart %}?arrivee={{ criteres.arrivee }}&depart={{ criteres.depart }}&voyageurs={{ criteres.voyageurs or 2 }}{% endif %}">
     <img src="{{ m.image_url() }}" alt="{{ m.titre_l(langue) }}" loading="lazy" width="800" height="560">

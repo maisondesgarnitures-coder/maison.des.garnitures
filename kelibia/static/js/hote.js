@@ -5,15 +5,30 @@
   function $$(s, r) { return Array.prototype.slice.call((r || document).querySelectorAll(s)); }
   function prix(n) { return String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, "\u202f"); }
 
+  /* --- Etape Prix : sous chaque prix saisi, ce que verra le voyageur (frais de service ajoutes) --- */
+  var boitePrix = $("#prix-hote");
+  if (boitePrix) {
+    var frais = parseInt(boitePrix.dataset.frais || "10", 10), gabarit = boitePrix.dataset.texte || "%s", unite = boitePrix.dataset.unite || "";
+    $$(".prix-champ", boitePrix).forEach(function (champ) {
+      var saisie = $("input", champ), note = $(".prix-affiche", champ);
+      if (!saisie || !note) return;
+      function maj() {
+        var v = parseInt(saisie.value, 10);
+        note.hidden = !(v > 0);
+        if (v > 0) note.textContent = gabarit.replace("%s", prix(Math.floor((v * (100 + frais) + 50) / 100)) + " " + unite);
+      }
+      saisie.addEventListener("input", maj); maj();
+    });
+  }
+
   /* --- Simulateur de revenus (page Proprietaires) ----------------------- */
   var sim = $("#simulateur");
   if (sim) {
-    var commission = parseInt(sim.dataset.commission || "12", 10) / 100;
     var nuits = $("#sim-nuits-input"), tarif = $("#sim-prix-input");
     function calcul() {
       $("#sim-nuits").textContent = nuits.value;
       $("#sim-prix").textContent = tarif.value;
-      $("#sim-total").textContent = prix(nuits.value * tarif.value * (1 - commission));
+      $("#sim-total").textContent = prix(nuits.value * tarif.value);
     }
     nuits.addEventListener("input", calcul); tarif.addEventListener("input", calcul); calcul();
   }

@@ -159,7 +159,7 @@ class Parametres(db.Model):
     adresse = db.Column(db.String(200), default="Avenue Habib Bourguiba, Kélibia 8090")
     instagram = db.Column(db.String(120), default="")
     facebook = db.Column(db.String(120), default="")
-    commission = db.Column(db.Integer, default=12)
+    commission = db.Column(db.Integer, default=10)   # frais de service, en % : ajoutes au prix du proprietaire
     acompte_pct = db.Column(db.Integer, default=ACOMPTE_PCT)
     rib = db.Column(db.String(200), default="")
     d17 = db.Column(db.String(60), default="")
@@ -586,6 +586,14 @@ class Maison(db.Model):
         return self.prix_base
 
     @property
+    def prix_public(self):
+        """Le prix « a partir de » montre au client : la nuit, frais de service compris ;
+        a l'annee, le loyer mensuel (il se regle directement au proprietaire)."""
+        if self.annuelle:
+            return self.prix_mois or self.prix_base or 0
+        return prix_client(self.prix_base)
+
+    @property
     def annuelle(self):
         """Loyer mensuel, frais du site regles une fois : location a l'annee ou chambre en colocation."""
         return self.mode_location in ("annee", "coloc")
@@ -679,26 +687,31 @@ class Maison(db.Model):
         return not self.jours_bloques(arrivee, depart)
 
     def devis(self, arrivee, depart, acompte_pct=ACOMPTE_PCT):
-        """Total, acompte, solde, nombre de nuits et detail par nuit."""
+        """Ce que paie le client : total, acompte, solde, nombre de nuits et detail par nuit, frais de service compris.
+        « part_hote » est ce qui revient au proprietaire : la somme des prix qu'il a saisis."""
         nuits = (depart - arrivee).days
         if nuits <= 0:
             return None
+        pct = 0 if self.annuelle else taux_frais()
         detail = []
         j = arrivee
-        total = 0
+        total = part_hote = 0
         while j < depart:
             p = self.prix_du_jour(j)
-            detail.append((j, p))
-            total += p
+            pc = prix_client(p, pct)
+            detail.append((j, pc))
+            total += pc
+            part_hote += p
             j += timedelta(days=1)
         remise_mois = 0
         if nuits >= 28 and self.prix_mois:
-            total_mois = int(round(self.prix_mois * nuits / 30.0))
-            if total_mois < total:
+            hote_mois = int(round(self.prix_mois * nuits / 30.0))
+            total_mois = prix_client(hote_mois, pct)
+            if hote_mois < part_hote and total_mois < total:
                 remise_mois = total - total_mois
-                total = total_mois
+                total, part_hote = total_mois, hote_mois
         acompte = int(round(total * acompte_pct / 100.0))
-        return dict(nuits=nuits, total=total, acompte=acompte, solde=total - acompte,
+        return dict(nuits=nuits, total=total, acompte=acompte, solde=total - acompte, part_hote=part_hote,
                     detail=detail, remise_mois=remise_mois, moyenne=int(round(total / nuits)))
 
 
@@ -769,6 +782,7 @@ class Reservation(db.Model):
     preuve = db.Column(db.String(200), default="")
     confirmee_le = db.Column(db.DateTime, nullable=True)
     commission_pct = db.Column(db.Integer, nullable=True)        # figee a la creation, sinon celle des parametres
+    part_hote = db.Column(db.Integer, nullable=True)             # ce qui revient au proprietaire (ses prix, sans les frais de service)
     versement_montant = db.Column(db.Integer, nullable=True)     # ce qui a ete reverse au proprietaire
     versement_le = db.Column(db.DateTime, nullable=True)
     versement_reference = db.Column(db.String(120), default="")
@@ -866,11 +880,20 @@ class Reservation(db.Model):
 
     @property
     def commission_montant(self):
+        """Ce que le site garde : les frais de service ajoutes au prix du proprietaire.
+        (Anciennes reservations, sans part figee : le pourcentage etait retenu sur le total.)"""
+        if self.part_hote is not None:
+            return max(0, self.total - self.part_hote)
         return int(round(self.total * self.taux_commission / 100.0))
 
     @property
+    def part_proprietaire(self):
+        """Ce que le proprietaire touche en tout pour ce sejour (versement du site + solde regle sur place)."""
+        return self.total - self.commission_montant
+
+    @property
     def du_proprietaire(self):
-        """Encaisse moins la commission. Negatif : le proprietaire, qui a touche le solde sur place, doit la difference."""
+        """Encaisse moins les frais de service. Negatif : le proprietaire, qui a touche le solde sur place, doit la difference."""
         return self.encaisse - self.commission_montant
 
     @property
@@ -1334,7 +1357,7 @@ PHOTOS_CREDITS = [
 def fiche_carte(m):
     """Ce que la vraie carte a besoin de savoir d'une maison."""
     return {"lat": m.lat, "lng": m.lng, "titre": m.titre_l(g.langue), "accroche": m.accroche_l(g.langue),
-            "prix": m.prix_base, "couchages": "%d %s" % (m.couchages, traduire("voyageurs", g.langue).lower()) if m.couchages else "",
+            "prix": m.prix_public, "couchages": "%d %s" % (m.couchages, traduire("voyageurs", g.langue).lower()) if m.couchages else "",
             "plage": m.trajet_court("plage", g.langue) or "", "vedette": bool(m.vedette),
             "image": m.image_url(), "url": url_for("fiche", slug=m.slug)}
 
@@ -1357,6 +1380,25 @@ def prix(valeur):
         return "{:,}".format(int(valeur)).replace(",", "\u202f")
     except (TypeError, ValueError):
         return valeur
+
+
+def taux_frais():
+    """Frais de service du site, en % : ils s'ajoutent au prix du proprietaire pour donner le prix affiche au client."""
+    p = getattr(g, "parametres", None)
+    return p.commission if p is not None and p.commission is not None else 10
+
+
+def prix_client(montant, pct=None):
+    """Le prix que voit le client : celui du proprietaire plus les frais de service, arrondi au dinar.
+    Le proprietaire touche ainsi exactement le prix qu'il a saisi."""
+    pct = taux_frais() if pct is None else pct
+    return (int(montant or 0) * (100 + pct) + 50) // 100
+
+
+def part_hote_depuis(total, pct=None):
+    """L'inverse : dans un total paye par le client, ce qui revient au proprietaire."""
+    pct = taux_frais() if pct is None else pct
+    return int(round(int(total or 0) * 100.0 / (100 + pct)))
 
 
 def equipement(cle, langue=None):
@@ -1530,7 +1572,7 @@ def injecter():
     destinations = destinations_actives()
     return dict(jour_fr=jour_fr, heure_locale=heure_locale, today=date.today().isoformat(), wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
-                t=t, prix=prix, equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
+                t=t, prix=prix, prix_client=prix_client, taux_frais=taux_frais(), equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
@@ -1606,7 +1648,7 @@ def faq_maison(m):
         (traduire("faq_q_personnes", lg) % m.titre_l(lg), traduire("faq_r_personnes", lg) % (m.couchages, m.chambres, m.nb_lits or m.couchages)),
         (traduire("faq_q_plage", lg), reponse_distances(m, lg)),
         (traduire("faq_q_horaires", lg), traduire("faq_r_horaires", lg) % (m.heure_arrivee, m.heure_depart, m.sejour_min)),
-        (traduire("faq_q_prix", lg), traduire("faq_r_prix", lg) % (prix(m.prix_base), prix(m.prix_haute or m.prix_base))),
+        (traduire("faq_q_prix", lg), traduire("faq_r_prix", lg) % (prix(prix_client(m.prix_base)), prix(prix_client(m.prix_haute or m.prix_base)))),
         (traduire("faq_q_paiement", lg), traduire("faq_r_paiement", lg) % p.acompte_pct),
         (traduire("faq_q_annulation", lg), traduire("annulation_gratuite", lg) % p.annulation_jours + "."),
         (traduire("faq_q_animaux", lg), oui if m.regles["animaux"] else non),
@@ -1653,7 +1695,7 @@ def migrer():
                         "paiement_avant": "DATETIME", "paiement_en_ligne_ref": "VARCHAR(120) DEFAULT ''", "paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
                         "preuve": "VARCHAR(200) DEFAULT ''", "confirmee_le": "TIMESTAMP",
-                        "commission_pct": "INTEGER", "versement_montant": "INTEGER", "versement_le": "TIMESTAMP",
+                        "commission_pct": "INTEGER", "part_hote": "INTEGER", "versement_montant": "INTEGER", "versement_le": "TIMESTAMP",
                         "versement_reference": "VARCHAR(120) DEFAULT ''", "versement_note": "TEXT DEFAULT ''"},
     }
     with db.engine.begin() as cnx:
@@ -1760,7 +1802,7 @@ def initialiser():
             devis = m.devis(a, d)
             db.session.add(Reservation(numero=numero_demande(), maison=m, arrivee=a, depart=d, voyageurs=min(4, m.couchages),
                                        nom=nom, telephone=tel, email="", statut=statut,
-                                       total=devis["total"], acompte=devis["acompte"]))
+                                       total=devis["total"], acompte=devis["acompte"], part_hote=devis["part_hote"]))
         # Et une indisponibilite proprietaire
         m = maisons.get("dar-zohra")
         if m:
@@ -1882,7 +1924,7 @@ def rechercher(args):
         maisons = [m for m in maisons if m.reservation_instantanee]
     resultats = []
     for m in maisons:
-        info = dict(maison=m, devis=None, prix_affiche=m.prix_base)
+        info = dict(maison=m, devis=None, prix_affiche=m.prix_public)
         if arrivee and depart:
             if not m.disponible(arrivee, depart):
                 continue
@@ -1932,7 +1974,7 @@ def accueil():
     vitrine = ouvertes[0] if ouvertes else None  # la destination dont la photo fait la banniere
     ouvertes = sorted(ouvertes, key=lambda d: (d.ordre, d.nb_maisons == 0))  # region par region, dans l'ordre de la cote
     return render_template("site/accueil.html", vedettes=vedettes, maisons=toutes, avis=avis, compteurs=compteurs,
-                           ouvertes=ouvertes, vitrine=vitrine, prix_min=min([m.prix_base for m in toutes] or [0]))
+                           ouvertes=ouvertes, vitrine=vitrine, prix_min=min([m.prix_public for m in toutes] or [0]))
 
 
 @app.route("/<cle>")
@@ -1949,7 +1991,7 @@ def destination_page(cle):
     return render_template("site/destination.html", d=d, vedettes=vedettes, maisons=toutes, avis=avis, compteurs=compteurs,
                            adresses=adresses_par_categorie(d), CATEGORIES_ADRESSES=CATEGORIES_ADRESSES,
                            quartiers=d.quartiers, journee=journee, experiences=experiences,
-                           prix_min=min([m.prix_base for m in toutes] or [0]))
+                           prix_min=min([m.prix_public for m in toutes] or [0]))
 
 
 @app.route("/maisons")
@@ -2071,7 +2113,8 @@ def reserver(slug):
                             langue=g.langue, total=devis["total"], acompte=devis["acompte"],
                             paiement_choix="total" if request.form.get("paiement_choix") == "total" and not m.annuelle else "acompte",
                             mode_paiement=request.form.get("mode_paiement") if request.form.get("mode_paiement") in ("d17", "carte") else "virement",
-                            commission_pct=100 if m.annuelle else g.parametres.commission)
+                            commission_pct=100 if m.annuelle else g.parametres.commission,
+                            part_hote=None if m.annuelle else devis["part_hote"])
             db.session.add(r)
             journaliser(r, "creation", "Demande envoyée depuis le site : %s, %d voyageur(s), %d DT, souhaite payer %s par %s." % (
                 "location à l'année" if m.annuelle else "%d nuit(s)" % r.nuits, r.voyageurs, r.total,
@@ -2487,10 +2530,10 @@ def message_hote(r, lg="fr"):
     ou, en reservation instantanee, la reservation ferme et ce qu'il doit faire."""
     if r.statut != "en_attente":
         return traduire("hote_msg_confirmee", lg) % (r.maison.titre_l(lg), r.arrivee.isoformat(), r.depart.isoformat(), r.nuits, r.voyageurs,
-                                                     r.nom, r.telephone, r.total, racine_site() + url_for("admin_calendrier", maison_id=r.maison_id))
+                                                     r.nom, r.telephone, r.part_proprietaire, racine_site() + url_for("admin_calendrier", maison_id=r.maison_id))
     liens = liens_decision(r)
     return traduire("hote_msg_demande", lg) % (r.maison.titre_l(lg), r.arrivee.isoformat(), r.depart.isoformat(), r.nuits, r.voyageurs,
-                                               r.total, liens["accepter"], liens["refuser"])
+                                               r.part_proprietaire, liens["accepter"], liens["refuser"])
 
 
 def demandes_concurrentes(r):
@@ -3807,7 +3850,7 @@ def api_maisons():
     liste = []
     for m in maisons_actives(None).all():
         liste.append(dict(slug=m.slug, titre=m.titre_l(g.langue), accroche=m.accroche_l(g.langue),
-                          x=m.cote_x, y=m.cote_y, prix=m.prix_base, couchages=m.couchages, chambres=m.chambres,
+                          x=m.cote_x, y=m.cote_y, prix=m.prix_public, couchages=m.couchages, chambres=m.chambres,
                           min_plage=m.min_plage, quartier=m.quartier.cle if m.quartier else "",
                           image=m.image_url(), url=url_for("fiche", slug=m.slug), note=m.note_moyenne,
                           ambiances=m.liste_ambiances, vedette=m.vedette))
@@ -3827,11 +3870,13 @@ def api_calendrier(slug):
     jours = []
     j = debut
     while j < fin:
-        jours.append(dict(d=j.isoformat(), p=m.prix_du_jour(j), b=j in bloques or j < date.today(),
-                          h=m.prix_du_jour(j) != m.prix_base))
+        ph = m.prix_du_jour(j)
+        # p : ce que paie le client ; ph : ce que recoit le proprietaire (pour son propre calendrier)
+        jours.append(dict(d=j.isoformat(), p=ph if m.annuelle else prix_client(ph), ph=ph, b=j in bloques or j < date.today(),
+                          h=ph != m.prix_base))
         j += timedelta(days=1)
     return jsonify(dict(jours=jours, sejour_min=m.sejour_min, acompte_pct=g.parametres.acompte_pct,
-                        prix_mois=m.prix_mois))
+                        prix_mois=m.prix_mois if m.annuelle else prix_client(m.prix_mois)))
 
 
 @app.route("/api/maison/<slug>/devis")
@@ -3851,6 +3896,7 @@ def api_devis(slug):
     if devis["nuits"] < m.sejour_min:
         return jsonify(dict(erreur=traduire("sejour_trop_court", g.langue))), 409
     devis.pop("detail")
+    devis.pop("part_hote", None)
     return jsonify(devis)
 
 
@@ -4442,10 +4488,13 @@ def admin_reservation_nouvelle():
         else:
             devis = m.devis(arrivee, depart, g.parametres.acompte_pct)
             total = entier(request.form.get("total"), devis["total"]) or devis["total"]
+            # total saisi a la main : c'est ce que paie le client, la part du proprietaire s'en deduit
+            part_hote = devis["part_hote"] if total == devis["total"] else part_hote_depuis(total)
             r = Reservation(numero=numero_demande(), maison=m, arrivee=arrivee, depart=depart, nom=nom, telephone=tel,
                             email=(request.form.get("email") or "").strip(), voyageurs=entier(request.form.get("voyageurs"), 2),
                             statut=request.form.get("statut") if request.form.get("statut") in STATUTS else "confirmee",
                             total=total, acompte=int(round(total * g.parametres.acompte_pct / 100.0)), commission_pct=g.parametres.commission,
+                            part_hote=part_hote,
                             note_interne=(request.form.get("note_interne") or "").strip(), langue="fr")
             db.session.add(r)
             if r.statut in ("acompte", "terminee"):
@@ -4823,7 +4872,7 @@ def admin_parametres():
                     setattr(p, champ, request.form.get(champ).strip())
             p.paiement_fournisseur = request.form.get("paiement_fournisseur") if request.form.get("paiement_fournisseur") in FOURNISSEURS_PAIEMENT else ""
             p.paiement_test = bool(request.form.get("paiement_test"))
-            p.commission = max(0, min(100, entier(request.form.get("commission"), 12)))
+            p.commission = max(0, min(100, entier(request.form.get("commission"), 10)))
             p.acompte_pct = max(0, min(100, entier(request.form.get("acompte_pct"), 30)))
             p.annulation_jours = max(0, min(90, entier(request.form.get("annulation_jours"), 7)))
             p.delai_paiement_h = max(1, min(240, entier(request.form.get("delai_paiement_h"), 48)))

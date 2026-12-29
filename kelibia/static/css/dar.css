@@ -220,11 +220,10 @@ html.moment-nuit .recherche { background: rgba(22, 36, 58, .9); border-color: rg
 .carte-google { display: inline-flex; align-items: center; gap: 6px; background: #fff; color: #1a73e8; font-size: 13px; font-weight: 700; padding: 8px 13px; border-radius: 999px; border: 1px solid var(--fil); box-shadow: var(--ombre); text-decoration: none; }
 .carte-google:hover { text-decoration: none; background: #eef4fe; }
 .carte-legende-texte { color: var(--encre-3); font-size: 13.5px; margin: 10px 2px 0; }
-.pin-prix { background: var(--papier); color: var(--encre); border: 1.5px solid var(--encre); border-radius: 999px; padding: 4px 9px; font-family: var(--sans); font-weight: 700; font-size: 13px; line-height: 1; white-space: nowrap; width: auto !important; height: auto !important; transform: translate(-50%, -115%); box-shadow: 0 6px 16px -6px rgba(10,22,34,.45); cursor: pointer; transition: transform .15s, background .15s; display: inline-flex; align-items: baseline; gap: 3px; }
+.pin-prix { background: #1565d8; color: #fff; border: 1.5px solid #fff; border-radius: 999px; padding: 4px 9px; font-family: var(--sans); font-weight: 700; font-size: 13px; line-height: 1; white-space: nowrap; width: auto !important; height: auto !important; transform: translate(-50%, -115%); box-shadow: 0 6px 16px -6px rgba(10,22,34,.45); cursor: pointer; transition: transform .15s, background .15s; display: inline-flex; align-items: baseline; gap: 3px; }
 .pin-prix::after { content: ""; position: absolute; left: 50%; bottom: -6px; width: 9px; height: 9px; background: inherit; border: inherit; border-top: 0; border-left: 0; transform: translateX(-50%) rotate(45deg); }
-.pin-prix small { font-size: 10px; font-weight: 600; color: var(--encre-2); }
-.pin-prix.vedette { background: var(--terre); border-color: var(--terre-2); color: #fff; }
-.pin-prix.vedette small { color: #ffe6db; }
+.pin-prix small { font-size: 10px; font-weight: 600; color: #dbe9ff; }
+/* toutes les bulles de prix sont du meme bleu : une maison « coup de coeur » n'a plus une couleur a part */
 .pin-prix:hover, .pin-prix:focus { transform: translate(-50%, -115%) scale(1.08); z-index: 1000 !important; }
 .pin-fort { display: grid; place-items: center; font-size: 22px; color: var(--encre); text-shadow: 0 0 6px #fff, 0 0 2px #fff; }
 .popup-dar .leaflet-popup-content-wrapper { border-radius: 14px; padding: 0; overflow: hidden; box-shadow: var(--ombre); background: var(--papier); color: var(--encre); }
@@ -607,6 +606,11 @@ html[dir="rtl"] .visa { font-size: 12px; letter-spacing: 0; transform: rotate(-8
 .apercu-corps h2 { font-size: 28px; margin: 4px 0 8px; }
 .apercu-accroche { font-family: var(--serif); font-style: italic; font-size: 17px; color: var(--encre-2); margin: 0 0 10px; }
 .apercu-prix { font-size: 16px; margin: 0 0 10px; } .apercu-prix b { font-family: var(--serif); font-size: 24px; }
+/* le prix du proprietaire et, a cote, celui que voit le voyageur (frais de service ajoutes) */
+.prix-explication { background: var(--mer-pale); border-radius: var(--rayon-petit); padding: 12px 14px; margin: 0 0 16px; font-size: 15px; line-height: 1.5; color: var(--encre); }
+.prix-affiche { display: block; margin-top: 6px; font-size: 13px; font-weight: 600; color: var(--mer-2); }
+.apercu-pour-vous { color: var(--encre-3); font-size: 14px; }
+.apercu-affiche { margin: -4px 0 10px; font-size: 14px; font-weight: 600; color: var(--mer-2); }
 .apercu-equip { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 10px; } .apercu-equip .etiquette { font-size: 12px; }
 .apercu-meta { color: var(--encre-3); font-size: 14px; margin: 0; }
 .verif-manques { margin-top: 20px; background: #fbe4dc; border-radius: var(--rayon-petit); padding: 14px 18px; color: #8a2f17; }

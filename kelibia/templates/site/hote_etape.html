@@ -236,10 +236,11 @@
       {% for code, nom in LANGUES_HOTE.items() %}<label class="choix choix-ligne"><input type="checkbox" name="langues" value="{{ code }}" {% if code in m.liste_langues %}checked{% endif %}><b>{{ nom }}</b></label>{% endfor %}
     </div>
     {% elif etape == 'prix' %}
-    <div class="formulaire">
-      <label class="champ prix-champ"><span>{{ t('hote_prix_base') }} *</span><div class="avec-unite"><input type="number" name="prix_base" min="1" max="100000" required value="{{ m.prix_base or '' }}"><em>{{ t('tnd') }}</em></div></label>
-      <label class="champ prix-champ"><span>{{ t('hote_prix_haute') }}</span><div class="avec-unite"><input type="number" name="prix_haute" min="0" max="100000" value="{{ m.prix_haute or '' }}"><em>{{ t('tnd') }}</em></div></label>
-      <label class="champ prix-champ"><span>{{ t('hote_prix_mois') }}</span><div class="avec-unite"><input type="number" name="prix_mois" min="0" max="1000000" value="{{ m.prix_mois or '' }}"><em>{{ t('tnd') }}</em></div></label>
+    <p class="prix-explication">{{ t('hote_prix_explication') | format(parametres.commission) }}</p>
+    <div class="formulaire" id="prix-hote" data-frais="{{ parametres.commission }}" data-texte="{{ t('hote_prix_affiche') }}" data-unite="{{ t('tnd') }}">
+      <label class="champ prix-champ"><span>{{ t('hote_prix_base') }} *</span><div class="avec-unite"><input type="number" name="prix_base" min="1" max="100000" required value="{{ m.prix_base or '' }}"><em>{{ t('tnd') }}</em></div><small class="prix-affiche" hidden></small></label>
+      <label class="champ prix-champ"><span>{{ t('hote_prix_haute') }}</span><div class="avec-unite"><input type="number" name="prix_haute" min="0" max="100000" value="{{ m.prix_haute or '' }}"><em>{{ t('tnd') }}</em></div><small class="prix-affiche" hidden></small></label>
+      <label class="champ prix-champ"><span>{{ t('hote_prix_mois') }}</span><div class="avec-unite"><input type="number" name="prix_mois" min="0" max="1000000" value="{{ m.prix_mois or '' }}"><em>{{ t('tnd') }}</em></div><small class="prix-affiche" hidden></small></label>
       <label class="champ"><span>{{ t('hote_sejour_min') }}</span><input type="number" name="sejour_min" min="1" max="60" value="{{ m.sejour_min }}"></label>
       <label class="champ"><span>{{ t('hote_arrivee_h') }}</span><input type="time" name="heure_arrivee" value="{{ m.heure_arrivee }}"></label>
       <label class="champ"><span>{{ t('hote_depart_h') }}</span><input type="time" name="heure_depart" value="{{ m.heure_depart }}"></label>
@@ -277,7 +278,8 @@
         <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.destination %} · {{ m.destination.nom_l(langue) }}{% endif %}{% if m.quartier %} · {{ m.quartier.nom_l(langue) }}{% endif %} · {{ m.couchages }} {{ t('voyageurs') | lower }} · {{ m.chambres }} {{ t('chambres') | lower }}</p>
         <h2>{{ m.titre_l(langue) }}</h2>
         <p class="apercu-accroche">{{ m.accroche_l(langue) }}</p>
-        <p class="apercu-prix"><b>{{ prix(m.prix_base) }} {{ t('tnd') }}</b> / {{ t('nuit') }}{% if m.prix_haute and m.prix_haute != m.prix_base %} · {{ prix(m.prix_haute) }} {{ t('tnd') }} (07–08){% endif %}</p>
+        {% if m.annuelle %}<p class="apercu-prix"><b>{{ prix(m.prix_mois or m.prix_base) }} {{ t('tnd') }}</b> {{ t('par_mois') }}</p>{% else %}<p class="apercu-prix"><b>{{ prix(m.prix_base) }} {{ t('tnd') }}</b> / {{ t('nuit') }}{% if m.prix_haute and m.prix_haute != m.prix_base %} · {{ prix(m.prix_haute) }} {{ t('tnd') }} (07–08){% endif %} <span class="apercu-pour-vous">{{ t('hote_pour_vous') }}</span></p>
+        <p class="apercu-affiche">{{ t('hote_prix_affiche') | replace('%s', prix(prix_client(m.prix_base)) ~ ' ' ~ t('tnd') ~ (' · ' ~ prix(prix_client(m.prix_haute)) ~ ' ' ~ t('tnd') ~ ' (07–08)' if m.prix_haute and m.prix_haute != m.prix_base else '')) }}</p>{% endif %}
         <p class="apercu-equip">{% for cle in m.liste_equipements %}<span class="etiquette">{{ equipement(cle) }}</span>{% endfor %}</p>
         <p class="apercu-meta">{{ m.photos | length }} {{ t('hote_photos_n') }} · <a href="{{ url_for('fiche', slug=m.slug) }}" target="_blank">{{ t('hote_voir_fiche') }} ↗</a></p>
       </div>

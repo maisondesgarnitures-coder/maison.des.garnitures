@@ -36,7 +36,7 @@
         bloc.innerHTML = "<h4>" + mois[premier.getMonth()] + " " + premier.getFullYear() + "</h4><div class='jours'>" + ["L", "M", "M", "J", "V", "S", "D"].map(function (x) { return "<span class='ent'>" + x + "</span>"; }).join("") + "</div>";
         var grille = bloc.querySelector(".jours"), decal = (premier.getDay() + 6) % 7;
         for (var i = 0; i < decal; i++) { var v = document.createElement("span"); v.className = "jour vide"; grille.appendChild(v); }
-        liste.forEach(function (j) { var el = document.createElement("span"); el.className = "jour" + (j.b ? " bloque" : "") + (j.h && !j.b ? " haute" : ""); el.title = j.d; el.innerHTML = parseInt(j.d.slice(8), 10) + "<small>" + j.p + "</small>"; grille.appendChild(el); });
+        liste.forEach(function (j) { var el = document.createElement("span"); el.className = "jour" + (j.b ? " bloque" : "") + (j.h && !j.b ? " haute" : ""); el.title = j.d; el.innerHTML = parseInt(j.d.slice(8), 10) + "<small>" + (j.ph != null ? j.ph : j.p) + "</small>"; grille.appendChild(el); });
         cal.appendChild(bloc);
       });
     });

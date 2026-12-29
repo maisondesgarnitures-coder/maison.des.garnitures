@@ -8,10 +8,10 @@
 <div class="deux-colonnes">
   <section class="panneau">
     <h2>Tarifs spéciaux</h2>
-    <p><small>Prix par nuit sur une période : il remplace le prix de base et celui de la haute saison. Du début à la fin incluse.</small></p>
+    <p><small>Prix par nuit sur une période : il remplace le prix de base et celui de la haute saison. Du début à la fin incluse. Comme les autres prix, c'est ce que reçoit le propriétaire : le client voit {{ parametres.commission }} % de plus.</small></p>
     <form method="post" class="ligne-form"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="tarif">
       <label>Du<input type="date" name="debut" required></label><label>Au<input type="date" name="fin" required></label><label>Prix DT<input type="number" name="prix" min="0" required></label><label>Libellé<input name="libelle" placeholder="Aïd, Nouvel An…"></label><button class="bouton">Ajouter</button></form>
-    {% if tarifs %}<table><tbody>{% for t_ in tarifs %}<tr><td>{{ t_.debut.strftime('%d/%m/%Y') }} → {{ t_.fin.strftime('%d/%m/%Y') }}</td><td><b>{{ t_.prix }} DT</b></td><td>{{ t_.libelle }}</td><td><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="supprimer_tarif"><input type="hidden" name="id" value="{{ t_.id }}"><button class="bouton bouton-petit bouton-danger">×</button></form></td></tr>{% endfor %}</tbody></table>{% endif %}
+    {% if tarifs %}<table><tbody>{% for t_ in tarifs %}<tr><td>{{ t_.debut.strftime('%d/%m/%Y') }} → {{ t_.fin.strftime('%d/%m/%Y') }}</td><td><b>{{ t_.prix }} DT</b>{% if not m.annuelle %} <small>(client : {{ prix_client(t_.prix) }})</small>{% endif %}</td><td>{{ t_.libelle }}</td><td><form method="post"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="supprimer_tarif"><input type="hidden" name="id" value="{{ t_.id }}"><button class="bouton bouton-petit bouton-danger">×</button></form></td></tr>{% endfor %}</tbody></table>{% endif %}
   </section>
   <section class="panneau">
     <h2>Dates bloquées</h2>
