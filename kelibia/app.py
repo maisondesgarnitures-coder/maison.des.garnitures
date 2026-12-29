@@ -1161,6 +1161,17 @@ def lien_whatsapp(numero, texte):
 KAPSO_URL = os.environ.get("KAPSO_URL", "https://api.kapso.ai/meta/whatsapp/v24.0").rstrip("/")
 MODELE_WA_DEMANDE = "ikrilidar_demande_reservation"
 MODELE_WA_CONFIRMEE = "ikrilidar_reservation_confirmee"
+MODELE_WA_CLIENT_ACCEPTEE = "ikrilidar_client_acceptee"          # demande acceptee : montant a regler, delai, bouton vers le suivi
+MODELE_WA_CLIENT_PAIEMENT = "ikrilidar_client_paiement_recu"     # paiement recu : reservation ferme
+MODELE_WA_CLIENT_NON_RETENUE = "ikrilidar_client_non_retenue"    # refusee, expiree, annulee : avec le motif
+MOTIFS_WA_CLIENT = {
+    "dates_prises": "ces dates viennent d'être réservées par un autre client",
+    "expiree": "le propriétaire n'a pas répondu dans le délai, vous n'avez rien à payer",
+    "delai_paiement": "le paiement n'a pas été reçu dans le délai, les dates sont libérées",
+    "annulee_hote": "le propriétaire a dû annuler, tout paiement déjà fait vous est remboursé",
+    "refusee": "le propriétaire n'est pas disponible à ces dates, vous n'avez rien à payer",
+    "annulee": "la réservation a été annulée",
+}
 LANGUE_MODELES_WA = "fr"
 
 
@@ -1244,6 +1255,35 @@ def prevenir_hote_whatsapp(r):
             normaliser_telephone(numero), ", avec les boutons Accepter et Refuser" if r.statut == "en_attente" else ""), acteur="automatique")
     else:
         journaliser(r, "whatsapp", "Message WhatsApp automatique au propriétaire non parti : %s. Prévenez-le avec le bouton WhatsApp de cette page." % detail,
+                    acteur="automatique")
+    db.session.commit()
+    return ok
+
+
+def prevenir_client_whatsapp(r, motif=""):
+    """Le client a donne son numero en reservant : il recoit tout seul, sur WhatsApp, la reponse a sa demande
+    (acceptee avec le montant et le delai, paiement recu, ou non retenue avec le motif)."""
+    p = g.parametres
+    if not whatsapp_auto_actif(p) or not r.telephone:
+        return None
+    champs = [("client", r.nom), ("numero", r.numero), ("maison", r.maison.titre), ("arrivee", jour_court(r.arrivee)), ("depart", jour_court(r.depart))]
+    if r.statut == "confirmee":
+        quoi = "demande acceptée, montant à régler et délai"
+        ok, detail = envoyer_modele_whatsapp(r.telephone, MODELE_WA_CLIENT_ACCEPTEE,
+                                             champs + [("montant", r.a_payer), ("limite", heure_tunis(r.limite_paiement()))], boutons=[r.numero], p=p)
+    elif r.statut == "acompte":
+        quoi = "paiement reçu, réservation ferme"
+        ok, detail = envoyer_modele_whatsapp(r.telephone, MODELE_WA_CLIENT_PAIEMENT, champs + [("solde", r.solde_arrivee)], boutons=[r.numero], p=p)
+    elif r.statut in STATUTS_ANNULES:
+        quoi = "demande non retenue"
+        texte_motif = MOTIFS_WA_CLIENT.get(motif) or MOTIFS_WA_CLIENT.get(r.statut) or MOTIFS_WA_CLIENT["annulee"]
+        ok, detail = envoyer_modele_whatsapp(r.telephone, MODELE_WA_CLIENT_NON_RETENUE, champs + [("motif", texte_motif)], p=p)
+    else:
+        return None
+    if ok:
+        journaliser(r, "whatsapp", "Message WhatsApp envoyé automatiquement au client (%s) : %s." % (normaliser_telephone(r.telephone), quoi), acteur="automatique")
+    else:
+        journaliser(r, "whatsapp", "Message WhatsApp automatique au client non parti (%s) : %s. Prévenez-le avec le bouton WhatsApp de cette page." % (quoi, detail),
                     acteur="automatique")
     db.session.commit()
     return ok
@@ -4515,7 +4555,12 @@ def admin_reservations():
 
 
 def prevenir_client(r, motif=""):
-    """Un e-mail au client a chaque etape, avec le lien de suivi (comme les grandes plateformes)."""
+    """Un message WhatsApp et, s'il a laisse une adresse, un e-mail au client a chaque etape, avec le lien de suivi."""
+    try:
+        prevenir_client_whatsapp(r, motif)
+    except Exception:   # un message qui ne part pas ne doit jamais bloquer une reponse ou un paiement
+        db.session.rollback()
+        app.logger.exception("WhatsApp automatique au client : erreur inattendue pour %s", r.numero)
     if not r.email:
         return
     lg = r.langue if r.langue in LANGUES else "fr"
@@ -5062,7 +5107,7 @@ def admin_parametres():
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))
     return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site(), FOURNISSEURS_CONNEXION=FOURNISSEURS_CONNEXION,
-                           whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE))
+                           whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE, MODELE_WA_CLIENT_ACCEPTEE, MODELE_WA_CLIENT_PAIEMENT, MODELE_WA_CLIENT_NON_RETENUE))
 
 
 def cle_proprietaire(m):
