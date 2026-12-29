@@ -3721,6 +3721,12 @@ def hors_ligne():
     return render_template("site/hors_ligne.html")
 
 
+@app.route("/favicon.ico")
+def favicon():
+    # Google et les navigateurs demandent cette adresse d'office : sans elle, le site sort avec une icone vide dans les resultats.
+    return send_from_directory(os.path.join(app.static_folder, "img"), "favicon.ico", mimetype="image/x-icon", max_age=86400)
+
+
 @app.route("/robots.txt")
 def robots():
     return Response("User-agent: *\nDisallow: /admin\nSitemap: %s/sitemap.xml\n" % racine_site(), mimetype="text/plain")

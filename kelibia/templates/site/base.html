@@ -8,9 +8,14 @@
   <meta name="google-site-verification" content="ZCLqAJ-2RqS-4Kjq_a7Lac4V5Ue4G1ITCOoHl32bHVg">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/polices.css') }}">
   <link rel="stylesheet" href="{{ url_for('static', filename='css/dar.css') }}">
-  <link rel="icon" href="{{ url_for('static', filename='img/favicon.svg') }}" type="image/svg+xml">
+  {#- Adresses fixes, sans numero de version : Google demande une icone dont l'adresse ne change pas. -#}
+  <link rel="icon" href="/favicon.ico" sizes="48x48">
+  <link rel="icon" type="image/png" sizes="96x96" href="/static/img/favicon-96.png">
+  <link rel="icon" type="image/png" sizes="144x144" href="/static/img/favicon-144.png">
+  <link rel="icon" href="/static/img/favicon.svg" type="image/svg+xml">
   <link rel="canonical" href="{{ racine_site() }}{{ request.path }}">
-  <link rel="manifest" href="{{ url_for('manifest_app') }}">
+  {% if request.path == '/' %}<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"WebSite","name":{{ parametres.nom_site | tojson }},"alternateName":["ikrilidar.com","Ikri Li Dar"],"url":"{{ racine_site() }}/"},{"@type":"Organization","name":{{ parametres.nom_site | tojson }},"url":"{{ racine_site() }}/","logo":"{{ racine_site() }}/static/img/app/icone-512.png"}]}</script>
+  {% endif %}  <link rel="manifest" href="{{ url_for('manifest_app') }}">
   <link rel="apple-touch-icon" href="{{ url_for('static', filename='img/app/apple-touch-icon.png') }}">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="mobile-web-app-capable" content="yes">
