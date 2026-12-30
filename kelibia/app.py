@@ -416,6 +416,11 @@ class Maison(db.Model):
     # le site percoit une seule fois des frais egaux a une part du loyer mensuel, voir Parametres.frais_annee_pct)
     mode_location = db.Column(db.String(10), default="nuit")
     meuble = db.Column(db.Boolean, default=True)   # location a l'annee : meublee ou non
+    # Location au mois ou a l'annee : le locataire veut savoir s'il entre chez lui sans passer chez le proprietaire,
+    # et s'il a ses propres compteurs d'electricite (STEG) et d'eau (SONEDE). None : pas encore indique.
+    entree_independante = db.Column(db.Boolean, nullable=True)
+    steg_independant = db.Column(db.Boolean, nullable=True)
+    sonede_independant = db.Column(db.Boolean, nullable=True)
     # Colocation (mode "coloc") : des chambres louees separement dans le meme logement, loyer mensuel par chambre
     coloc_places = db.Column(db.Integer, default=1)          # nombre de chambres / places proposees
     coloc_profil = db.Column(db.String(10), default="mixte")  # mixte | femmes | hommes
@@ -1984,7 +1989,7 @@ def migrer():
     manquantes = {
         "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''", "facebook_id": "VARCHAR(40) DEFAULT ''", "google_id": "VARCHAR(40) DEFAULT ''",
                         "reinit_demandee_le": "TIMESTAMP"},
-        "maison": {"etage": "INTEGER", "type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
+        "maison": {"etage": "INTEGER", "entree_independante": "BOOLEAN", "steg_independant": "BOOLEAN", "sonede_independant": "BOOLEAN", "type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
                    "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
                    "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "details_json": "TEXT DEFAULT '{}'",
                    "dispo_debut": "DATE", "dispo_fin": "DATE", "saison_debut": "VARCHAR(5) DEFAULT ''", "saison_fin": "VARCHAR(5) DEFAULT ''",
@@ -3497,6 +3502,14 @@ def quartier_le_plus_proche(zone, lat, lng, max_km=4.0):
     return meilleur
 
 
+INDEPENDANCES = ("entree_independante", "steg_independant", "sonede_independant")
+
+
+def lire_oui_non(valeur):
+    """« 1 » : oui, « 0 » : non, autre chose : pas indique."""
+    return True if valeur == "1" else (False if valeur == "0" else None)
+
+
 def manques_annonce(m):
     """Ce qui empeche encore d'envoyer l'annonce a la validation : liste de cles de traduction."""
     manques = []
@@ -3512,13 +3525,15 @@ def manques_annonce(m):
         manques.append("hote_manque_prix")
     if m.type_logement in TYPES_ETAGE_OBLIGATOIRE and m.etage is None:
         manques.append("hote_manque_etage")
+    if m.mode_location == "annee" and any(getattr(m, champ) is None for champ in INDEPENDANCES):
+        manques.append("hote_manque_independance")
     return manques
 
 
 def etape_suivante_incomplete(m):
     """La premiere etape ou il manque quelque chose, pour le bouton « Continuer »."""
     manques = set(manques_annonce(m))
-    ordre = [("type", {"hote_manque_titre", "hote_manque_lieu"}),
+    ordre = [("type", {"hote_manque_titre", "hote_manque_lieu", "hote_manque_independance"}),
              ("equipements", {"hote_manque_etage"}),
              ("photos", {"hote_manque_photos"}), ("texte", {"hote_manque_description"}), ("prix", {"hote_manque_prix"})]
     for etape, cles in ordre:
@@ -3902,6 +3917,10 @@ def hote_etape(maison_id, etape):
             if f.get("mode_location") in MODES_LOCATION:
                 m.mode_location = f.get("mode_location")
             m.meuble = f.get("meuble") != "0" if m.annuelle else True
+            if m.annuelle:
+                for champ in INDEPENDANCES:
+                    if champ in f:
+                        setattr(m, champ, lire_oui_non(f.get(champ)))
             if m.colocation:
                 m.coloc_places = max(1, min(20, entier(f.get("coloc_places"), 1)))
                 m.coloc_profil = f.get("coloc_profil") if f.get("coloc_profil") in PROFILS_COLOC else "mixte"
@@ -4525,6 +4544,9 @@ def admin_maison_form(maison_id=None):
         if f.get("mode_location") in MODES_LOCATION:
             m.mode_location = f.get("mode_location")
         m.meuble = f.get("meuble") != "0"
+        for champ in INDEPENDANCES:
+            if champ in f:
+                setattr(m, champ, lire_oui_non(f.get(champ)))
         m.coloc_places = max(1, min(20, entier(f.get("coloc_places"), m.coloc_places or 1)))
         m.coloc_profil = f.get("coloc_profil") if f.get("coloc_profil") in PROFILS_COLOC else (m.coloc_profil or "mixte")
         m.coloc_charges = f.get("coloc_charges") != "0"

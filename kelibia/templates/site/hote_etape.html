@@ -43,6 +43,20 @@
         <label class="choix choix-ligne"><input type="radio" name="meuble" value="1" {% if m.meuble %}checked{% endif %}><b>{{ t('meuble') }}</b></label>
         <label class="choix choix-ligne"><input type="radio" name="meuble" value="0" {% if not m.meuble %}checked{% endif %}><b>{{ t('non_meuble') }}</b></label>
       </div>
+      {# Location au mois ou a l'annee : entree et compteurs. Obligatoire a l'annee, facultatif en colocation. #}
+      <div id="bloc-independance">
+        <h2 class="sous-titre">{{ t('indep_titre') }}</h2>
+        <p class="aide">{{ t('indep_aide') }}</p>
+        {% for champ, question, oui, non in [('entree_independante', 'indep_entree_q', 'indep_entree_oui', 'indep_entree_non'), ('steg_independant', 'indep_steg_q', 'indep_compteur_oui', 'indep_compteur_non'), ('sonede_independant', 'indep_sonede_q', 'indep_compteur_oui', 'indep_compteur_non')] %}
+        <fieldset class="question-oui-non">
+          <legend>{{ t(question) }}</legend>
+          <div class="choix-grille">
+            <label class="choix choix-ligne"><input type="radio" name="{{ champ }}" value="1" data-requis-annee {% if m[champ] is sameas true %}checked{% endif %} {% if m.mode_location == 'annee' %}required{% endif %}><b>{{ t(oui) }}</b></label>
+            <label class="choix choix-ligne"><input type="radio" name="{{ champ }}" value="0" data-requis-annee {% if m[champ] is sameas false %}checked{% endif %}><b>{{ t(non) }}</b></label>
+          </div>
+        </fieldset>
+        {% endfor %}
+      </div>
     </div>
     <h2 class="sous-titre">{{ t('type_logement') }}</h2>
     <div class="choix-grille">

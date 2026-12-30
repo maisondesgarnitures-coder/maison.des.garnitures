@@ -309,6 +309,9 @@
     var coloc = document.querySelector("input[data-mode='coloc']"), annee = document.querySelector("input[data-mode='annee']");
     var estColoc = !!(coloc && coloc.checked);
     bloc.hidden = !(estColoc || (annee && annee.checked));
+    // entree et compteurs : la reponse est demandee pour une location a l'annee seulement
+    var requis = !!(annee && annee.checked), vus = {};
+    bloc.querySelectorAll("input[data-requis-annee]").forEach(function (i) { i.required = requis && !vus[i.name]; vus[i.name] = true; });
     if (blocColoc) blocColoc.hidden = !estColoc;
   }
   radios.forEach(function (r) { r.addEventListener("change", majBlocs); });

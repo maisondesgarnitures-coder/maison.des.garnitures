@@ -177,6 +177,9 @@
         <ul class="regles">
           {% if m.colocation %}
           <li>{{ t('mode_coloc') }} <b>{{ t('meuble') if m.meuble else t('non_meuble') }}</b></li>
+          {% if m.entree_independante is not none %}<li>{{ t('indep_entree') }} <b>{{ t('indep_entree_v_oui') if m.entree_independante else t('indep_entree_v_non') }}</b></li>{% endif %}
+          {% if m.steg_independant is not none %}<li>{{ t('indep_steg') }} <b>{{ t('indep_compteur_v_oui') if m.steg_independant else t('indep_compteur_v_non') }}</b></li>{% endif %}
+          {% if m.sonede_independant is not none %}<li>{{ t('indep_sonede') }} <b>{{ t('indep_compteur_v_oui') if m.sonede_independant else t('indep_compteur_v_non') }}</b></li>{% endif %}
           <li>{{ t('coloc_places') }} <b>{{ m.coloc_places or 1 }} · {{ t('coloc_restantes') | format(m.places_restantes) }}</b></li>
           <li>{{ t('coloc_profil') }} <b>{{ t('profil_' + (m.coloc_profil or 'mixte')) }}</b></li>
           <li>{{ t('loyer_mensuel') }} <b>{{ t('charges_incluses') if m.coloc_charges else t('charges_non_incluses') }}</b></li>
@@ -184,6 +187,9 @@
           <li>{{ t('frais_service') }} <b>{{ parametres.frais_annee_pct }} % {{ t('loyer_mensuel') | lower }}</b></li>
           {% elif m.annuelle %}
           <li>{{ t('mode_annee') }} <b>{{ t('meuble') if m.meuble else t('non_meuble') }}</b></li>
+          {% if m.entree_independante is not none %}<li>{{ t('indep_entree') }} <b>{{ t('indep_entree_v_oui') if m.entree_independante else t('indep_entree_v_non') }}</b></li>{% endif %}
+          {% if m.steg_independant is not none %}<li>{{ t('indep_steg') }} <b>{{ t('indep_compteur_v_oui') if m.steg_independant else t('indep_compteur_v_non') }}</b></li>{% endif %}
+          {% if m.sonede_independant is not none %}<li>{{ t('indep_sonede') }} <b>{{ t('indep_compteur_v_oui') if m.sonede_independant else t('indep_compteur_v_non') }}</b></li>{% endif %}
           {% if m.dispo_debut and m.dispo_debut > aujourd_hui %}<li>{{ t('hote_dispo_annee') }} <b>{{ date_l(m.dispo_debut, true) }}</b></li>{% endif %}
           <li>{{ t('frais_service') }} <b>{{ parametres.frais_annee_pct }} % {{ t('loyer_mensuel') | lower }}</b></li>
           {% else %}
