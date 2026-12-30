@@ -174,6 +174,6 @@
 
 <section class="section bandeau-proprio">
   <div><h2 class="section-titre">{{ t('proprio_titre') }}</h2><p class="section-texte">{{ t('proprio_intro') }} {{ t('proprio_commission') }}.</p></div>
-  <a class="bouton bouton-plein" href="{{ url_for('hote_nouvelle_annonce') if utilisateur else url_for('proprietaires') ~ '#inscription' }}">{{ t('hote_commencer') }} →</a>
+  <a class="bouton bouton-plein bouton-souple" href="{{ url_for('hote_nouvelle_annonce') if utilisateur else url_for('proprietaires') ~ '#inscription' }}">{{ t('hote_commencer') if utilisateur else t('hote_creer_commencer') }} →</a>
 </section>
 {% endblock %}

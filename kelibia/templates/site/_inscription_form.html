@@ -9,7 +9,7 @@
   <label class="champ"><span>{{ t('whatsapp_num') }} *</span>{% with nom='telephone', valeur=form.get('telephone', ''), requis=True %}{% include 'site/_champ_tel.html' %}{% endwith %}</label>
   <label class="champ"><span>{{ t('email') }}</span><input type="email" name="email" maxlength="120" value="{{ form.get('email', '') }}" autocomplete="email"><small>{{ t('hote_email_facultatif') }}</small></label>
   <label class="champ champ-large"><span>{{ t('mot_de_passe') }} *</span><input type="password" name="mot_de_passe" required minlength="8" autocomplete="new-password"><small>{{ t('mot_de_passe_aide') }}</small></label>
-  <button class="bouton bouton-plein bouton-large champ-large" type="submit">{{ t('hote_commencer') }} →</button>
+  <button class="bouton bouton-plein bouton-large bouton-souple champ-large" type="submit">{{ t('hote_creer_commencer') }} →</button>
   <p class="acces-autre champ-large">{{ t('deja_compte') }} <a href="{{ url_for('hote_connexion') }}">{{ t('se_connecter') }}</a></p>
   <p class="acces-autre acces-legal champ-large"><a href="{{ url_for('confidentialite') }}">{{ t('confidentialite') }}</a></p>
 </form>

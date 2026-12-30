@@ -1225,3 +1225,5 @@ form.envoi-en-cours button[type="submit"], form.envoi-en-cours button:not([type]
 /* Page des proprietaires : le compte se cree sur la page meme, sous « Comment ca marche » */
 .proprio-inscription { border-top: 1px solid var(--fil); margin-top: 18px; padding-top: clamp(28px, 4vw, 48px); scroll-margin-top: 96px; }
 .proprio-inscription .formulaire-acces { background: var(--papier); border: 1px solid var(--fil); border-radius: 18px; padding: clamp(16px, 3vw, 26px); }
+/* Un bouton au libelle long passe sur deux lignes plutot que de deborder de l'ecran */
+.bouton-souple { white-space: normal; text-align: center; line-height: 1.25; max-width: 100%; }

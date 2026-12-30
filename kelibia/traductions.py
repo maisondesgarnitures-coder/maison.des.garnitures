@@ -366,6 +366,8 @@ TEXTES = {
     "hote_devenir": ('Mettre ma maison en ligne', 'أعرض بيتي', 'List my house'),
     "hote_accroche": ("Vous avez une maison dans l'une de nos destinations ? Créez votre annonce vous-même, en 10 minutes, depuis votre téléphone.", 'لديك بيت في إحدى وجهاتنا؟ أنشئ إعلانك بنفسك في 10 دقائق من هاتفك.', 'Own a house in one of our destinations? Create your listing yourself, in 10 minutes, from your phone.'),
     "hote_commencer": ("Commencer mon annonce", "ابدأ إعلاني", "Start my listing"),
+    # le visiteur n'a pas encore de compte : le bouton dit d'abord qu'on s'inscrit
+    "hote_creer_commencer": ("Créer mon compte et commencer mon annonce", "أنشئ حسابي وابدأ إعلاني", "Create my account and start my listing"),
     "hote_deja": ("Déjà hôte ? Se connecter", "مضيف بالفعل؟ تسجيل الدخول", "Already a host? Sign in"),
     "hote_estimer": ("Estimez vos revenus", "قدّر مداخيلك", "Estimate your earnings"),
     "hote_estimer_texte": ("Ce que vous pourriez gagner en louant cet été : votre prix vous revient en entier.",

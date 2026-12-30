@@ -8,7 +8,7 @@
     <h1>{{ t('hote_devenir') }}</h1>
     <p class="hote-hero-texte">{{ t('hote_accroche') }}</p>
     <div class="hote-hero-boutons">
-      <a class="bouton bouton-plein bouton-large" href="{{ '#inscription' if not utilisateur else url_for('hote_nouvelle_annonce') }}">{{ t('hote_commencer') }} →</a>
+      <a class="bouton bouton-plein bouton-large bouton-souple" href="{{ '#inscription' if not utilisateur else url_for('hote_nouvelle_annonce') }}">{{ t('hote_commencer') if utilisateur else t('hote_creer_commencer') }} →</a>
       {% if not utilisateur %}<a class="hote-hero-lien" href="{{ url_for('hote_connexion') }}">{{ t('hote_deja') }}</a>{% else %}<a class="hote-hero-lien" href="{{ url_for('hote_espace') }}">{{ t('hote_connexion') }} →</a>{% endif %}
     </div>
   </div>
