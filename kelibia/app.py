@@ -1642,6 +1642,7 @@ def fiche_carte(m):
     return {"lat": m.lat, "lng": m.lng, "titre": m.titre_l(g.langue), "accroche": m.accroche_l(g.langue),
             "prix": m.prix_public, "couchages": "%d %s" % (m.couchages, traduire("voyageurs", g.langue).lower()) if m.couchages else "",
             "plage": m.trajet_court("plage", g.langue) or "", "vedette": bool(m.vedette),
+            "mois": traduire("par_mois", g.langue) if m.annuelle else "",
             "image": m.image_url(), "url": url_for("fiche", slug=m.slug)}
 
 
@@ -2185,6 +2186,15 @@ def maisons_actives(mode="nuit"):
     return requete
 
 
+def maisons_a_montrer(destination=None):
+    """Toutes les annonces en ligne, vacances, a l'annee et colocation confondues, pour la selection et la carte des
+    pages d'accueil : une maison validee se voit partout. Celles deja louees a l'annee n'y figurent plus."""
+    requete = maisons_actives(None)
+    if destination is not None:
+        requete = requete.filter(Maison.destination_id == destination.id)
+    return [m for m in requete.all() if not (m.annuelle and m.louee)]
+
+
 def destinations_actives():
     return Destination.query.filter_by(active=True).order_by(Destination.ordre).all()
 
@@ -2303,7 +2313,7 @@ def accueil():
     """L'accueil national : les destinations, puis une selection de maisons de toute la cote."""
     toutes = maisons_actives().all()
     # les coups de coeur d'abord, puis les maisons les plus recentes : une annonce qui vient d'etre publiee se voit tout de suite
-    vedettes = sorted(toutes, key=lambda m: (not m.vedette, -(m.cree_le or datetime.min).timestamp()))[:8]
+    vedettes = sorted(maisons_a_montrer(), key=lambda m: (not m.vedette, -(m.cree_le or datetime.min).timestamp()))[:8]
     avis = (Avis.query.join(Maison).filter(Avis.approuve.is_(True), Maison.actif.is_(True))
             .order_by(Avis.note.desc(), Avis.cree_le.desc()).limit(6).all())
     compteurs = {a: sum(1 for m in toutes if a in m.liste_ambiances) for a in donnees.AMBIANCES}
@@ -2319,13 +2329,14 @@ def destination_page(cle):
     """La page d'une destination : la banniere, l'ete ici, ses maisons, sa carte, ses quartiers, son passeport."""
     d = destination_ou_404(cle)
     toutes = [m for m in maisons_actives().filter(Maison.destination_id == d.id).all()]
-    vedettes = sorted(toutes, key=lambda m: (not m.vedette, -(m.cree_le or datetime.min).timestamp()))[:12]
+    sur_carte = maisons_a_montrer(d)
+    vedettes = sorted(sur_carte, key=lambda m: (not m.vedette, -(m.cree_le or datetime.min).timestamp()))[:12]
     avis = (Avis.query.join(Maison).filter(Avis.approuve.is_(True), Maison.actif.is_(True), Maison.destination_id == d.id)
             .order_by(Avis.note.desc(), Avis.cree_le.desc()).limit(6).all())
     journee = max(toutes, key=lambda m: m.note_equipe or 0) if toutes else None
     compteurs = {a: sum(1 for m in toutes if a in m.liste_ambiances) for a in donnees.AMBIANCES}
     experiences = Experience.query.filter_by(actif=True, destination_id=d.id).order_by(Experience.ordre).limit(4).all()
-    return render_template("site/destination.html", d=d, vedettes=vedettes, maisons=toutes, avis=avis, compteurs=compteurs,
+    return render_template("site/destination.html", d=d, vedettes=vedettes, maisons=toutes, sur_carte=sur_carte, avis=avis, compteurs=compteurs,
                            adresses=adresses_par_categorie(d), CATEGORIES_ADRESSES=CATEGORIES_ADRESSES,
                            quartiers=d.quartiers, journee=journee, experiences=experiences,
                            prix_min=min([m.prix_public for m in toutes] or [0]))
@@ -2351,7 +2362,7 @@ def cote():
 @app.route("/<cle>/cote")
 def cote_destination(cle):
     d = destination_ou_404(cle)
-    return render_template("site/cote.html", d=d, maisons=maisons_actives().filter(Maison.destination_id == d.id).all(),
+    return render_template("site/cote.html", d=d, maisons=maisons_a_montrer(d),
                            quartiers=d.quartiers,
                            experiences=Experience.query.filter_by(actif=True, destination_id=d.id).order_by(Experience.ordre).all())
 

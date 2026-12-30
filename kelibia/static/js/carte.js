@@ -26,9 +26,10 @@
       L.marker([dest.repere.lat, dest.repere.lng], { icon: L.divIcon({ className: "pin-fort", html: "<span>&#9820;</span>", iconSize: [28, 28], iconAnchor: [14, 14] }), interactive: false, keyboard: false, title: dest.repere.nom || "" }).addTo(carte);
     }
     var groupe = L.featureGroup();
+    var survol = !!(window.matchMedia && window.matchMedia("(hover: hover) and (pointer: fine)").matches);
     maisons.forEach(function (m) {
       if (!m.lat || !m.lng) return;
-      var icone = L.divIcon({ className: "pin-prix" + (m.vedette ? " vedette" : ""), html: "<b>" + echapper(m.prix) + "</b><small>" + echapper(d.tnd) + "</small>", iconSize: null, iconAnchor: [0, 0] });
+      var icone = L.divIcon({ className: "pin-prix" + (m.vedette ? " vedette" : ""), html: "<b>" + echapper(m.prix) + "</b><small>" + echapper(d.tnd) + (m.mois ? " " + echapper(m.mois) : "") + "</small>", iconSize: null, iconAnchor: [0, 0] });
       var marqueur = L.marker([m.lat, m.lng], { icon: icone, title: m.titre, alt: m.titre });
       var dir = "https://www.google.com/maps/dir/?api=1&destination=" + m.lat + "," + m.lng;
       marqueur.bindPopup(
@@ -36,10 +37,14 @@
         (m.image ? "<a href=\"" + echapper(m.url) + "\"><img src=\"" + echapper(m.image) + "\" alt=\"\" loading=\"lazy\"></a>" : "") +
         "<b>" + echapper(m.titre) + "</b>" +
         "<p>" + echapper(m.accroche) + "</p>" +
-        "<small>" + echapper(m.prix) + " " + echapper(d.tnd) + " / " + echapper(d.nuit) + (m.couchages ? " · " + echapper(m.couchages) : "") + "</small>" + (m.plage ? "<small class=\"popup-plage\">" + echapper(m.plage) + "</small>" : "") +
+        "<small>" + echapper(m.prix) + " " + echapper(d.tnd) + (m.mois ? " " + echapper(m.mois) : " / " + echapper(d.nuit)) + (m.couchages ? " · " + echapper(m.couchages) : "") + "</small>" + (m.plage ? "<small class=\"popup-plage\">" + echapper(m.plage) + "</small>" : "") +
         "<span class=\"popup-liens\"><a class=\"bouton bouton-plein bouton-petit\" href=\"" + echapper(m.url) + "\">" + echapper(d.voir) + "</a>" +
         "<a class=\"lien-maps\" href=\"" + dir + "\" target=\"_blank\" rel=\"noopener\">" + echapper(d.itineraire) + " ↗</a></span></div>",
         { maxWidth: 280, minWidth: 220, className: "popup-dar" });
+      if (survol) {  // a la souris : la fiche s'ouvre au passage, et un clic sur l'etiquette la garde ouverte (il ne la referme pas)
+        marqueur.on("mouseover", function () { if (!marqueur.isPopupOpen()) marqueur.openPopup(); });
+        marqueur.on("click", function () { setTimeout(function () { if (!marqueur.isPopupOpen()) marqueur.openPopup(); }, 0); });
+      }
       groupe.addLayer(marqueur);
     });
     groupe.addTo(carte);
@@ -54,8 +59,8 @@
     }
     else if (dest) carte.setView([dest.lat, dest.lng], dest.zoom || 13);
     else carte.setView([36.8, 10.2], 7);
-    // Un seul marqueur : on l'ouvre tout de suite
-    if (maisons.length === 1) groupe.getLayers()[0].openPopup();
+    // Au depart la carte ne montre que les prix : la fiche d'une maison s'ouvre quand on touche son etiquette
+    // (ou, a la souris, quand on passe dessus).
     // Bascule plan / satellite
     boite.querySelectorAll(".carte-bascule button").forEach(function (b) {
       b.addEventListener("click", function () {

@@ -45,11 +45,11 @@
     <div><h2 class="section-titre">{{ t('section_cote') }}</h2><p class="section-texte">{{ t('section_cote_texte') }}</p></div>
     <a class="bouton bouton-ligne" href="{{ url_for('cote_destination', cle=d.cle) }}">{{ t('nav_cote') }} →</a>
   </div>
-  {% include "site/_carte.html" %}
+  {% with maisons=sur_carte %}{% include "site/_carte.html" %}{% endwith %}
   <p class="carte-legende-texte">{{ t('carte_legende') }}</p>
 </section>
 
-{% if maisons %}
+{% if vedettes %}
 <section class="section">
   <div class="section-entete">
     <h2 class="section-titre">{{ t('section_selection') }}</h2>

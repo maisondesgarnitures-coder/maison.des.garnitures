@@ -236,6 +236,10 @@ html.moment-nuit .recherche { background: rgba(22, 36, 58, .9); border-color: rg
 .popup-maison .popup-plage { color: var(--mer); font-weight: 600; margin-top: 2px; }
 .popup-liens { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px 12px; }
 .popup-liens .lien-maps { margin: 0; font-size: 13px; }
+.popup-maison { width: min(250px, 68vw); }
+.popup-dar .popup-maison p { margin: 3px 12px 6px; }
+.popup-dar .popup-liens a.bouton-plein { color: #fff; flex: none; }
+.popup-dar .popup-liens .lien-maps { text-align: end; line-height: 1.3; }
 .popup-dar .leaflet-popup-close-button { color: #fff; text-shadow: 0 1px 4px rgba(0,0,0,.6); font-size: 22px; padding: 4px 6px 0 0; }
 html.moment-nuit .leaflet-tile { filter: brightness(.82) saturate(.9); }
 html.moment-nuit .carte-reelle .leaflet-control-attribution { background: rgba(20,30,48,.8); color: #bcc5d4; }
