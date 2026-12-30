@@ -3083,22 +3083,11 @@ def passeport_destination(cle):
 
 @app.route("/proprietaires", methods=["GET", "POST"])
 def proprietaires():
-    envoye = False
+    """La page des proprietaires : comment ca marche, puis la creation du compte, sur la meme page.
+    L'ancien formulaire « proposez votre maison » (sans compte) n'existe plus : on y cree son compte."""
     if request.method == "POST":
-        nom = (request.form.get("nom") or "").strip()
-        telephone = (request.form.get("telephone") or "").strip()
-        if nom and telephone:
-            d = DemandeProprietaire(nom=nom, telephone=telephone, email=(request.form.get("email") or "").strip(),
-                                    adresse=(request.form.get("adresse") or "").strip(),
-                                    message=(request.form.get("message") or "").strip()[:2000])
-            db.session.add(d)
-            db.session.commit()
-            envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouvelle maison proposée : " + nom,
-                             "%s\n%s\n%s\n%s\n\n%s" % (d.nom, d.telephone, d.email, d.adresse, d.message))
-            envoye = True
-        else:
-            flash(traduire("champ_requis", g.langue), "erreur")
-    return render_template("site/proprietaires.html", envoye=envoye)
+        return redirect(url_for("proprietaires") + "#inscription")
+    return render_template("site/proprietaires.html")
 
 
 
@@ -3562,8 +3551,10 @@ def hote_espace():
 def hote_inscription():
     if g.utilisateur:
         return redirect(url_for("hote_espace"))
+    if request.method == "GET":  # le formulaire est sur la page des proprietaires : une seule page, pas deux
+        return redirect(url_for("proprietaires") + "#inscription")
     erreur = None
-    form = request.form if request.method == "POST" else {}
+    form = request.form
     if request.method == "POST":
         nom = (form.get("nom") or "").strip()
         email = (form.get("email") or "").strip().lower()
@@ -3590,7 +3581,7 @@ def hote_inscription():
             envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouvel hôte inscrit : " + nom,
                              "%s\n%s\n%s" % (nom, telephone, email))
             return redirect(url_for("hote_nouvelle_annonce"))
-    return render_template("site/hote_inscription.html", erreur=erreur, form=form)
+    return render_template("site/proprietaires.html", erreur=erreur, form=form)
 
 
 @app.route("/hote/connexion", methods=["GET", "POST"])
