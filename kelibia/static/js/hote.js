@@ -127,7 +127,7 @@
     if (plus) plus.addEventListener("click", function () { input.stepUp(); input.dispatchEvent(new Event("change")); });
   });
   // Les lignes « Chambre n » du tableau des lits suivent le nombre de chambres
-  var tableLits = $("#lits-hote"), champChambres = $("input[name=chambres]");
+  var tableLits = $("#lits-hote"), champChambres = $("[name=chambres]");
   if (tableLits && champChambres) {
     function majLits() {
       var n = parseInt(champChambres.value, 10) || 0;
@@ -135,6 +135,8 @@
         var i = parseInt(tr.getAttribute("data-n"), 10);
         if (i > 0) tr.hidden = i > n;
       });
+      // sans chambre a part (chambre sejour), la piece unique porte les lits
+      tableLits.classList.toggle("est-sejour", n === 0);
     }
     champChambres.addEventListener("change", majLits);
     champChambres.addEventListener("input", majLits);

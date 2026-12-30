@@ -7,7 +7,7 @@
   <tbody>{% for m in maisons %}<tr>
     <td class="c-vignette"><img src="{{ m.image_url() }}" alt="" class="vignette"></td>
     <td class="c-maison"><b>{{ m.titre }}</b>{% if m.vedette %} ★{% endif %}<br><small>/maison/{{ m.slug }} · {{ m.photos | length }} photo(s)</small></td>
-    <td>{{ m.destination.nom if m.destination else '—' }}</td><td>{{ m.chambres }} ch. · {{ m.couchages }} pers.</td><td>{% if m.annuelle %}{{ m.prix_mois or m.prix_base }} DT / mois{% else %}{{ m.prix_base }} / {{ m.prix_haute }} DT<br><small>client : {{ prix_client(m.prix_base) }} / {{ prix_client(m.prix_haute or m.prix_base) }}</small>{% endif %}</td>
+    <td>{{ m.destination.nom if m.destination else '—' }}</td><td>{{ formule(m.chambres, 'fr') }} · {{ m.couchages }} pers.</td><td>{% if m.annuelle %}{{ m.prix_mois or m.prix_base }} DT / mois{% else %}{{ m.prix_base }} / {{ m.prix_haute }} DT<br><small>client : {{ prix_client(m.prix_base) }} / {{ prix_client(m.prix_haute or m.prix_base) }}</small>{% endif %}</td>
     <td>{% if m.note_moyenne %}{{ m.note_moyenne }}/10 ({{ m.nb_avis }}){% else %}—{% endif %}</td>
     {% set pr = proprietaire_de(m) %}<td class="c-proprio">{% if pr.nom or pr.telephone %}<span class="proprio-fiche"><b>{{ pr.nom or '—' }}</b>{% if pr.telephone %}<a class="proprio-tel" href="tel:{{ pr.telephone }}">{{ pr.lisible }}</a><a class="proprio-wa" href="https://wa.me/{{ pr.chiffres }}" target="_blank" rel="noopener">WhatsApp</a>{% else %}<small>pas de numéro</small>{% endif %}</span>{% else %}—{% endif %}</td>
     <td><span class="statut statut-{{ m.statut if m.statut != 'publiee' else ('confirmee' if m.actif else 'annulee') }}">{{ ('En ligne' if m.actif else 'Masquée') if m.statut == 'publiee' else t('statut_' + m.statut) }}</span></td>

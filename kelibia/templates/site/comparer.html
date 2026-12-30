@@ -9,7 +9,7 @@
   <thead><tr><th></th>{% for m in maisons %}<th><a href="{{ url_for('fiche', slug=m.slug) }}"><img src="{{ m.image_url() }}" alt="" width="800" height="560"><b>{{ m.titre_l(langue) }}</b></a><small>{{ m.destination.nom_l(langue) if m.destination }}</small></th>{% endfor %}</tr></thead>
   <tbody>
     <tr><th>{{ t('a_partir') }}</th>{% for m in maisons %}<td><b>{{ prix(prix_client(m.prix_base)) }}</b> {{ t('tnd') }} {{ t('par_nuit') }}<br><small>{{ t('legende_haute') }} : {{ prix(prix_client(m.prix_haute or m.prix_base)) }}</small></td>{% endfor %}</tr>
-    <tr><th>{{ t('chambres') }}</th>{% for m in maisons %}<td>{{ m.chambres }}</td>{% endfor %}</tr>
+    <tr><th>{{ t('chambres') }}</th>{% for m in maisons %}<td>{{ m.formule_l(langue) }}</td>{% endfor %}</tr>
     <tr><th>{{ t('couchages') }}</th>{% for m in maisons %}<td>{{ m.couchages }}</td>{% endfor %}</tr>
     <tr><th>{{ t('sdb') }}</th>{% for m in maisons %}<td>{{ m.sdb }}</td>{% endfor %}</tr>
     <tr><th>{{ t('min_plage') }}</th>{% for m in maisons %}<td>{{ m.trajet_detail('plage', langue) or '—' }}</td>{% endfor %}</tr>

@@ -127,15 +127,20 @@
     {% elif etape == 'capacite' %}
     <div class="compteurs">
       {% for champ, cle, mini in (('couchages', 'voyageurs', 1), ('chambres', 'chambres', 0), ('sdb', 'sdb', 0)) %}
+      {% if champ == 'chambres' %}
+      <div class="compteur compteur-formule"><span>{{ t('hote_formule') }}<small>{{ t('hote_formule_aide') }}</small></span>
+        <div><select name="chambres" id="choix-formule" aria-label="{{ t('hote_formule') }}">{% for n in range(0, [10, m.chambres or 0] | max + 1) %}<option value="{{ n }}" {% if (m.chambres or 0) == n %}selected{% endif %}>{{ formule(n, langue, true) if n else t('chambre_sejour') }}</option>{% endfor %}</select></div></div>
+      {% else %}
       <div class="compteur"><span>{{ t(cle) | capitalize }}</span>
         <div><button type="button" data-moins aria-label="−">−</button><input type="number" name="{{ champ }}" min="{{ mini }}" max="40" value="{{ m[champ] }}"><button type="button" data-plus aria-label="+">+</button></div></div>
+      {% endif %}
       {% endfor %}
       <div class="compteur"><span>{{ t('hote_surface') }}</span><div><input type="number" name="surface" min="0" max="5000" value="{{ m.surface or '' }}" placeholder="—"></div></div>
     </div>
     <h2 class="sous-titre">{{ t('hote_lits_t') }}</h2>
     {% if m.meuble %}
     <p class="aide">{{ t('hote_lits_aide') }}</p>
-    <table class="lits-hote" id="lits-hote" data-chambres="{{ m.chambres }}">
+    <table class="lits-hote{% if not m.chambres %} est-sejour{% endif %}" id="lits-hote" data-chambres="{{ m.chambres }}">
       <thead><tr><th></th><th>{{ t('lit_grands') | capitalize }}</th><th>{{ t('lit_simples') | capitalize }}</th><th>{{ t('lit_canapes') | capitalize }}</th></tr></thead>
       <tbody>
       {% for i in range(1, 21) %}{% set l = lits_par_piece.get(i, ['', 0, 0, 0]) %}
@@ -143,8 +148,8 @@
         <td><input type="number" name="lit_grand_{{ i }}" min="0" max="10" value="{{ l[1] or '' }}" placeholder="0"></td><td><input type="number" name="lit_simple_{{ i }}" min="0" max="10" value="{{ l[2] or '' }}" placeholder="0"></td><td><input type="number" name="lit_canape_{{ i }}" min="0" max="10" value="{{ l[3] or '' }}" placeholder="0"></td></tr>
       {% endfor %}
       {% set l = lits_par_piece.get(0, ['', 0, 0, 0]) %}
-      <tr class="lit-ligne lit-salon" data-n="0"><th>{{ t('salon') }} <small>{{ t('salon_canapes_seulement') }}</small></th>
-        <td class="lit-vide">—</td><td class="lit-vide">—</td><td><input type="number" name="lit_canape_0" min="0" max="10" value="{{ l[3] or '' }}" placeholder="0"></td></tr>
+      <tr class="lit-ligne lit-salon" data-n="0"><th><span class="si-salon">{{ t('salon') }} <small>{{ t('salon_canapes_seulement') }}</small></span><span class="si-sejour">{{ t('chambre_sejour') }}</span></th>
+        <td><span class="lit-vide si-salon">—</span><input class="si-sejour" type="number" name="lit_grand_0" min="0" max="10" value="{{ l[1] or '' }}" placeholder="0"></td><td><span class="lit-vide si-salon">—</span><input class="si-sejour" type="number" name="lit_simple_0" min="0" max="10" value="{{ l[2] or '' }}" placeholder="0"></td><td><input type="number" name="lit_canape_0" min="0" max="10" value="{{ l[3] or '' }}" placeholder="0"></td></tr>
       </tbody>
     </table>
     {% endif %}
@@ -297,7 +302,7 @@
     <article class="apercu-annonce palette-{{ m.palette }}">
       <img src="{{ m.image_url() }}" alt="">
       <div class="apercu-corps">
-        <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.destination %} · {{ m.destination.nom_l(langue) }}{% endif %} · {{ m.couchages }} {{ t('voyageurs') | lower }} · {{ m.chambres }} {{ t('chambres') | lower }}</p>
+        <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.destination %} · {{ m.destination.nom_l(langue) }}{% endif %} · {{ m.couchages }} {{ t('voyageurs') | lower }} · {{ m.formule_l(langue) }}</p>
         <h2>{{ m.titre_l(langue) }}</h2>
         <p class="apercu-accroche">{{ m.accroche_l(langue) }}</p>
         {% if m.annuelle %}<p class="apercu-prix"><b>{{ prix(m.prix_mois or m.prix_base) }} {{ t('tnd') }}</b> {{ t('par_mois') }}</p>{% else %}<p class="apercu-prix"><b>{{ prix(m.prix_base) }} {{ t('tnd') }}</b> / {{ t('nuit') }}{% if m.prix_haute and m.prix_haute != m.prix_base %} · {{ prix(m.prix_haute) }} {{ t('tnd') }} (07–08){% endif %} <span class="apercu-pour-vous">{{ t('hote_pour_vous') }}</span></p>

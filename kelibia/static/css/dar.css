@@ -1231,3 +1231,9 @@ form.envoi-en-cours button[type="submit"], form.envoi-en-cours button:not([type]
 .question-oui-non { border: 0; padding: 0; margin: 14px 0 0; min-width: 0; }
 .question-oui-non legend { padding: 0; margin-bottom: 8px; font-weight: 600; font-size: 15px; color: var(--encre); }
 .question-oui-non .choix-grille { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+/* Annonce : « S+2 » ou « Chambre sejour » au lieu d'un nombre de chambres */
+.compteur-formule > span { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.compteur-formule > span small { font-size: 12.5px; line-height: 1.35; color: var(--encre-2); font-weight: 400; }
+.compteur-formule select { max-width: 100%; padding: 9px 10px; border: 1.5px solid var(--fil); border-radius: 8px; font: inherit; font-size: 16px; background: var(--papier); color: var(--encre); }
+@media (max-width: 640px) { .compteur-formule { flex-direction: column; align-items: stretch; gap: 10px; } .compteur-formule > div, .compteur-formule select { width: 100%; } }
+.lits-hote:not(.est-sejour) .si-sejour, .lits-hote.est-sejour .si-salon { display: none; }

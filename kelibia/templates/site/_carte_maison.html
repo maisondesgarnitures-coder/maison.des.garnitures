@@ -16,7 +16,7 @@
     <h3 class="carte-titre"><a href="{{ url_for('fiche', slug=m.slug) }}">{{ m.titre_l(langue) }}</a></h3>
     <p class="carte-accroche">{{ m.accroche_l(langue) }}</p>
     <p class="carte-infos">
-      <span>{{ m.chambres }} {{ t('chambres') if m.chambres > 1 else t('chambre') }}</span>
+      <span title="{{ m.formule_l(langue, true) }}">{{ m.formule_l(langue) }}</span>
       <span>{{ m.couchages }} {{ t('couchages') }}</span>
       {% if m.trajet_court('plage', langue) %}<span class="plage">{{ m.trajet_court('plage', langue) }}</span>{% elif m.trajet_court('centre', langue) %}<span class="plage">{{ m.trajet_court('centre', langue) }}</span>{% endif %}
     </p>

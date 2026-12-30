@@ -527,6 +527,9 @@ class Maison(db.Model):
     def autour(self):
         return self._json("autour_json")
 
+    def formule_l(self, langue=None, detail=False):
+        return formule(self.chambres, langue, detail)
+
     @property
     def lits(self):
         """Pieces avec des lits : [piece, grands lits, lits simples, canapes-lits] (entiers)."""
@@ -1900,7 +1903,7 @@ def injecter():
         return groupes
 
     destinations = destinations_actives()
-    return dict(jour_fr=jour_fr, heure_locale=heure_locale, today=date.today().isoformat(), wa_hote=wa_hote, proprietaire_de=proprietaire_de, whatsapp_auto_actif=whatsapp_auto_actif, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
+    return dict(jour_fr=jour_fr, heure_locale=heure_locale, today=date.today().isoformat(), wa_hote=wa_hote, proprietaire_de=proprietaire_de, whatsapp_auto_actif=whatsapp_auto_actif, formule=formule, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
                 t=t, prix=prix, meta_l=meta_l, prix_client=prix_client, taux_frais=taux_frais(), equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
@@ -1915,6 +1918,24 @@ def injecter():
                 aujourd_hui=date.today())
 
 
+def formule(chambres, langue=None, detail=False):
+    """Le logement dit a la tunisienne : « S+2 » (un salon et 2 chambres), ou « Chambre séjour » quand
+    une seule piece sert a vivre et a dormir. detail=True ajoute l'explication en toutes lettres."""
+    langue = langue or getattr(g, "langue", "fr")
+    n = max(0, int(chambres or 0))
+    if n == 0:
+        court = traduire("chambre_sejour", langue)
+        return "%s · %s" % (court, traduire("chambre_sejour_d", langue)) if detail else court
+    court = "S+%d" % n
+    if langue == "en":   # la formule ne dit rien a un visiteur etranger : on l'ecrit aussi en clair
+        court = "%d %s (S+%d)" % (n, traduire("chambres" if n > 1 else "chambre", langue), n)
+    if not detail:
+        return court
+    cle = "formule_d_1" if n == 1 else ("formule_d_2" if n == 2 else "formule_d_n")
+    texte = traduire(cle, langue)
+    return "S+%d · %s" % (n, texte % n if "%d" in texte else texte)
+
+
 def piece_l(piece, langue=None):
     """« Chambre 2 » / « Salon » -> libelle dans la langue courante."""
     langue = langue or g.langue
@@ -1923,6 +1944,8 @@ def piece_l(piece, langue=None):
     if m:
         n = m.group(2)
         return (traduire("piece_chambre", langue) % int(n)) if n else traduire("chambre", langue).capitalize()
+    if texte.lower() in ("chambre séjour", "chambre sejour"):
+        return traduire("chambre_sejour", langue)
     if texte.lower() in ("salon", "living room", "الصالون", "sejour", "séjour"):
         return traduire("salon", langue)
     return texte
@@ -1956,8 +1979,8 @@ def reponse_distances(m, lg):
 def points_forts(m):
     """Les 4 arguments mis en avant en haut de la fiche (comme les « highlights » des grands sites)."""
     lg = g.langue
-    forts = [("maison", traduire("pf_entier", lg), "%d %s · %d %s · %d %s" % (
-        m.chambres, traduire("chambres" if m.chambres > 1 else "chambre", lg),
+    forts = [("maison", traduire("pf_entier", lg), "%s · %d %s · %d %s" % (
+        m.formule_l(lg, True),
         m.nb_lits or m.couchages, traduire("lits" if (m.nb_lits or m.couchages) > 1 else "lit", lg),
         m.sdb, traduire("sdb", lg)))]
     if m.min_plage is not None and m.min_plage <= 15:
@@ -1977,7 +2000,7 @@ def faq_maison(m):
     lg, p = g.langue, g.parametres
     oui, non = traduire("faq_r_oui", lg), traduire("faq_r_non", lg)
     faq = [
-        (traduire("faq_q_personnes", lg) % m.titre_l(lg), traduire("faq_r_personnes", lg) % (m.couchages, m.chambres, m.nb_lits or m.couchages)),
+        (traduire("faq_q_personnes", lg) % m.titre_l(lg), traduire("faq_r_personnes", lg) % (m.couchages, m.formule_l(lg, True), m.nb_lits or m.couchages)),
         (traduire("faq_q_plage", lg), reponse_distances(m, lg)),
         (traduire("faq_q_horaires", lg), traduire("faq_r_horaires", lg) % (m.heure_arrivee, m.heure_depart, m.sejour_min)),
         (traduire("faq_q_prix", lg), traduire("faq_r_prix", lg) % (prix(prix_client(m.prix_base)), prix(prix_client(m.prix_haute or m.prix_base)))),
@@ -3984,10 +4007,10 @@ def hote_etape(maison_id, etape):
                 if i > m.chambres:
                     break
                 nombres = [max(0, min(10, entier(f.get("lit_%s_%d" % (genre, i)), 0))) for genre in ("grand", "simple", "canape")]
-                if i == 0:
+                if i == 0 and m.chambres:
                     nombres[0] = nombres[1] = 0   # le salon n'a pas de lits, seulement des canapes-lits
-                if sum(nombres):
-                    lits.append(["Salon" if i == 0 else "Chambre %d" % i] + nombres)
+                if sum(nombres):   # sans chambre a part, la piece unique s'appelle « Chambre séjour » et a ses lits
+                    lits.append([("Salon" if m.chambres else "Chambre séjour") if i == 0 else "Chambre %d" % i] + nombres)
             m.lits_json = json.dumps(lits, ensure_ascii=False)
             m.regles_json = json.dumps({k: bool(f.get("regle_" + k)) for k in REGLES_MAISON})
         elif etape == "equipements":

@@ -68,7 +68,7 @@
 
   <details open class="section-form"><summary>Capacité et distances</summary>
     <div class="grille-champs grille-6">
-      <label>Chambres<input type="number" name="chambres" min="0" value="{{ m.chambres if m else 1 }}"></label>
+      {% set nb_ch = m.chambres if m else 1 %}<label>Salon et chambres<select name="chambres">{% for n in range(0, [10, nb_ch or 0] | max + 1) %}<option value="{{ n }}" {% if (nb_ch or 0) == n %}selected{% endif %}>{{ formule(n, 'fr', true) if n else 'Chambre séjour (une seule pièce)' }}</option>{% endfor %}</select></label>
       <label>Couchages<input type="number" name="couchages" min="1" value="{{ m.couchages if m else 2 }}"></label>
       <label>Salles de bain<input type="number" name="sdb" min="0" value="{{ m.sdb if m else 1 }}"></label>
       <label>Surface m²<input type="number" name="surface" min="0" value="{{ m.surface if m else 0 }}"></label>
