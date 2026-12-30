@@ -22,6 +22,8 @@ import os
 import re
 import secrets
 import smtplib
+import threading
+import time
 import unicodedata
 import uuid
 from datetime import date, datetime, timedelta
@@ -105,6 +107,8 @@ app.config["SQLALCHEMY_DATABASE_URI"] = adresse_base()
 app.config["SQLALCHEMY_TRACK_MODIFICATIONS"] = False
 if app.config["SQLALCHEMY_DATABASE_URI"].startswith("postgresql"):
     app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"pool_pre_ping": True, "pool_recycle": 280}
+else:  # SQLite : un seul enregistrement a la fois ; le suivant patiente au lieu d'echouer au bout de 5 secondes
+    app.config["SQLALCHEMY_ENGINE_OPTIONS"] = {"connect_args": {"timeout": 30}}
 app.config["DOSSIER_PHOTOS"] = os.path.join(BASE_DIR, "static", "img", "maisons")
 app.config["DOSSIER_PREUVES"] = os.path.join(BASE_DIR, "preuves")  # recus de paiement, jamais servis au public
 app.config["MAX_CONTENT_LENGTH"] = 110 * 1024 * 1024  # photos par lots, ou une video de 100 Mo
@@ -3133,6 +3137,26 @@ def km_texte(km, langue="fr"):
     return t.replace(".", ",") if langue == "fr" else t
 
 
+BUDGET_CARTES_S = 30  # une page ne fait pas attendre plus longtemps pour les distances : sinon, elles se calculent plus tard
+_cartes = threading.local()
+
+
+def delai_cartes(maximum=25):
+    """Le temps qu'un appel aux serveurs de cartes peut encore prendre, dans la limite fixee pour la page en cours."""
+    limite = getattr(_cartes, "limite", None)
+    if limite is None:
+        return maximum
+    reste = limite - time.monotonic()
+    if reste < 1:
+        raise TimeoutError("cartes : temps limite atteint")
+    return min(maximum, reste)
+
+
+def cartes_a_bout():
+    limite = getattr(_cartes, "limite", None)
+    return limite is not None and limite - time.monotonic() < 1
+
+
 def rivages_osm(lat, lng, rayon_m=5000):
     """Les points de plage, de cote et de port autour d'une position, d'apres OpenStreetMap.
     Retourne {"plage": [(lat, lng), ...], "port": [...]} ; leve une exception si aucun serveur ne repond."""
@@ -3142,7 +3166,6 @@ def rivages_osm(lat, lng, rayon_m=5000):
                "nwr(around:%(p)d,%(lat).6f,%(lng).6f)[harbour=yes];nwr(around:%(p)d,%(lat).6f,%(lng).6f)[leisure=marina];"
                "nwr(around:%(p)d,%(lat).6f,%(lng).6f)[landuse=harbour];nwr(around:%(p)d,%(lat).6f,%(lng).6f)[\"seamark:type\"=harbour];"
                ");out geom;") % {"r": rayon_m, "p": rayon_m * 2, "lat": lat, "lng": lng}
-    import time
     derniere = None
     donnees_ = None
     for tentative in range(3):  # le serveur public refuse parfois (429, 504) quand on le sollicite trop vite
@@ -3150,11 +3173,11 @@ def rivages_osm(lat, lng, rayon_m=5000):
             try:
                 req = Request(url, data=("data=" + quote(requete)).encode(),
                               headers={"User-Agent": "IkrilidarBot/1.0 (https://ikrilidar.com; distances a pied)"})
-                donnees_ = json.loads(urlopen(req, timeout=25).read())
+                donnees_ = json.loads(urlopen(req, timeout=delai_cartes()).read())
                 break
             except Exception as e:  # on essaie le serveur suivant
                 derniere = e
-        if donnees_ is not None:
+        if donnees_ is not None or cartes_a_bout():
             break
         time.sleep(3 + 3 * tentative)
     if donnees_ is None:
@@ -3191,7 +3214,7 @@ def itineraires(origine, cibles, mode):
     try:  # OSRM d'abord (rapide), un seul appel pour toutes les cibles
         coords = ";".join("%.6f,%.6f" % (p[1], p[0]) for p in [origine] + list(cibles))
         url = OSRM_URL % ("foot" if mode == "pied" else "car", coords)
-        d = json.loads(urlopen(Request(url, headers=UA_ROUTAGE), timeout=25).read())
+        d = json.loads(urlopen(Request(url, headers=UA_ROUTAGE), timeout=delai_cartes()).read())
         if d.get("code") == "Ok":
             res = []
             for m_, s_ in zip(d["distances"][0][1:], d["durations"][0][1:]):
@@ -3204,7 +3227,7 @@ def itineraires(origine, cibles, mode):
         corps = json.dumps({"sources": [{"lat": origine[0], "lon": origine[1]}],
                             "targets": [{"lat": p[0], "lon": p[1]} for p in cibles],
                             "costing": "pedestrian" if mode == "pied" else "auto", "units": "kilometers"}).encode()
-        d = json.loads(urlopen(Request(VALHALLA_URL, data=corps, headers=UA_ROUTAGE), timeout=25).read())
+        d = json.loads(urlopen(Request(VALHALLA_URL, data=corps, headers=UA_ROUTAGE), timeout=delai_cartes()).read())
         res = []
         for t in d["sources_to_targets"][0]:
             res.append(None if t.get("time") is None else (round(t["distance"], 2), max(1, int(round(t["time"] / 60)))))
@@ -3364,7 +3387,16 @@ def candidats_proches(points, lat, lng, n=8, ecart_km=0.3):
 
 def distances_depuis_position(lat, lng, zone):
     """Les minutes a pied vers la plage, le port et le centre, deduites de la position : l'hote ne les saisit pas.
-    None quand il n'y a rien a moins d'une heure de marche, ou que les rivages n'ont pas pu etre consultes."""
+    None quand il n'y a rien a moins d'une heure de marche, ou que les rivages n'ont pas pu etre consultes.
+    Le tout en BUDGET_CARTES_S secondes au plus : au-dela, on rend ce qu'on a (ou rien) et la page continue."""
+    _cartes.limite = time.monotonic() + BUDGET_CARTES_S
+    try:
+        return _distances_depuis_position(lat, lng, zone)
+    finally:
+        _cartes.limite = None
+
+
+def _distances_depuis_position(lat, lng, zone):
     resultat = {"ok": False, "mode": ""}
     for cat in ("plage", "port", "centre"):
         resultat.update({cat: None, "km_" + cat: None, "kmv_" + cat: None, "voit_" + cat: None})
@@ -3436,6 +3468,9 @@ def appliquer_distances(m, zone):
     """Recalcule les minutes d'une maison depuis sa position ; retourne True si les rivages ont repondu."""
     if m.lat is None or m.lng is None:
         return False
+    # Les serveurs de cartes peuvent mettre de longues secondes a repondre. On enregistre d'abord ce qui est en
+    # attente : sinon la base resterait verrouillee tout ce temps et tout autre enregistrement echouerait.
+    db.session.commit()
     r = distances_depuis_position(m.lat, m.lng, zone)
     if not r["ok"]:
         return False
@@ -5437,6 +5472,20 @@ def page_introuvable(_):
 @app.errorhandler(403)
 def interdit(_):
     return render_template("site/erreur.html", code=403), 403
+
+
+@app.errorhandler(500)
+def erreur_interne(_):
+    """Un souci de notre cote : on annule ce qui etait en cours et on le dit clairement, avec un moyen de reessayer."""
+    try:
+        db.session.rollback()
+        return render_template("site/erreur.html", code=500), 500
+    except Exception:
+        db.session.rollback()
+        return ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+                "<body style='font-family:system-ui;padding:32px;text-align:center'><h1>Ikrilidar</h1>"
+                "<p>Un petit souci de notre côté. Revenez en arrière et réessayez dans un instant.</p>"
+                "<p dir=rtl>حدث خلل بسيط. ارجع وحاول مرة أخرى بعد لحظة.</p></body>"), 500
 
 
 @app.errorhandler(400)

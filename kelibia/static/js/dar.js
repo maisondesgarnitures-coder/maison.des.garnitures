@@ -343,3 +343,18 @@ document.querySelectorAll("[data-tel]").forEach(function (bloc) {
   function maj() { var v = champ.value.trim(); bloc.classList.toggle("tel-etranger", /^(\+|00)/.test(v) && !/^(\+216|00216)/.test(v)); }
   champ.addEventListener("input", maj); maj();
 });
+
+// Un formulaire ne part qu'une fois : un double appui (ou un appui d'impatience pendant un enregistrement un peu long)
+// ne lance pas un second enregistrement en parallele du premier.
+document.addEventListener("submit", function (e) {
+  var f = e.target; if (!f || !f.getAttribute || (f.getAttribute("method") || "").toLowerCase() !== "post") return;
+  if (f.dataset.envoi === "1") { e.preventDefault(); return; }
+  setTimeout(function () {
+    if (e.defaultPrevented) return;
+    f.dataset.envoi = "1"; f.classList.add("envoi-en-cours");
+    setTimeout(function () { delete f.dataset.envoi; f.classList.remove("envoi-en-cours"); }, 60000);
+  }, 0);
+});
+window.addEventListener("pageshow", function () {
+  document.querySelectorAll("form.envoi-en-cours").forEach(function (f) { delete f.dataset.envoi; f.classList.remove("envoi-en-cours"); });
+});

@@ -1214,3 +1214,6 @@ body.avec-retour-admin .bandeau-installer { bottom: calc(12px + var(--bas-admin)
 @media (max-width: 640px) { .retour-admin span { display: none; } .retour-admin .bouton-plein { flex: 1; text-align: center; justify-content: center; } }
 .retour-admin span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 @media print { .retour-admin { display: none !important; } body.avec-retour-admin { padding-bottom: 0; } }
+
+/* Formulaire en cours d'envoi : le bouton attend, un second appui ne fait rien */
+form.envoi-en-cours button[type="submit"], form.envoi-en-cours button:not([type]), form.envoi-en-cours input[type="submit"] { opacity: .55; pointer-events: none; cursor: progress; }
