@@ -39,7 +39,7 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
   {% block tete %}{% endblock %}
 </head>
-<body class="page-{{ (request.endpoint or 'accueil') | replace('_', '-') }}" data-lever="{{ lever.strftime('%H:%M') }}" data-coucher="{{ coucher.strftime('%H:%M') }}" data-langue="{{ langue }}">
+<body class="page-{{ (request.endpoint or 'accueil') | replace('_', '-') }}{% if equipe %} avec-retour-admin{% endif %}" data-lever="{{ lever.strftime('%H:%M') }}" data-coucher="{{ coucher.strftime('%H:%M') }}" data-langue="{{ langue }}">
 <a class="saut" href="#contenu">{{ t('menu') }}</a>
 
 {# ---- L'horizon : une fine barre avec le moment de la journee, la meme sur toutes les pages ---- #}

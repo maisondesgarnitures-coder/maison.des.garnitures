@@ -29,7 +29,7 @@ TEXTES = {
     "session_admin": ("Connecté comme administrateur", "متصل كمدير", "Signed in as administrator"),
     "session_hote": ("Connecté comme hôte", "متصل كمضيف", "Signed in as host"),
     "session_retour": ("Retour à l'administration", "العودة إلى الإدارة", "Back to admin"),
-    "session_admin_visite": ("Vous êtes administrateur. Ici, vous voyez le site comme un visiteur.", "أنت مدير. هنا ترى الموقع كزائر عادي.", "You are an administrator. Here you see the site as a visitor does."),
+    "session_admin_visite": ("Administrateur · vous voyez le site comme un visiteur", "مدير · ترى الموقع كزائر عادي", "Administrator · you see the site as a visitor"),
     "session_espace": ("Mon espace hôte", "فضائي", "My host area"),
     "menu": ("Menu", "القائمة", "Menu"),
     "fermer": ("Fermer", "إغلاق", "Close"),
