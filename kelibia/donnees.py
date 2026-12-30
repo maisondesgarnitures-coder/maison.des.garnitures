@@ -740,7 +740,7 @@ MAISONS = [
 ]
 
 AVIS = [
-    ("dar-el-bahr", "Sarra B.", "Tunis", "2026-08", 10, "Trois étés qu'on cherche cette maison. Le matin la plage est vraiment vide, et Mounir est un hôte parfait, présent sans jamais être là."),
+    ("dar-el-bahr", "Sarra B.", "Tunis", "2026-08", 10, "Trois étés qu'on cherche cette maison. Le matin la plage est vraiment vide, et Mounir est un propriétaire parfait, présent sans jamais être là."),
     ("dar-el-bahr", "Thomas L.", "Lyon", "2026-09", 9, "Exactement comme décrit, jusqu'au vent de l'après-midi qu'ils annoncent honnêtement. Le poisson de Lotfi : inoubliable."),
     ("dar-el-bahr", "Mariem K.", "Sousse", "2026-07", 9, "Grands-parents, enfants, tout le monde a trouvé sa place. La chambre du bas a sauvé mes parents de l'escalier."),
     ("maison-du-phare", "Ahmed R.", "Nabeul", "2026-08", 9, "Le toit. Juste le toit. On a passé toutes nos soirées là-haut à regarder le Fort."),

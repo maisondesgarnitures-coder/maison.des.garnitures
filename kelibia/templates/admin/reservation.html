@@ -17,7 +17,7 @@
         {% elif r.versement_etat == 'a_verser' %}· <b>{{ prix(r.du_proprietaire) }} DT</b> à verser maintenant → <a href="{{ url_for('admin_versements') }}">Versements</a>
         {% elif r.encaisse %}· {{ prix(r.du_proprietaire) }} DT à verser après l'arrivée
         {% else %}· à verser après l'arrivée, une fois le paiement reçu{% endif %}</dd>
-      {% if r.annulee_le %}<dt>Annulation</dt><dd>Le {{ r.annulee_le.strftime('%d/%m/%Y à %H:%M') }} par {{ {'client': 'le client', 'hote': "l'hôte", 'equipe': "l'équipe", 'auto': 'le système (délai dépassé)', 'inconnu': 'auteur non enregistré'}.get(r.annulee_par, r.annulee_par or '—') }}
+      {% if r.annulee_le %}<dt>Annulation</dt><dd>Le {{ r.annulee_le.strftime('%d/%m/%Y à %H:%M') }} par {{ {'client': 'le client', 'hote': "le propriétaire", 'equipe': "l'équipe", 'auto': 'le système (délai dépassé)', 'inconnu': 'auteur non enregistré'}.get(r.annulee_par, r.annulee_par or '—') }}
         {% if r.annulation_gratuite is not none %}· {% if r.annulation_gratuite %}dans le délai d'annulation gratuite ({{ parametres.annulation_jours }} j){% else %}<b>hors délai</b> d'annulation gratuite ({{ parametres.annulation_jours }} j avant l'arrivée){% endif %}{% endif %}</dd>{% endif %}
       {% if r.message %}<dt>Message</dt><dd class="message-client">{{ r.message if voit_contact_client(r) else masquer_contacts(r.message) }}</dd>{% endif %}
       <dt>Reçue</dt><dd>{{ r.cree_le.strftime('%d/%m/%Y à %H:%M') }} · modifiée {{ r.modifie_le.strftime('%d/%m/%Y %H:%M') }}</dd>
@@ -49,9 +49,9 @@
     {% if r.statut == 'acompte' and utilisateur.role == 'admin' %}<a class="bouton bouton-whatsapp" href="{{ hote_wa }}" target="_blank" rel="noopener">Envoyer la confirmation au propriétaire sur WhatsApp</a>
     <p><small>Paiement reçu : client, téléphone, pièce d'identité, ce que vous gardez pour lui et ce qu'il encaisse à l'arrivée.</small></p>{% endif %}
     {% if liens_hote %}
-    <h2>Demander la réponse de l'hôte</h2>
-    <p><small>L'hôte a reçu ces deux liens par e-mail. Vous pouvez aussi les lui envoyer sur WhatsApp : il accepte ou refuse en un clic, sans se connecter, et le client est prévenu automatiquement.</small></p>
-    <a class="bouton bouton-whatsapp" href="{{ hote_wa }}" target="_blank" rel="noopener">Envoyer à l'hôte sur WhatsApp</a>
+    <h2>Demander la réponse du propriétaire</h2>
+    <p><small>Le propriétaire a reçu ces deux liens par e-mail. Vous pouvez aussi les lui envoyer sur WhatsApp : il accepte ou refuse en un clic, sans se connecter, et le client est prévenu automatiquement.</small></p>
+    <a class="bouton bouton-whatsapp" href="{{ hote_wa }}" target="_blank" rel="noopener">Envoyer au propriétaire sur WhatsApp</a>
     <p><small>Accepter : <a href="{{ liens_hote.accepter }}">{{ liens_hote.accepter }}</a><br>Refuser : <a href="{{ liens_hote.refuser }}">{{ liens_hote.refuser }}</a></small></p>
     {% endif %}
     <p><small>Le message WhatsApp est pré-rempli dans la langue du client, avec le statut actuel et le RIB s'il est renseigné dans les paramètres.</small></p>
@@ -60,7 +60,7 @@
     <h2>Changer le statut</h2>
     <form method="post" class="boutons-statut"><input type="hidden" name="csrf" value="{{ csrf }}">
       {% for s in STATUTS %}<button name="action" value="{{ s }}" class="bouton {% if s == r.statut %}bouton-actif{% else %}bouton-ligne{% endif %}" {% if s == r.statut %}disabled{% endif %} onclick="return confirm('Passer cette réservation en « {{ t('statut_' + s) | replace("'", "\\'") }} » ?{% if s in ('annulee', 'refusee', 'expiree') %}\n\nLes dates seront libérées et le client sera prévenu.{% elif s in ('confirmee', 'acompte') %}\n\nLes dates seront bloquées au calendrier et le client sera prévenu.{% endif %}')">{{ t('statut_' + s) }}</button>{% endfor %}
-      {% if r.statut in ('en_attente', 'confirmee', 'acompte') %}<button name="action" value="annulee_hote" class="bouton bouton-danger" onclick="return confirm('Annuler cette réservation au nom de l\'hôte ? Elle est comptée contre lui (2 = perte de la réservation instantanée) et le client est prévenu.')">Annulée par l'hôte</button>{% endif %}
+      {% if r.statut in ('en_attente', 'confirmee', 'acompte') %}<button name="action" value="annulee_hote" class="bouton bouton-danger" onclick="return confirm('Annuler cette réservation au nom du propriétaire ? Elle est comptée contre lui (2 = perte de la réservation instantanée) et le client est prévenu.')">Annulée par le propriétaire</button>{% endif %}
     </form>
     <p><small>Statut actuel : <b>{{ t('statut_' + r.statut) }}</b>. Un appui sur un autre bouton change le statut après confirmation. « Confirmée » envoie au client les instructions de paiement (RIB, D17, montant, délai). « Acompte reçu » lui confirme que le paiement est arrivé. Les deux bloquent les dates au calendrier ; une demande en attente ne bloque rien.</small></p>
     <h2>Note interne</h2>

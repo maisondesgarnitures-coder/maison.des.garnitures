@@ -954,7 +954,7 @@ def acteur_courant():
 
 
 def journaliser(r, type_, detail="", acteur=None, quand=None):
-    """Ajoute une ligne au journal de la reservation. acteur : 'client', 'hôte', 'automatique', 'passerelle'
+    """Ajoute une ligne au journal de la reservation. acteur : 'client', 'propriétaire', 'automatique', 'passerelle'
     ou, par defaut, la personne connectee."""
     db.session.add(Evenement(reservation=r, type=type_, detail=detail, acteur=acteur or acteur_courant(), quand=quand or datetime.utcnow()))
 
@@ -1305,6 +1305,17 @@ def envoyer_modele_whatsapp(numero, modele, champs, boutons=(), p=None):
             pass
         app.logger.warning("WhatsApp automatique non parti (%s, %s) : %s", modele, destinataire[-4:], detail)
         return False, detail.strip()[:200]
+
+
+def proprietaire_de(m):
+    """Qui joindre pour cette maison : le nom et le telephone du proprietaire, pour l'administration."""
+    compte = m.utilisateur if m.utilisateur_id and m.utilisateur and m.utilisateur.role == "proprietaire" else None
+    nom = (compte.libelle if compte else "") or m.proprietaire or ""
+    telephone = normaliser_telephone(m.proprietaire_whatsapp or (compte.telephone if compte else "") or "")
+    c = telephone.lstrip("+")
+    lisible = "+216 %s %s %s" % (c[3:5], c[5:8], c[8:]) if len(c) == 11 and c.startswith("216") else telephone
+    return {"nom": nom, "telephone": telephone, "chiffres": c, "lisible": lisible,
+            "email": (compte.email if compte else "") or "", "compte": bool(compte)}
 
 
 def numero_whatsapp_hote(m):
@@ -1889,7 +1900,7 @@ def injecter():
         return groupes
 
     destinations = destinations_actives()
-    return dict(jour_fr=jour_fr, heure_locale=heure_locale, today=date.today().isoformat(), wa_hote=wa_hote, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
+    return dict(jour_fr=jour_fr, heure_locale=heure_locale, today=date.today().isoformat(), wa_hote=wa_hote, proprietaire_de=proprietaire_de, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
                 t=t, prix=prix, meta_l=meta_l, prix_client=prix_client, taux_frais=taux_frais(), equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
@@ -2903,7 +2914,7 @@ def demandes_concurrentes(r):
             if x.id != r.id and x.statut == "en_attente" and x.arrivee < r.depart and x.depart > r.arrivee]
 
 
-def confirmer_demande(r, par="l'hôte", instantane=False):
+def confirmer_demande(r, par="le propriétaire", instantane=False):
     """Passe une demande en « confirmee » si, et seulement si, les dates sont encore libres a cet instant
     (autre reservation confirmee, blocage de l'hote, calendrier Airbnb/Booking relu). Les autres demandes
     en attente sur les memes dates sont refusees et leurs clients prevenus. Retourne (ok, jours_en_conflit)."""
@@ -2914,7 +2925,7 @@ def confirmer_demande(r, par="l'hôte", instantane=False):
     poser_statut(r, "confirmee")
     r.confirmee_le = r.modifie_le = datetime.utcnow()
     journaliser(r, "confirmation", "Confirmée par %s. Les dates sont bloquées ; le client reçoit les instructions de paiement." % par,
-                acteur="automatique" if instantane else ("hôte" if "hôte" in par else None))
+                acteur="automatique" if instantane else ("propriétaire" if "propriétaire" in par else None))
     p = Parametres.query.first()
     if instantane:
         r.paiement_avant = r.confirmee_le + timedelta(minutes=(p.delai_instantane_min if p else 10) or 10)
@@ -2942,8 +2953,8 @@ def appliquer_echeances():
     expirees = [r for r in Reservation.query.filter_by(statut="en_attente").all() if (r.cree_le or maintenant) < limite_reponse]
     for r in expirees:
         poser_statut(r, "expiree", par="auto")
-        journaliser(r, "expiration", "Expirée automatiquement : l'hôte n'a pas répondu dans le délai de %d h. Le client est prévenu." % ((p.delai_reponse_h if p else 24) or 24), acteur="automatique")
-        r.note_interne = ((r.note_interne or "") + "\nExpirée le %s : pas de réponse de l'hôte dans le délai." % jour_court(date.today())).strip()
+        journaliser(r, "expiration", "Expirée automatiquement : le propriétaire n'a pas répondu dans le délai de %d h. Le client est prévenu." % ((p.delai_reponse_h if p else 24) or 24), acteur="automatique")
+        r.note_interne = ((r.note_interne or "") + "\nExpirée le %s : pas de réponse du propriétaire dans le délai." % jour_court(date.today())).strip()
     liberees = [r for r in Reservation.query.filter_by(statut="confirmee").all()
                 if not r.paiement_declare_le and r.limite_paiement((p.delai_paiement_h if p else 48) or 48) < maintenant and r.arrivee >= date.today()]
     for r in liberees:
@@ -3007,10 +3018,10 @@ def bloquer_depuis_lien(r, formulaire):
     aujourdhui = date.today()
     if fin <= debut or fin <= aujourdhui or (fin - debut).days > 92 or debut > aujourdhui + timedelta(days=550):
         return None
-    blocage = Indisponibilite(maison=r.maison, debut=debut, fin=fin, motif=("Loué ailleurs (indiqué par l'hôte, demande %s)" % r.numero)[:120])
+    blocage = Indisponibilite(maison=r.maison, debut=debut, fin=fin, motif=("Loué ailleurs (indiqué par le propriétaire, demande %s)" % r.numero)[:120])
     db.session.add(blocage)
-    journaliser(r, "blocage", "L'hôte a bloqué son calendrier du %s au %s depuis le lien reçu : dates louées ailleurs." % (
-        jour_court(debut), jour_court(fin)), acteur="hôte")
+    journaliser(r, "blocage", "Le propriétaire a bloqué son calendrier du %s au %s depuis le lien reçu : dates louées ailleurs." % (
+        jour_court(debut), jour_court(fin)), acteur="propriétaire")
     return blocage
 
 
@@ -3032,20 +3043,20 @@ def hote_decision(numero, jeton, decision):
     if request.method == "POST" and r.statut == "en_attente":
         blocage, blocage_erreur = None, False
         if decision == "accepter":
-            ok, conflit = confirmer_demande(r, par="l'hôte via le lien")
+            ok, conflit = confirmer_demande(r, par="le propriétaire via le lien")
             if not ok:
                 return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, conflit=conflit, bloque=True)
         else:
             poser_statut(r, "refusee", par="hote")
-            r.note_interne = ((r.note_interne or "") + "\nRefusée par l'hôte via le lien, le %s." % jour_court(date.today())).strip()
-            journaliser(r, "refus", "Refusée par l'hôte depuis le lien reçu. Le client est prévenu.", acteur="hôte")
+            r.note_interne = ((r.note_interne or "") + "\nRefusée par le propriétaire via le lien, le %s." % jour_court(date.today())).strip()
+            journaliser(r, "refus", "Refusée par le propriétaire depuis le lien reçu. Le client est prévenu.", acteur="propriétaire")
             if request.form.get("bloquer"):
                 blocage = bloquer_depuis_lien(r, request.form)
                 blocage_erreur = blocage is None
             db.session.commit()
         prevenir_client(r)
         envoyer_courriel(g.parametres.notification_email or g.parametres.email, "%s %s - %s" % (traduire("statut_" + r.statut, "fr"), r.numero, r.maison.titre),
-                         "L'hôte a répondu depuis le lien : %s.\n%s -> %s, %s." % (traduire("statut_" + r.statut, "fr"), jour_court(r.arrivee), jour_court(r.depart), r.nom))
+                         "Le propriétaire a répondu depuis le lien : %s.\n%s -> %s, %s." % (traduire("statut_" + r.statut, "fr"), jour_court(r.arrivee), jour_court(r.depart), r.nom))
         return render_template("site/hote_decision.html", r=r, decision=decision, fait=True, conflit=[],
                                blocage=blocage, blocage_erreur=blocage_erreur)
     return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, conflit=conflit, bloque=False)
@@ -3593,7 +3604,7 @@ def hote_inscription():
             db.session.add(u)
             db.session.commit()
             ouvrir_session_de(u)
-            envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouvel hôte inscrit : " + nom,
+            envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouveau propriétaire inscrit : " + nom,
                              "%s\n%s\n%s" % (nom, telephone, email))
             return redirect(url_for("hote_nouvelle_annonce"))
     return render_template("site/proprietaires.html", erreur=erreur, form=form)
@@ -3788,7 +3799,7 @@ def hote_auth_terminer():
             db.session.commit()
             session.pop("profil_social", None)
             ouvrir_session_de(u)
-            envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouvel hôte inscrit : " + u.libelle,
+            envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouveau propriétaire inscrit : " + u.libelle,
                              "%s\n%s\n%s\n(inscription avec %s)" % (u.nom, telephone, u.email or "", f["nom"]))
             return redirect(url_for("hote_nouvelle_annonce"))
     return render_template("site/hote_auth_terminer.html", profil=profil, fournisseur=f["nom"], existant=existant,
@@ -4849,17 +4860,17 @@ def admin_reservation(reservation_id):
             m_.annulations_hote = (m_.annulations_hote or 0) + 1
             avant = r.statut
             poser_statut(r, "annulee", par="hote")
-            r.note_interne = ((r.note_interne or "") + "\nAnnulée par l'hôte le %s (annulation n°%d de cet hôte)." % (jour_court(date.today()), m_.annulations_hote)).strip()
+            r.note_interne = ((r.note_interne or "") + "\nAnnulée par le propriétaire le %s (annulation n°%d de ce propriétaire)." % (jour_court(date.today()), m_.annulations_hote)).strip()
             retire = False
             if m_.annulations_hote >= 2 and m_.reservation_instantanee:
                 m_.reservation_instantanee = False
                 retire = True
-            journaliser(r, "annulation", "Annulée au nom de l'hôte (statut précédent : %s ; annulation n°%d de cet hôte%s).%s"
+            journaliser(r, "annulation", "Annulée au nom du propriétaire (statut précédent : %s ; annulation n°%d de ce propriétaire%s).%s"
                         % (traduire("statut_" + avant, "fr"), m_.annulations_hote, ", réservation instantanée retirée" if retire else "",
                            " Le client avait payé %d DT : à lui rembourser intégralement." % r.paye if r.paye else ""))
             db.session.commit()
             prevenir_client(r, motif="annulee_hote")
-            flash("Réservation annulée par l'hôte, le client est prévenu." + (" C'est sa 2e annulation : la réservation instantanée lui est retirée, ses prochaines demandes passeront par acceptation." if retire else ""), "ok")
+            flash("Réservation annulée par le propriétaire, le client est prévenu." + (" C'est sa 2e annulation : la réservation instantanée lui est retirée, ses prochaines demandes passeront par acceptation." if retire else ""), "ok")
         elif action in STATUTS:
             if action == "confirmee" and r.statut == "en_attente":
                 ok, conflit = confirmer_demande(r, par="l'équipe")

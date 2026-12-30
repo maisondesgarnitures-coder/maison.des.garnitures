@@ -32,7 +32,7 @@
   <nav>
     <p class="nav-section">Activité</p>
     {{ lien('admin_tableau', 'Tableau de bord', ep == 'admin_tableau') }}
-    {% if role == 'proprietaire' %}<a href="{{ url_for('hote_espace') }}">Mon espace hôte</a>{% endif %}
+    {% if role == 'proprietaire' %}<a href="{{ url_for('hote_espace') }}">Mon espace propriétaire</a>{% endif %}
     {{ lien('admin_reservations', 'Réservations', ep.startswith('admin_reservation')) }}
     {{ lien('admin_versements', 'Versements', ep.startswith('admin_versement')) }}
     {% if role == 'admin' %}

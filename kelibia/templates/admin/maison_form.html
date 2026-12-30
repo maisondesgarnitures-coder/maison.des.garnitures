@@ -26,7 +26,7 @@
       <label>Palette de l'illustration<select name="palette">{% for p in palettes %}<option value="{{ p }}" {% if m and m.palette == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
       <label class="case"><input type="checkbox" name="actif" {% if not m or m.actif %}checked{% endif %}> En ligne</label>
       {% if utilisateur.role == 'admin' %}<label class="case"><input type="checkbox" name="vedette" {% if m and m.vedette %}checked{% endif %}> Maison vedette (accueil)</label>{% endif %}
-      <label class="case"><input type="checkbox" name="reservation_instantanee" {% if m and m.reservation_instantanee %}checked{% endif %}> ⚡ Réservation instantanée{% if m and m.annulations_hote %} <small>({{ m.annulations_hote }} annulation(s) de l'hôte)</small>{% endif %}</label>
+      <label class="case"><input type="checkbox" name="reservation_instantanee" {% if m and m.reservation_instantanee %}checked{% endif %}> ⚡ Réservation instantanée{% if m and m.annulations_hote %} <small>({{ m.annulations_hote }} annulation(s) du propriétaire)</small>{% endif %}</label>
     </div>
     <label>Accroche (français)<input name="accroche" maxlength="300" value="{{ m.accroche if m else '' }}"></label>
     <label>Accroche (arabe)<input name="accroche_ar" dir="rtl" maxlength="300" value="{{ m.accroche_ar if m else '' }}"></label>
@@ -135,11 +135,11 @@
   <link rel="stylesheet" href="{{ url_for('static', filename='vendor/leaflet/leaflet.css') }}">
   <script src="{{ url_for('static', filename='vendor/leaflet/leaflet.js') }}" defer></script>
 
-  <details class="section-form"><summary>Hôte et repère sur le dessin</summary>
+  <details class="section-form"><summary>Propriétaire et repère sur le dessin</summary>
     <div class="grille-champs">
-      <label>Prénom de l'hôte<input name="proprietaire" value="{{ m.proprietaire if m else '' }}"></label>
-      <label>Hôte depuis (année)<input type="number" name="proprietaire_depuis" value="{{ m.proprietaire_depuis if m else '' }}"></label>
-      <label>WhatsApp de l'hôte (interne)<input name="proprietaire_whatsapp" value="{{ m.proprietaire_whatsapp if m else '' }}"></label>
+      <label>Prénom du propriétaire<input name="proprietaire" value="{{ m.proprietaire if m else '' }}"></label>
+      <label>Propriétaire depuis (année)<input type="number" name="proprietaire_depuis" value="{{ m.proprietaire_depuis if m else '' }}"></label>
+      <label>WhatsApp du propriétaire (interne)<input name="proprietaire_whatsapp" value="{{ m.proprietaire_whatsapp if m else '' }}"></label>
       {% if utilisateurs and m and lien_acces_proprietaire(m) %}<p class="aide">Compte du propriétaire : <b>{{ m.utilisateur.libelle }}</b> ({{ m.utilisateur.telephone }}). S'il n'a pas encore de mot de passe : <a href="{{ lien_acces_proprietaire(m) }}" target="_blank" rel="noopener">lui envoyer sur WhatsApp le lien pour le choisir ↗</a> (valable 48 h), puis il se connecte avec son numéro.</p>{% endif %}
       <label>Délai de réponse affiché<input name="delai_reponse" value="{{ m.delai_reponse if m else 'quelques heures' }}"></label>
       <div class="cases">{% for code, nom in LANGUES_HOTE.items() %}<label class="case"><input type="checkbox" name="langues" value="{{ code }}" {% if m and code in m.liste_langues %}checked{% endif %}> {{ nom }}</label>{% endfor %}</div>

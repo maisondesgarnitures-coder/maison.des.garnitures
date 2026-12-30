@@ -263,7 +263,7 @@
         <a class="bouton bouton-whatsapp bouton-large" href="{{ whatsapp }}" target="_blank" rel="noopener">WhatsApp</a>
         <div class="hote">
           <span class="hote-initiale">{{ m.proprietaire[:1] }}</span>
-          <div><b>{{ t('proprietaire') }} : {{ nom_public_hote(m) }}</b><small>{% if m.reservation_instantanee %}⚡ {{ t('instantane_desc') }}{% else %}{{ t('repond_en') }} {{ m.delai_reponse }}{% endif %}{% if m.proprietaire_depuis %} · {{ 'hôte depuis' if langue == 'fr' else ('host since' if langue == 'en' else 'مضيف منذ') }} {{ m.proprietaire_depuis }}{% endif %}</small>{% if m.liste_langues %}<small>{{ t('langues_parlees') }} : {% for c in m.liste_langues %}{{ LANGUES_HOTE[c] }}{% if not loop.last %}, {% endif %}{% endfor %}</small>{% endif %}</div>
+          <div><b>{{ t('proprietaire') }} : {{ nom_public_hote(m) }}</b><small>{% if m.reservation_instantanee %}⚡ {{ t('instantane_desc') }}{% else %}{{ t('repond_en') }} {{ m.delai_reponse }}{% endif %}{% if m.proprietaire_depuis %} · {{ 'propriétaire depuis' if langue == 'fr' else ('owner since' if langue == 'en' else 'مالك منذ') }} {{ m.proprietaire_depuis }}{% endif %}</small>{% if m.liste_langues %}<small>{{ t('langues_parlees') }} : {% for c in m.liste_langues %}{{ LANGUES_HOTE[c] }}{% if not loop.last %}, {% endif %}{% endfor %}</small>{% endif %}</div>
         </div>
       </div>
       {{ pourquoi }}

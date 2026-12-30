@@ -344,3 +344,10 @@ input[type="date"].jma::before { content: attr(data-jma); flex: 1 1 auto; white-
 input[type="date"].jma.jma-vide::before { opacity: .5; }
 input[type="date"].jma::-webkit-calendar-picker-indicator { position: absolute; top: 0; right: 0; bottom: 0; left: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; }
 input[type="date"].jma { background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='%230b1f33' stroke-width='1.6'><rect x='3' y='5' width='18' height='16' rx='3'/><path d='M3 10h18M8 3v4M16 3v4'/></svg>"); background-repeat: no-repeat; background-position: right 9px center; padding-right: 32px; min-width: 132px; }
+/* Liste des maisons : qui joindre (nom et telephone du proprietaire) */
+.proprio-fiche { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 2px; line-height: 1.3; }
+.proprio-fiche b { font-weight: 600; }
+.proprio-tel { color: var(--encre); font-variant-numeric: tabular-nums; white-space: nowrap; text-decoration: underline; text-underline-offset: 3px; }
+.proprio-wa { font-size: 12px; font-weight: 700; color: #1a7f4b; white-space: nowrap; }
+.proprio-fiche small { color: var(--encre-2); }
+@media (max-width: 860px) { table.cartes .proprio-fiche { align-items: flex-end; text-align: right; } }
