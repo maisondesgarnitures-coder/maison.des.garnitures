@@ -70,7 +70,7 @@
       <a href="{{ url_for('passeport_destination', cle=d_nav.cle) }}" {% if request.endpoint == 'passeport_destination' %}aria-current="page"{% endif %}>{{ t('nav_passeport') }}</a>{% endif %}
       <a href="{{ url_for('proprietaires') }}" {% if request.endpoint == 'proprietaires' %}aria-current="page"{% endif %}>{{ t('nav_proprietaires') }}</a>
       <a href="{{ url_for('favoris') }}" class="nav-favoris" {% if request.endpoint == 'favoris' %}aria-current="page"{% endif %}>♡ <span>{{ t('nav_favoris') }}</span> <b class="compteur-favoris" hidden>0</b></a>
-      {% if utilisateur %}<a href="{{ url_for('admin_tableau') if utilisateur.role == 'admin' else url_for('hote_espace') }}" class="nav-session">{{ t('session_retour') if utilisateur.role == 'admin' else t('session_espace') }} →</a>{% endif %}
+      {% if utilisateur %}<a href="{{ url_for('hote_espace') }}" class="nav-session">{{ t('session_espace') }} →</a>{% endif %}
       <div class="langues langues-menu" role="group" aria-label="{{ t('langue') }}">
         {% for code, l in LANGUES.items() %}
         <a href="{{ url_langue(code) }}" lang="{{ code }}" hreflang="{{ code }}" {% if code == langue %}aria-current="true"{% endif %}>{{ l.etiquette }}</a>
@@ -81,8 +81,8 @@
 </header>
 {% if utilisateur %}
 <div class="bandeau-session" role="status">
-  <span>{{ t('session_admin') if utilisateur.role == 'admin' else t('session_hote') }}</span>
-  <a class="bouton bouton-petit bouton-plein" href="{{ url_for('admin_tableau') if utilisateur.role == 'admin' else url_for('hote_espace') }}">{{ t('session_retour') if utilisateur.role == 'admin' else t('session_espace') }} →</a>
+  <span>{{ t('session_hote') }}</span>
+  <a class="bouton bouton-petit bouton-plein" href="{{ url_for('hote_espace') }}">{{ t('session_espace') }} →</a>
 </div>
 {% endif %}
 
@@ -126,6 +126,12 @@
   </div>
   <p class="pied-bas">© {{ aujourd_hui.year }} {{ parametres.nom_site }} · {{ t('tous_droits') }} · {% if PHOTOS_CREDITS %}<a href="{{ url_for('credits_photos') }}">{{ t('credits_photos') }}</a> · {% endif %}{% if utilisateur and utilisateur.role == 'proprietaire' %}<a href="{{ url_for('hote_espace') }}">{{ t('hote_connexion') }}</a>{% else %}<a href="{{ url_for('hote_connexion') }}">{{ t('hote_connexion') }}</a> · <a href="{{ url_for('admin_tableau') }}">{{ t('nav_admin') }}</a>{% endif %}</p>
 </footer>
+{% if equipe %}
+<div class="retour-admin">
+  <span>{{ t('session_admin_visite') }}</span>
+  <a class="bouton bouton-petit bouton-plein" href="{{ url_for('admin_tableau') }}">{{ t('session_retour') }} →</a>
+</div>
+{% endif %}
 
 <div class="barre-comparer" id="barre-comparer" hidden>
   <span class="barre-comparer-texte"></span>

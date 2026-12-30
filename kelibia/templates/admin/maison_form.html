@@ -19,7 +19,7 @@
       <label>Meublé (location à l'année)<select name="meuble"><option value="1" {% if not m or m.meuble %}selected{% endif %}>Meublé</option><option value="0" {% if m and not m.meuble %}selected{% endif %}>Non meublé</option></select></label>
       <label>Type de logement<select name="type_logement">{% for cle, triplet in TYPES_LOGEMENT.items() %}<option value="{{ cle }}" {% if (m and m.type_logement == cle) or (not m and cle == 'maison') %}selected{% endif %}>{{ triplet[0] }}</option>{% endfor %}</select></label>
       <label>Destination<select name="destination_id">{% for dd in destinations_toutes %}<option value="{{ dd.id }}" {% if (m and m.destination_id == dd.id) or (not m and loop.first) %}selected{% endif %}>{{ dd.nom }}{% if not dd.active %} (fermée){% endif %}</option>{% endfor %}</select></label>
-      {% if utilisateurs %}<label>Compte propriétaire<select name="utilisateur_id"><option value="">— (géré par l'équipe)</option>{% for u in utilisateurs %}<option value="{{ u.id }}" {% if m and m.utilisateur_id == u.id %}selected{% endif %}>{{ u.libelle }} ({{ u.role }})</option>{% endfor %}</select></label>{% endif %}
+      {% if utilisateurs %}<label>Compte propriétaire<select name="utilisateur_id"><option value="">— (géré par l'équipe)</option><option value="nouveau">→ Mettre sur le compte du propriétaire (son nom et son WhatsApp, plus bas)</option>{% for u in utilisateurs %}<option value="{{ u.id }}" {% if m and m.utilisateur_id == u.id %}selected{% endif %}>{{ u.libelle }} ({{ u.role }})</option>{% endfor %}</select></label>{% endif %}
       <label>Palette de l'illustration<select name="palette">{% for p in palettes %}<option value="{{ p }}" {% if m and m.palette == p %}selected{% endif %}>{{ p }}</option>{% endfor %}</select></label>
       <label class="case"><input type="checkbox" name="actif" {% if not m or m.actif %}checked{% endif %}> En ligne</label>
       {% if utilisateur.role == 'admin' %}<label class="case"><input type="checkbox" name="vedette" {% if m and m.vedette %}checked{% endif %}> Maison vedette (accueil)</label>{% endif %}
@@ -69,6 +69,7 @@
       <label>Couchages<input type="number" name="couchages" min="1" value="{{ m.couchages if m else 2 }}"></label>
       <label>Salles de bain<input type="number" name="sdb" min="0" value="{{ m.sdb if m else 1 }}"></label>
       <label>Surface m²<input type="number" name="surface" min="0" value="{{ m.surface if m else 0 }}"></label>
+      <label>Étage<select name="etage"><option value="">— (maison, non indiqué)</option>{% for n in range(0, ETAGE_MAX + 1) %}<option value="{{ n }}" {% if m and m.etage is not none and m.etage == n %}selected{% endif %}>{{ 'Rez-de-chaussée' if n == 0 else ('1er étage' if n == 1 else n ~ 'e étage') }}</option>{% endfor %}</select></label>
       <label>Plage (min à pied)<input type="number" name="min_plage" min="0" value="{{ m.min_plage if m and m.min_plage is not none else '' }}" placeholder="auto"></label>
       <label>Port (min)<input type="number" name="min_port" min="0" value="{{ m.min_port if m and m.min_port is not none else '' }}" placeholder="auto"></label>
       <label>Centre (min)<input type="number" name="min_centre" min="0" value="{{ m.min_centre if m and m.min_centre is not none else '' }}" placeholder="auto"></label>
@@ -136,6 +137,7 @@
       <label>Prénom de l'hôte<input name="proprietaire" value="{{ m.proprietaire if m else '' }}"></label>
       <label>Hôte depuis (année)<input type="number" name="proprietaire_depuis" value="{{ m.proprietaire_depuis if m else '' }}"></label>
       <label>WhatsApp de l'hôte (interne)<input name="proprietaire_whatsapp" value="{{ m.proprietaire_whatsapp if m else '' }}"></label>
+      {% if utilisateurs and m and lien_acces_proprietaire(m) %}<p class="aide">Compte du propriétaire : <b>{{ m.utilisateur.libelle }}</b> ({{ m.utilisateur.telephone }}). S'il n'a pas encore de mot de passe : <a href="{{ lien_acces_proprietaire(m) }}" target="_blank" rel="noopener">lui envoyer sur WhatsApp le lien pour le choisir ↗</a> (valable 48 h), puis il se connecte avec son numéro.</p>{% endif %}
       <label>Délai de réponse affiché<input name="delai_reponse" value="{{ m.delai_reponse if m else 'quelques heures' }}"></label>
       <div class="cases">{% for code, nom in LANGUES_HOTE.items() %}<label class="case"><input type="checkbox" name="langues" value="{{ code }}" {% if m and code in m.liste_langues %}checked{% endif %}> {{ nom }}</label>{% endfor %}</div>
       <label>Position sur la côte dessinée : X (0-1000)<input type="number" name="cote_x" min="0" max="1000" value="{{ m.cote_x if m else 500 }}"></label>

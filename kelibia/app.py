@@ -345,6 +345,7 @@ class Maison(db.Model):
     couchages = db.Column(db.Integer, default=2)
     sdb = db.Column(db.Integer, default=1)
     surface = db.Column(db.Integer, default=0)
+    etage = db.Column(db.Integer, nullable=True)  # None : non indique ; 0 : rez-de-chaussee ; 1, 2... : l'etage
     min_plage = db.Column(db.Integer)  # minutes a pied, calculees depuis la position (None : rien a moins d'une heure)
     min_port = db.Column(db.Integer)
     min_centre = db.Column(db.Integer)
@@ -475,6 +476,20 @@ class Maison(db.Model):
 
     def description_l(self, langue):
         return self._l("description", langue)
+
+    def etage_l(self, langue="fr"):
+        """« 2e étage · avec ascenseur », « Rez-de-chaussée »... ; vide quand l'etage n'est pas indique."""
+        if self.etage is None:
+            return ""
+        if self.etage <= 0:
+            return traduire("etage_rdc", langue)
+        texte = traduire("etage_1", langue) if self.etage == 1 else traduire("etage_n", langue) % self.etage
+        equip = self.liste_equipements
+        if "ascenseur" in equip:
+            texte += " · " + traduire("etage_ascenseur", langue)
+        elif "escalier" in equip:
+            texte += " · " + traduire("etage_escalier", langue)
+        return texte
 
     # --- listes ---
     @property
@@ -1113,6 +1128,65 @@ def telephone_valide(t):
     return 10 <= len(normaliser_telephone(t)) <= 16
 
 
+ETAGE_MAX = 20
+# Les logements ou l'etage compte : on le demande, et il est obligatoire pour un appartement ou un studio
+TYPES_A_ETAGE = ("appartement", "studio", "etage", "duplex")
+TYPES_ETAGE_OBLIGATOIRE = ("appartement", "studio")
+
+
+def lire_etage(valeur):
+    """Le champ « etage » d'un formulaire : vide -> None (non indique), sinon 0 (rez-de-chaussee) a ETAGE_MAX."""
+    valeur = (valeur or "").strip()
+    if not re.fullmatch(r"\d{1,2}", valeur):
+        return None
+    return min(ETAGE_MAX, int(valeur))
+
+
+def attribuer_proprietaire(m, nom, telephone):
+    """Depuis l'administration : met la maison sur le compte de son vrai proprietaire, retrouve par son numero
+    ou cree s'il n'existe pas encore. Renvoie un message d'erreur, ou None."""
+    nom = " ".join((nom or "").split())[:120]
+    telephone = normaliser_telephone(telephone)
+    if len(nom) < 2:
+        return "Indiquez le nom du propriétaire de la maison (champ « Propriétaire »)."
+    if not telephone_valide(telephone):
+        return "Le numéro WhatsApp du propriétaire ne semble pas valide."
+    u = Utilisateur.query.filter(Utilisateur.telephone == telephone).first()
+    if u is None:
+        u = Utilisateur(nom=nom, telephone=telephone, role="proprietaire", actif=True,
+                        mot_de_passe=generate_password_hash(secrets.token_urlsafe(24)))
+        db.session.add(u)
+        db.session.flush()
+    elif not u.nom:
+        u.nom = nom
+    m.utilisateur_id = u.id
+    m.proprietaire = nom
+    m.proprietaire_whatsapp = telephone
+    return None
+
+
+def message_acces_proprietaire(m):
+    """Le message que l'equipe envoie au proprietaire dont elle a saisi la maison : le lien pour choisir son mot de passe."""
+    u = m.utilisateur
+    lien = lien_reinit(u)
+    site = g.parametres.nom_site
+    return ("Bonjour %s, votre maison « %s » est enregistrée sur %s. Pour entrer dans votre espace (calendrier, demandes de "
+            "réservation), choisissez votre mot de passe ici (lien valable %d heures) :\n%s\nEnsuite, connectez-vous avec "
+            "votre numéro %s.\n\n"
+            "مرحبا، تم تسجيل منزلك « %s » على %s. للدخول إلى فضائك (الرزنامة وطلبات الحجز) اختر كلمة السر من هنا "
+            "(الرابط صالح %d ساعة) :\n%s\nثم ادخل برقم هاتفك %s."
+            % (u.nom or "", m.titre, site, REINIT_VALIDITE_H, lien, u.telephone,
+               m.titre_ar or m.titre, site, REINIT_VALIDITE_H, lien, u.telephone))
+
+
+def lien_acces_proprietaire(m):
+    """Le lien WhatsApp pret a envoyer, ou vide si la maison n'est pas sur le compte d'un proprietaire joignable."""
+    u = m.utilisateur if m.utilisateur_id else None
+    if not u or u.role == "admin" or not u.telephone:
+        return ""
+    return "https://wa.me/%s?text=%s" % (re.sub(r"\D", "", u.telephone), quote(message_acces_proprietaire(m)))
+
+
 def trouver_utilisateur(identifiant):
     """Un compte par son e-mail ou par son numero de telephone (sous n'importe quelle ecriture)."""
     identifiant = (identifiant or "").strip()
@@ -1424,11 +1498,25 @@ def preparer():
     g.moment, g.lever, g.coucher = soleil.moment_du_jour()
     session.pop("palette", None)
     g.parametres = parametres()
-    g.utilisateur = None
-    if session.get("utilisateur_id"):
-        g.utilisateur = db.session.get(Utilisateur, session["utilisateur_id"])
-        if g.utilisateur and not g.utilisateur.actif:
-            g.utilisateur = None
+    # Deux sessions distinctes. « admin_id » : l'administrateur, pour les pages /admin. « utilisateur_id » : le
+    # compte d'un proprietaire, pour le site. Un administrateur qui passe sur le site y est donc un visiteur
+    # comme un autre (il reserve, il s'inscrit et propose une maison comme tout le monde) ; g.equipe sert
+    # seulement a lui montrer le bouton de retour et les apercus des annonces pas encore en ligne.
+    admin = db.session.get(Utilisateur, session["admin_id"]) if session.get("admin_id") else None
+    compte = db.session.get(Utilisateur, session["utilisateur_id"]) if session.get("utilisateur_id") else None
+    if compte and compte.role == "admin":  # session ouverte avant la separation
+        session.pop("utilisateur_id", None)
+        if not admin:
+            session["admin_id"] = compte.id
+            admin = compte
+        compte = None
+    if admin and (not admin.actif or admin.role != "admin"):
+        session.pop("admin_id", None)
+        admin = None
+    if compte and not compte.actif:
+        compte = None
+    g.equipe = admin
+    g.utilisateur = (admin or compte) if request.path.startswith("/admin") else compte
     # Jeton anti-CSRF pour tous les formulaires
     if "csrf" not in session:
         session["csrf"] = secrets.token_hex(16)
@@ -1796,9 +1884,10 @@ def injecter():
                 t=t, prix=prix, meta_l=meta_l, prix_client=prix_client, taux_frais=taux_frais(), equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,
                 langue=g.langue, direction=g.direction, LANGUES=LANGUES, moment=g.moment,
-                lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur,
+                lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur, equipe=g.equipe,
                 csrf=session.get("csrf", ""), voit_contact_client=voit_contact_client, prenom_client=prenom_client, masquer_contacts=masquer_contacts,
-                nom_public_hote=nom_public_hote, AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp, paiement_en_ligne_actif=paiement_en_ligne_actif, FOURNISSEURS_PAIEMENT=FOURNISSEURS_PAIEMENT, connexions_actives=connexions_actives,
+                nom_public_hote=nom_public_hote, TYPES_A_ETAGE=TYPES_A_ETAGE,
+                TYPES_ETAGE_OBLIGATOIRE=TYPES_ETAGE_OBLIGATOIRE, ETAGE_MAX=ETAGE_MAX, lien_acces_proprietaire=lien_acces_proprietaire, AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp, paiement_en_ligne_actif=paiement_en_ligne_actif, FOURNISSEURS_PAIEMENT=FOURNISSEURS_PAIEMENT, connexions_actives=connexions_actives,
                 STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE, PROFILS_COLOC=PROFILS_COLOC,
                 GROUPES_EQUIPEMENTS=donnees.GROUPES_EQUIPEMENTS, EQUIPEMENTS_ATTENDUS=donnees.EQUIPEMENTS_ATTENDUS, REGLES_MAISON=REGLES_MAISON, VERIFICATIONS=VERIFICATIONS,
                 LANGUES_HOTE=LANGUES_HOTE, CRITERES_AVIS=CRITERES_AVIS, piece_l=piece_l, lits_l=lits_l,
@@ -1890,7 +1979,7 @@ def migrer():
     manquantes = {
         "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''", "facebook_id": "VARCHAR(40) DEFAULT ''", "google_id": "VARCHAR(40) DEFAULT ''",
                         "reinit_demandee_le": "TIMESTAMP"},
-        "maison": {"type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
+        "maison": {"etage": "INTEGER", "type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
                    "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
                    "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "details_json": "TEXT DEFAULT '{}'",
                    "dispo_debut": "DATE", "dispo_fin": "DATE", "saison_debut": "VARCHAR(5) DEFAULT ''", "saison_fin": "VARCHAR(5) DEFAULT ''",
@@ -2102,7 +2191,7 @@ def destination_defaut():
 
 def destination_ou_404(cle):
     d = Destination.query.filter_by(cle=cle).first()
-    if not d or (not d.active and not g.utilisateur):
+    if not d or (not d.active and not (g.utilisateur or g.equipe)):
         abort(404)
     return d
 
@@ -2266,7 +2355,7 @@ def cote_destination(cle):
 @app.route("/maison/<slug>")
 def fiche(slug):
     m = Maison.query.filter_by(slug=slug).first_or_404()
-    if not m.actif and not g.utilisateur:
+    if not m.actif and not (g.utilisateur or g.equipe):
         abort(404)
     arrivee = lire_date(request.args.get("arrivee"))
     depart = lire_date(request.args.get("depart"))
@@ -2386,7 +2475,7 @@ def reserver(slug):
 @app.route("/demande/<numero>")
 def confirmation(numero):
     r = Reservation.query.filter_by(numero=numero).first_or_404()
-    if numero not in session.get("mes_demandes", []) and not g.utilisateur:
+    if numero not in session.get("mes_demandes", []) and not (g.utilisateur or g.equipe):
         return redirect(url_for("suivi", numero=numero))
     texte = "%s %s. %s %s -> %s." % ({"fr": "Bonjour, ma demande", "ar": "مرحباً، طلبي", "en": "Hello, my request"}[g.langue],
                                       r.numero, r.maison.titre_l(g.langue), jour_court(r.arrivee), jour_court(r.depart))
@@ -2396,7 +2485,7 @@ def confirmation(numero):
 def demande_du_client(numero):
     """La demande, si ce navigateur l'a creee ou retrouvee par le suivi (ou si l'on est connecte)."""
     r = Reservation.query.filter_by(numero=numero).first_or_404()
-    if numero not in session.get("mes_demandes", []) and not g.utilisateur:
+    if numero not in session.get("mes_demandes", []) and not (g.utilisateur or g.equipe):
         abort(403)
     return r
 
@@ -3386,6 +3475,8 @@ def manques_annonce(m):
         manques.append("hote_manque_description")
     if (m.prix_base or 0) <= 0:
         manques.append("hote_manque_prix")
+    if m.type_logement in TYPES_ETAGE_OBLIGATOIRE and m.etage is None:
+        manques.append("hote_manque_etage")
     return manques
 
 
@@ -3393,6 +3484,7 @@ def etape_suivante_incomplete(m):
     """La premiere etape ou il manque quelque chose, pour le bouton « Continuer »."""
     manques = set(manques_annonce(m))
     ordre = [("type", {"hote_manque_titre", "hote_manque_lieu"}),
+             ("equipements", {"hote_manque_etage"}),
              ("photos", {"hote_manque_photos"}), ("texte", {"hote_manque_description"}), ("prix", {"hote_manque_prix"})]
     for etape, cles in ordre:
         if manques & cles:
@@ -3448,8 +3540,7 @@ def hote_inscription():
                             mot_de_passe=generate_password_hash(mdp))
             db.session.add(u)
             db.session.commit()
-            session["utilisateur_id"] = u.id
-            session.permanent = True
+            ouvrir_session_de(u)
             envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouvel hôte inscrit : " + nom,
                              "%s\n%s\n%s" % (nom, telephone, email))
             return redirect(url_for("hote_nouvelle_annonce"))
@@ -3465,7 +3556,7 @@ def hote_connexion():
         u = ouvrir_session(request.form)
         if u:
             suivant = request.args.get("suivant") or ""
-            return redirect(suivant if suivant.startswith("/hote") else accueil_de(u))
+            return redirect(suivant if suivant.startswith("/hote") and u.role != "admin" else accueil_de(u))
         erreur = traduire("hote_identifiants", g.langue)
     return render_template("site/hote_connexion.html", erreur=erreur)
 
@@ -3525,7 +3616,8 @@ def adresse_retour_connexion(fournisseur):
 
 
 def ouvrir_session_de(u):
-    session["utilisateur_id"] = u.id
+    """L'administrateur ouvre la session de l'administration ; tout autre compte, celle du site."""
+    session["admin_id" if u.role == "admin" else "utilisateur_id"] = u.id
     session.permanent = True
 
 
@@ -3833,6 +3925,8 @@ def hote_etape(maison_id, etape):
             m.regles_json = json.dumps({k: bool(f.get("regle_" + k)) for k in REGLES_MAISON})
         elif etape == "equipements":
             m.equipements = ",".join(c for c in f.getlist("equipements") if c in donnees.EQUIPEMENTS)
+            if "etage" in f:
+                m.etage = lire_etage(f.get("etage"))
             m.details_json = json.dumps(lire_details_equipements(f))
             m.ambiances = ",".join(c for c in f.getlist("ambiances") if c in donnees.AMBIANCES)
         elif etape == "photos":
@@ -4116,9 +4210,11 @@ def resoudre_lien_court(url):
 
 
 @app.route("/hote/api/position", methods=["POST"])
-@hote_requis
 def hote_api_position():
-    """Le proprietaire colle un lien Google Maps : on lui rend la position pour poser le repere."""
+    """Le proprietaire colle un lien Google Maps : on lui rend la position pour poser le repere.
+    Sert aussi a la fiche de l'administration, d'ou l'acces de l'equipe."""
+    if not (g.utilisateur or g.equipe):
+        return jsonify(ok=False, message=traduire("hote_lieu_lien_erreur", g.langue)), 401
     texte = (request.form.get("lien") or "").strip()[:2000]
     coords = coordonnees_depuis_texte(texte)
     if not coords and texte.lower().startswith("http"):
@@ -4231,8 +4327,7 @@ def ouvrir_session(form):
     """Verifie identifiant (e-mail ou telephone) + mot de passe ; ouvre la session et rend l'utilisateur, ou None."""
     u = trouver_utilisateur(form.get("identifiant") or form.get("email"))
     if u and u.actif and u.verifier(form.get("mot_de_passe")):
-        session["utilisateur_id"] = u.id
-        session.permanent = True
+        ouvrir_session_de(u)
         if u.reinit_demandee_le:  # il s'est souvenu de son mot de passe : plus besoin de lien
             u.reinit_demandee_le = None
             db.session.commit()
@@ -4253,13 +4348,14 @@ def admin_connexion():
         u = ouvrir_session(request.form)
         if u:
             suivant = request.args.get("suivant") or ""
-            return redirect(suivant if suivant.startswith(("/admin", "/hote")) else accueil_de(u))
+            return redirect(suivant if suivant.startswith("/admin" if u.role == "admin" else ("/admin", "/hote")) else accueil_de(u))
         erreur = "Identifiants incorrects."
     return render_template("admin/connexion.html", erreur=erreur)
 
 
 @app.route("/admin/deconnexion", methods=["POST"])
 def admin_deconnexion():
+    session.pop("admin_id", None)
     session.pop("utilisateur_id", None)
     return redirect(url_for("accueil"))
 
@@ -4352,6 +4448,8 @@ def admin_maison_form(maison_id=None):
         for champ in ("cote_x", "cote_y", "chambres", "couchages", "sdb", "surface",
                       "prix_base", "prix_haute", "prix_mois", "sejour_min", "proprietaire_depuis"):
             setattr(m, champ, entier(f.get(champ), 0))
+        if "etage" in f:
+            m.etage = lire_etage(f.get("etage"))
         for champ in ("min_plage", "min_port", "min_centre"):  # vide : inconnu (ou a recalculer)
             setattr(m, champ, entier(f.get(champ), 0) if (f.get(champ) or "").strip() else None)
         try:
@@ -4373,7 +4471,12 @@ def admin_maison_form(maison_id=None):
         if not m.destination_id and destination_defaut():
             m.destination_id = destination_defaut().id
         if g.utilisateur.role == "admin":
-            m.utilisateur_id = entier(f.get("utilisateur_id"), None) or None
+            if f.get("utilisateur_id") == "nouveau":
+                erreur_proprio = attribuer_proprietaire(m, m.proprietaire, m.proprietaire_whatsapp)
+                if erreur_proprio:
+                    flash(erreur_proprio, "erreur")
+            else:
+                m.utilisateur_id = entier(f.get("utilisateur_id"), None) or None
         m.equipements = ",".join(f.getlist("equipements"))
         m.ambiances = ",".join(f.getlist("ambiances"))
         m.carnet_json = lignes_vers_json(f.get("carnet"), 2)

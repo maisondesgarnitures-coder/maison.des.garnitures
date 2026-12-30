@@ -307,11 +307,13 @@ EQUIPEMENTS = {
     "seche_cheveux": ("Sèche-cheveux", "مجفف شعر", "Hair dryer"),
     "fer": ("Fer à repasser", "مكواة", "Iron"),
     "micro_ondes": ("Micro-ondes", "ميكروويف", "Microwave"),
+    "refrigerateur": ("Réfrigérateur", "ثلاجة", "Fridge"),
     "congelateur": ("Congélateur", "مجمّد", "Freezer"),
     "plain_pied": ("Accès de plain-pied", "دخول دون درج", "Step-free access"),
     "coffre": ("Coffre-fort", "خزنة", "Safe"),
     "douche_ext": ("Douche extérieure", "دش خارجي", "Outdoor shower"),
     "ascenseur": ("Ascenseur", "مصعد", "Lift"),
+    "escalier": ("Escalier (sans ascenseur)", "درج (بدون مصعد)", "Stairs (no lift)"),
     "moustiquaires": ("Moustiquaires", "ناموسيات", "Mosquito nets"),
     "citerne": ("Réserve d'eau (citerne)", "خزان ماء احتياطي", "Water tank (backup supply)"),
     "gardien": ("Gardien ou résidence gardée", "حارس أو إقامة محروسة", "Guard or gated residence"),
@@ -323,11 +325,11 @@ EQUIPEMENTS = {
 # Les equipements par famille, dans l'ordre d'affichage de la fiche (cles de traduction grp_*).
 GROUPES_EQUIPEMENTS = [
     ("essentiels", ["wifi", "clim", "chauffage", "ventilo", "chauffe_eau", "chauffe_eau_gaz", "chauffe_eau_elec", "tv", "citerne"]),
-    ("cuisine", ["cuisine", "lave_vaisselle", "cafe", "micro_ondes", "congelateur", "four_pain", "bbq"]),
+    ("cuisine", ["cuisine", "refrigerateur", "lave_vaisselle", "cafe", "micro_ondes", "congelateur", "four_pain", "bbq"]),
     ("confort", ["lave_linge", "seche_cheveux", "fer", "bureau", "coffre", "moustiquaires"]),
     ("exterieur", ["terrasse", "toit", "jardin", "piscine", "douche_ext", "vue_mer", "vue_fort", "velo"]),
     ("famille", ["bebe", "animaux"]),
-    ("acces", ["parking", "plain_pied", "ascenseur"]),
+    ("acces", ["parking", "plain_pied", "ascenseur", "escalier"]),
     ("securite", ["gardien", "detecteur_fumee", "extincteur", "premiers_secours"]),
 ]
 # Les essentiels dont l'absence est dite franchement sur la fiche (comme « Indisponible » chez Airbnb)

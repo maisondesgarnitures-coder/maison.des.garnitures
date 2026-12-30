@@ -157,6 +157,14 @@
       </div>
     </div>
     {% endif %}
+    {% if groupe == 'acces' and (m.type_logement in TYPES_A_ETAGE or m.etage is not none) %}
+    <div class="precisions-equip">
+      <div class="precision"><label class="champ"><span>{{ t('etage_question') }}</span><select name="etage" {% if m.type_logement in TYPES_ETAGE_OBLIGATOIRE %}required{% endif %}>
+        <option value="">{{ t('etage_non_indique') }}</option>
+        {% for n in range(0, ETAGE_MAX + 1) %}<option value="{{ n }}" {% if m.etage is not none and m.etage == n %}selected{% endif %}>{{ t('etage_rdc') if n == 0 else (t('etage_1') if n == 1 else t('etage_n') | format(n)) }}</option>{% endfor %}
+      </select><small>{{ t('etage_aide') }}</small></label></div>
+    </div>
+    {% endif %}
     {% endfor %}
     <h2 class="sous-titre">{{ t('hote_ambiances_t') }}</h2>
     {% set amb = m.liste_ambiances %}
