@@ -2,6 +2,7 @@
 {% block titre %}Tableau de bord{% endblock %}
 {% block contenu %}
 <h1>Bonjour {{ utilisateur.nom or '' }}</h1>
+{% include "admin/_alerte_whatsapp.html" %}
 <div class="tuiles">
   <a class="tuile" href="{{ url_for('admin_reservations', statut='en_attente') }}"><b>{{ en_attente | length }}</b><span>demandes en attente</span></a>
   <div class="tuile"><b>{{ occupation }} %</b><span>occupation sur 30 jours</span></div>

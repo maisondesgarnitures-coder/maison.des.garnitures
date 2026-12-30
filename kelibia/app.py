@@ -1900,7 +1900,7 @@ def injecter():
         return groupes
 
     destinations = destinations_actives()
-    return dict(jour_fr=jour_fr, heure_locale=heure_locale, today=date.today().isoformat(), wa_hote=wa_hote, proprietaire_de=proprietaire_de, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
+    return dict(jour_fr=jour_fr, heure_locale=heure_locale, today=date.today().isoformat(), wa_hote=wa_hote, proprietaire_de=proprietaire_de, whatsapp_auto_actif=whatsapp_auto_actif, racine_site=racine_site, lien_vitrine=lien_vitrine, vitrine_l=vitrine_l, destinations=destinations, par_region=par_region,
                 plusieurs_destinations=len(destinations) > 1, destination_defaut=destinations[0] if destinations else destination_defaut(),
                 t=t, prix=prix, meta_l=meta_l, prix_client=prix_client, taux_frais=taux_frais(), equipement=equipement, equipement_detail=equipement_detail, BTU_CLIM=BTU_CLIM, SAISON_JOURS=saison_jours(), type_l=type_l, categorie_l=categorie_l, url_langue=url_langue, date_l=date_l,
                 CATEGORIES_EXPERIENCE=CATEGORIES_EXPERIENCE, PHOTOS_CREDITS=PHOTOS_CREDITS,

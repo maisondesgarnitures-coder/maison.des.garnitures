@@ -2,6 +2,7 @@
 {% block titre %}Réservations{% endblock %}
 {% block contenu %}
 <div class="entete-page"><h1>Réservations</h1><div><a class="bouton" href="{{ url_for('admin_reservation_nouvelle') }}">+ Saisir une réservation</a> <a class="bouton bouton-ligne" href="{{ url_for('admin_export_csv') }}">Exporter CSV</a></div></div>
+{% include "admin/_alerte_whatsapp.html" %}
 <nav class="onglets-admin">
   <a href="{{ url_for('admin_reservations') }}" {% if not statut %}aria-current="page"{% endif %}>Toutes</a>
   {% for s in STATUTS %}<a href="{{ url_for('admin_reservations', statut=s) }}" {% if statut == s and not filtre %}aria-current="page"{% endif %}>{{ t('statut_' + s) }} <small>{{ compteurs[s] }}</small></a>{% endfor %}

@@ -1,0 +1,4 @@
+{# Tant que la cle Kapso n'est pas enregistree, rien ne part tout seul : on le dit la ou les demandes arrivent. #}
+{% if utilisateur and utilisateur.role == 'admin' and not whatsapp_auto_actif() %}
+<p class="explication explication-alerte" id="alerte-whatsapp"><b>Les messages WhatsApp ne partent pas encore tout seuls.</b> Il manque la clé Kapso dans les paramètres : tant qu'elle n'y est pas, chaque demande attend ici et c'est à vous de prévenir le propriétaire avec le bouton vert « WhatsApp propriétaire ». <a href="{{ url_for('admin_parametres') }}#whatsapp-auto">Ouvrir les paramètres →</a></p>
+{% endif %}

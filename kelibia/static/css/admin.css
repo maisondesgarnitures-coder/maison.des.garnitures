@@ -351,3 +351,6 @@ input[type="date"].jma { background-image: url("data:image/svg+xml;utf8,<svg xml
 .proprio-wa { font-size: 12px; font-weight: 700; color: #1a7f4b; white-space: nowrap; }
 .proprio-fiche small { color: var(--encre-2); }
 @media (max-width: 860px) { table.cartes .proprio-fiche { align-items: flex-end; text-align: right; } }
+/* Avertissement : l'envoi automatique WhatsApp n'est pas encore branche */
+.explication-alerte { max-width: none; background: #fff6e5; border: 1px solid #f0d49a; border-radius: 12px; padding: 12px 14px; color: #5a4310; line-height: 1.5; }
+.explication-alerte a { font-weight: 700; color: #8a4b12; white-space: nowrap; }
