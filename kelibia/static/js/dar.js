@@ -347,6 +347,20 @@ document.querySelectorAll("[data-tel]").forEach(function (bloc) {
   champ.addEventListener("input", maj); maj();
 });
 
+// Le film de l'accueil : pas de lecture si le visiteur economise ses donnees ou refuse les animations,
+// et en pause des qu'il sort de l'ecran (batterie).
+(function () {
+  var v = document.querySelector(".hero-video"); if (!v) return;
+  var c = navigator.connection || {};
+  var sobre = c.saveData || /(^|-)2g$/.test(c.effectiveType || "") || (window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+  if (sobre) { v.removeAttribute("autoplay"); v.preload = "none"; try { v.pause(); } catch (e) {} return; }
+  function lire() { var p = v.play(); if (p && p.catch) p.catch(function () {}); }
+  if ("IntersectionObserver" in window) {
+    new IntersectionObserver(function (es) { es.forEach(function (e) { if (e.isIntersecting) lire(); else v.pause(); }); }, { threshold: 0.05 }).observe(v);
+  }
+  document.addEventListener("visibilitychange", function () { if (document.hidden) v.pause(); else lire(); });
+})();
+
 // Un formulaire ne part qu'une fois : un double appui (ou un appui d'impatience pendant un enregistrement un peu long)
 // ne lance pas un second enregistrement en parallele du premier.
 document.addEventListener("submit", function (e) {

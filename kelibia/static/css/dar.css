@@ -88,7 +88,7 @@ html[dir="rtl"] .marque-mot { direction: ltr; }
 .nav-bouton span:not(.visuel) { position: absolute; left: 11px; right: 11px; height: 2px; background: var(--encre); border-radius: 2px; transition: .25s; }
 .nav-bouton span:nth-child(1) { top: 12px; } .nav-bouton span:nth-child(2) { top: 19px; } .nav-bouton span:nth-child(3) { top: 26px; }
 .nav-bouton[aria-expanded="true"] span:nth-child(1) { transform: translateY(7px) rotate(45deg); } .nav-bouton[aria-expanded="true"] span:nth-child(2) { opacity: 0; } .nav-bouton[aria-expanded="true"] span:nth-child(3) { transform: translateY(-7px) rotate(-45deg); }
-@media (max-width: 900px) {
+@media (max-width: 1140px) {
   .nav-bouton { display: block; }
   .nav-liens { display: none; position: absolute; top: 100%; left: 0; right: 0; background: var(--papier); border-bottom: 1px solid var(--fil); flex-direction: column; align-items: stretch; padding: 14px clamp(16px, 4vw, 40px) 20px; gap: 6px; z-index: 50; box-shadow: var(--ombre); }
   .nav-liens.ouvert { display: flex; }
@@ -158,6 +158,17 @@ html.moment-nuit .tampon { background: rgba(15,26,43,.7); mix-blend-mode: normal
 .hero-fond { position: absolute; inset: 0; z-index: -2; background: var(--encre); }
 .hero-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: center 60%; opacity: 0; transition: opacity 1.2s ease; transform: scale(1.02); }
 html.moment-aube .hero-img-jour, html.moment-matin .hero-img-jour, html.moment-midi .hero-img-jour, html.moment-dore .hero-img-soir, html.moment-nuit .hero-img-nuit { opacity: 1; }
+.hero-video { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; object-position: center 52%; display: block; background: var(--encre); }
+.hero-photo.hero-film::before { background: linear-gradient(180deg, rgba(5,15,28,.14) 0%, rgba(5,15,28,.16) 35%, rgba(5,15,28,.46) 72%, var(--papier) 100%); }
+.hero-photo.hero-film::after { background: linear-gradient(90deg, rgba(10,22,34,.40) 0%, rgba(10,22,34,.16) 45%, rgba(10,22,34,0) 75%); }
+html[dir="rtl"] .hero-photo.hero-film::after { background: linear-gradient(270deg, rgba(10,22,34,.40) 0%, rgba(10,22,34,.16) 45%, rgba(10,22,34,0) 75%); }
+@media (max-width: 640px) { .hero-video { inset: auto; bottom: 0; left: -12.5%; width: 125%; height: 125%; object-position: center; } }
+@media (min-width: 1100px) {
+  .hero-film .hero-fond { background: var(--encre) var(--film-affiche) center 55% / cover no-repeat; filter: blur(26px) saturate(1.08); transform: scale(1.12); }
+  .hero-film .hero-video { inset: auto; z-index: 0; top: clamp(28px, 3.4vw, 52px); inset-inline-end: max(clamp(16px, 4vw, 40px), calc((100% - var(--largeur)) / 2 + clamp(16px, 4vw, 40px))); height: calc(100% - 300px); width: auto; aspect-ratio: 4 / 5; object-position: center 55%; border-radius: 22px; border: 1px solid rgba(255,255,255,.38); box-shadow: 0 30px 60px -28px rgba(4,12,22,.75), 0 2px 10px rgba(4,12,22,.25); }
+  .hero-film .hero-contenu { z-index: 1; }
+  .hero-film .hero-texte { max-width: min(760px, calc(100% - 480px)); }
+}
 .hero-photo::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgba(10,22,34,.35) 0%, rgba(10,22,34,.30) 35%, rgba(10,22,34,.55) 68%, var(--papier) 100%); }
 .hero-photo::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(90deg, rgba(10,22,34,.55) 0%, rgba(10,22,34,.28) 45%, rgba(10,22,34,0) 75%); pointer-events: none; }
 html[dir="rtl"] .hero-photo::after { background: linear-gradient(270deg, rgba(10,22,34,.55) 0%, rgba(10,22,34,.28) 45%, rgba(10,22,34,0) 75%); }

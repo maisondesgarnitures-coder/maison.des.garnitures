@@ -2,14 +2,14 @@
 {% block titre %}{{ parametres.nom_site }} · {{ t('hero_sur_pays') }} {{ t('hero_titre') }}{% endblock %}
 {% block contenu %}
 
-<section class="hero hero-photo pleine-largeur">
-  {% if vitrine and vitrine.image_url() %}
-  <picture class="hero-fond" aria-hidden="true">
-    <img src="{{ vitrine.image_url() }}" alt="" width="1800" height="1000" class="hero-img hero-img-jour" fetchpriority="high">
-    <img src="{{ vitrine.image_url('soir') }}" alt="" width="1800" height="1000" class="hero-img hero-img-soir" loading="lazy">
-    <img src="{{ vitrine.image_url('nuit') }}" alt="" width="1800" height="1000" class="hero-img hero-img-nuit" loading="lazy">
-  </picture>
-  {% endif %}
+<section class="hero hero-photo hero-film pleine-largeur" style="--film-affiche: url('{{ url_for('static', filename='video/accueil.jpg') }}')">
+  {# Le film de la cote, sans son. Telephone et tablette : en fond, plein cadre. Grand ecran : le film est tourne en hauteur,
+     on le montre net dans un cadre a cote du titre, sur son image floutee, plutot que de l'etirer. #}
+  <div class="hero-fond" aria-hidden="true"></div>
+  <video class="hero-video" autoplay muted loop playsinline preload="metadata" disablepictureinpicture tabindex="-1" aria-hidden="true"
+         poster="{{ url_for('static', filename='video/accueil.jpg') }}" width="720" height="1280">
+    <source src="{{ url_for('static', filename='video/accueil.mp4') }}" type="video/mp4">
+  </video>
   <div class="hero-contenu">
     <div class="hero-texte">
       <p class="surtitre">{{ t('hero_sur_pays') }}</p>
@@ -37,7 +37,6 @@
       </p>
     </div>
   </div>
-  {% if vitrine and vitrine.legende_l(langue) %}<p class="hero-photo-legende">{{ vitrine.legende_l(langue) }}</p>{% endif %}
 </section>
 
 <section class="section section-destinations" id="destinations">
