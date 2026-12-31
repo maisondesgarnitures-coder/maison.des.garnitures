@@ -443,6 +443,12 @@ TEXTES = {
                           "An account already exists with this number. Enter its password to link it to %s: after that, one click is enough."),
     "social_relier_bouton": ("Relier et me connecter", "الربط والدخول", "Link and sign in"),
     "social_autre_numero": ("Utiliser un autre numéro", "استعمال رقم آخر", "Use another number"),
+    "social_reserve_titre": ("Ce compte ne se relie pas à %s", "هذا الحساب لا يُربط بـ %s", "This account cannot be linked to %s"),
+    "social_reserve_texte": ("Le compte qui utilise cette adresse ou ce numéro se connecte uniquement avec son mot de passe. Pour continuer avec %s, choisissez un autre compte.",
+                             "الحساب الذي يستعمل هذا البريد أو هذا الرقم يدخل بكلمة السر فقط. للمتابعة عبر %s، اختاروا حسابا آخر.",
+                             "The account using this address or number signs in with its password only. To continue with %s, choose another account."),
+    "social_autre_compte": ("Choisir un autre compte %s", "اختيار حساب %s آخر", "Choose another %s account"),
+    "social_avec_mdp": ("Me connecter avec mon mot de passe", "الدخول بكلمة السر", "Sign in with my password"),
     "social_compte_reserve": ("Ce compte se connecte uniquement avec son mot de passe.", "هذا الحساب يدخل بكلمة السر فقط.", "This account signs in with its password only."),
 
     # --- Mot de passe oublie ---

@@ -3825,8 +3825,10 @@ def hote_auth_terminer():
             envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouveau propriétaire inscrit : " + u.libelle,
                              "%s\n%s\n%s\n(inscription avec %s)" % (u.nom, telephone, u.email or "", f["nom"]))
             return redirect(url_for("hote_nouvelle_annonce"))
+    # Compte administrateur ou desactive : jamais relie a Facebook ou Google. On le dit clairement, sans demander de mot de passe.
+    reserve = bool(existant and (existant.role != "proprietaire" or not existant.actif))
     return render_template("site/hote_auth_terminer.html", profil=profil, fournisseur=f["nom"], existant=existant,
-                           par_email=par_email, form=form, erreur=erreur)
+                           par_email=par_email, form=form, erreur=erreur, reserve=reserve)
 
 
 def serialiseur_reinit():
