@@ -62,6 +62,9 @@
     <label>Kapso : clé API du projet<input type="password" name="kapso_cle" value="" placeholder="{{ '•••••••• enregistrée' if p.kapso_cle else '' }}" autocomplete="new-password"></label>
     <label>Kapso : identifiant du numéro WhatsApp (Phone number ID)<input name="kapso_numero_id" value="{{ p.kapso_numero_id or '' }}" autocomplete="off" inputmode="numeric"></label>
   </div>
+  <label>Numéro WhatsApp qui reçoit vos alertes <small>à chaque demande, réponse du propriétaire, paiement déclaré ou annulation</small><input name="alerte_whatsapp" value="{{ p.alerte_whatsapp or '' }}" inputmode="tel" autocomplete="off" placeholder="98 123 456"></label>
+  <p class="aide">Ce numéro doit être <strong>différent</strong> du numéro WhatsApp du site : WhatsApp ne peut pas écrire au numéro qui envoie les messages. Mettez un autre de vos numéros, ou celui d'une personne de confiance.
+    {% if p.alerte_whatsapp and not alerte_reglee %}<br><strong>Ce numéro est celui du site (ou les messages automatiques ne sont pas réglés) : aucune alerte ne partira.</strong>{% endif %}</p>
   <p class="aide">Modèles de message utilisés (approuvés par WhatsApp) : {% for nom in modeles_wa %}<code>{{ nom }}</code>{{ ', ' if not loop.last else '.' }}{% endfor %}</p>
   <label>Google Analytics (G-…)<input name="google_analytics_id" value="{{ p.google_analytics_id }}"></label>
   <label>Pixel Meta<input name="pixel_meta_id" value="{{ p.pixel_meta_id }}"></label>
@@ -71,6 +74,12 @@
 <form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="essai_courriel"><h2>Essayer l'envoi d'e-mail</h2>
   <p class="aide">Envoie un e-mail d'essai à l'adresse qui reçoit les demandes : <strong>{{ p.notification_email or p.email }}</strong>.</p>
   <button class="bouton">Envoyer l'e-mail d'essai</button>
+</form>
+{% endif %}
+{% if alerte_reglee %}
+<form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="essai_alerte"><h2>Essayer l'alerte WhatsApp de l'équipe</h2>
+  <p class="aide">Envoie une alerte d'essai, avec des valeurs d'exemple, au numéro d'alerte enregistré : <strong>{{ p.alerte_whatsapp }}</strong>.</p>
+  <button class="bouton">Envoyer l'alerte d'essai</button>
 </form>
 {% endif %}
 {% if whatsapp_auto %}

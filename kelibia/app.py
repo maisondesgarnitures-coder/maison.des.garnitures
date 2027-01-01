@@ -189,6 +189,8 @@ class Parametres(db.Model):
     # Messages WhatsApp automatiques (Kapso) : cle API du projet et identifiant du numero expediteur
     kapso_cle = db.Column(db.String(200), default="")
     kapso_numero_id = db.Column(db.String(40), default="")
+    # L'equipe est prevenue de chaque demande sur ce numero WhatsApp : forcement un autre que celui qui envoie
+    alerte_whatsapp = db.Column(db.String(30), default="")
     google_analytics_id = db.Column(db.String(40), default="")
     pixel_meta_id = db.Column(db.String(40), default="")
     sous_titre = db.Column(db.String(120), default="Maisons de vacances · Tunisie")
@@ -1260,6 +1262,7 @@ MODELE_WA_PAIEMENT_HOTE = "ikrilidar_paiement_recu_proprietaire"  # paiement rec
 MODELE_WA_CLIENT_ACCEPTEE = "ikrilidar_client_acceptee"          # demande acceptee : montant a regler, delai, bouton vers le suivi
 MODELE_WA_CLIENT_PAIEMENT = "ikrilidar_client_paiement_recu"     # paiement recu : reservation ferme
 MODELE_WA_CLIENT_NON_RETENUE = "ikrilidar_client_non_retenue"    # refusee, expiree, annulee : avec le motif
+MODELE_WA_ALERTE_EQUIPE = "ikrilidar_alerte_equipe"               # l'equipe suit chaque demande sur son propre telephone
 MOTIFS_WA_CLIENT = {
     "dates_prises": "ces dates viennent d'être réservées par un autre client",
     "expiree": "le propriétaire n'a pas répondu dans le délai, vous n'avez rien à payer",
@@ -1316,6 +1319,33 @@ def envoyer_modele_whatsapp(numero, modele, champs, boutons=(), p=None):
             pass
         app.logger.warning("WhatsApp automatique non parti (%s, %s) : %s", modele, destinataire[-4:], detail)
         return False, detail.strip()[:200]
+
+
+def alerte_equipe_reglee(p=None):
+    """Un numero d'alerte est donne et ce n'est pas celui du site : WhatsApp n'ecrit pas au numero qui envoie."""
+    p = p or getattr(g, "parametres", None) or Parametres.query.first()
+    numero = re.sub(r"\D", "", normaliser_telephone(p.alerte_whatsapp or "")) if p else ""
+    return bool(numero) and whatsapp_auto_actif(p) and numero != re.sub(r"\D", "", normaliser_telephone(p.whatsapp or ""))
+
+
+def alerter_equipe(r, evenement):
+    """Previent l'equipe sur WhatsApp de ce qui vient d'arriver a une reservation, avec un bouton vers sa fiche.
+    Un message qui ne part pas ne bloque jamais rien : la raison est notee au journal de la reservation."""
+    try:
+        p = getattr(g, "parametres", None) or Parametres.query.first()
+        if not alerte_equipe_reglee(p):
+            return None
+        ok, detail = envoyer_modele_whatsapp(p.alerte_whatsapp, MODELE_WA_ALERTE_EQUIPE, [
+            ("evenement", evenement), ("numero", r.numero), ("maison", r.maison.titre), ("arrivee", jour_court(r.arrivee)),
+            ("depart", jour_court(r.depart)), ("client", r.nom), ("telephone", r.telephone), ("montant", r.a_payer)],
+            boutons=["reservations/%d" % r.id], p=p)
+        if not ok:
+            journaliser(r, "whatsapp", "Alerte WhatsApp à l'équipe non partie : %s." % detail, acteur="automatique")
+            db.session.commit()
+        return ok
+    except Exception:
+        db.session.rollback()
+        return False
 
 
 def proprietaire_de(m):
@@ -2080,7 +2110,7 @@ def migrer():
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
         "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10", "frais_annee_pct": "INTEGER DEFAULT 50",
-                       "kapso_cle": "VARCHAR(200) DEFAULT ''", "kapso_numero_id": "VARCHAR(40) DEFAULT ''",
+                       "kapso_cle": "VARCHAR(200) DEFAULT ''", "kapso_numero_id": "VARCHAR(40) DEFAULT ''", "alerte_whatsapp": "VARCHAR(30) DEFAULT ''",
                        "facebook_app_id": "VARCHAR(60) DEFAULT ''", "facebook_app_secret": "VARCHAR(120) DEFAULT ''", "facebook_public": "BOOLEAN DEFAULT 1", "courriel_hote": "VARCHAR(120) DEFAULT ''", "courriel_port": "INTEGER DEFAULT 587",
                        "courriel_utilisateur": "VARCHAR(120) DEFAULT ''", "courriel_mot_de_passe": "VARCHAR(200) DEFAULT ''",
                        "google_client_id": "VARCHAR(200) DEFAULT ''", "google_client_secret": "VARCHAR(120) DEFAULT ''",
@@ -2668,6 +2698,7 @@ def enregistrer_paiement_carte(r):
     journaliser(r, "paiement", "Paiement par carte de %d DT confirmé par la passerelle (réf. %s). Séjour garanti." % (r.a_payer, r.paiement_en_ligne_ref), acteur="passerelle")
     db.session.commit()
     prevenir_client(r)
+    alerter_equipe(r, "Paiement par carte reçu, réservation confirmée")
     envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Paiement carte reçu %s - %s" % (r.numero, r.maison.titre),
                      "%s a payé %d DT par carte bancaire pour %s (%s -> %s). Référence : %s. La réservation est passée en « Paiement reçu »."
                      % (r.nom, r.a_payer, r.maison.titre, jour_court(r.arrivee), jour_court(r.depart), r.paiement_en_ligne_ref))
@@ -2754,6 +2785,7 @@ def demande_paiement(numero):
     journaliser(r, "paiement_declare", "Le client déclare avoir payé %d DT par %s. Référence : %s. Preuve jointe : %s. À vérifier sur le compte, puis passer en « Acompte reçu »."
                 % (r.a_payer, NOMS_MODES_PAIEMENT.get(r.mode_paiement, "virement"), r.paiement_reference or "—", "oui" if r.preuve else "non"), acteur="client")
     db.session.commit()
+    alerter_equipe(r, "Le client déclare avoir payé : à vérifier sur votre compte")
     envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Paiement déclaré %s - %s" % (r.numero, r.maison.titre),
                      "%s dit avoir payé %d DT (%s) pour la demande %s.\nRéférence : %s\nPreuve jointe : %s\n\nÀ vérifier puis passer en « Acompte reçu » dans l'administration."
                      % (r.nom, r.a_payer, NOMS_MODES_PAIEMENT.get(r.mode_paiement, "virement"), r.numero, r.paiement_reference or "-", "oui" if r.preuve else "non"))
@@ -2773,6 +2805,7 @@ def demande_annuler(numero):
                                                   "annulation dans le délai gratuit, à rembourser" if r.annulation_gratuite else "hors délai d'annulation gratuite, l'équipe décide du remboursement")
         journaliser(r, "annulation", detail, acteur="client")
         db.session.commit()
+        alerter_equipe(r, "Le client a annulé sa demande")
         envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Annulation %s - %s" % (r.numero, r.maison.titre),
                          "%s a annulé sa demande %s (%s -> %s)." % (r.nom, r.numero, jour_court(r.arrivee), jour_court(r.depart)))
         flash(traduire("demande_annulee_ok", g.langue), "ok")
@@ -3027,8 +3060,10 @@ def appliquer_echeances():
         db.session.commit()
         for r in expirees:
             prevenir_client(r, motif="expiree")
+            alerter_equipe(r, "Le propriétaire n'a pas répondu dans le délai : demande expirée")
         for r in liberees:
             prevenir_client(r, motif="delai_paiement")
+            alerter_equipe(r, "Paiement non reçu dans le délai : réservation annulée, dates libérées")
             envoyer_courriel(g.parametres.notification_email or g.parametres.email if hasattr(g, "parametres") else (p.email if p else ""),
                              "Dates libérées %s - %s" % (r.numero, r.maison.titre),
                              "Le client n'a pas déclaré de paiement dans le délai : la réservation %s (%s -> %s) est annulée et les dates sont de nouveau libres."
@@ -3071,6 +3106,8 @@ def prevenir_hote(r):
     except Exception:   # un message qui ne part pas ne doit jamais faire echouer une reservation
         db.session.rollback()
         app.logger.exception("WhatsApp automatique : erreur inattendue pour %s", r.numero)
+    alerter_equipe(r, "Nouvelle demande, en attente de la réponse du propriétaire" if r.statut == "en_attente"
+                   else "Nouvelle réservation confirmée tout de suite (réservation instantanée)")
 
 
 def bloquer_depuis_lien(r, formulaire):
@@ -3118,6 +3155,8 @@ def hote_decision(numero, jeton, decision):
                 blocage_erreur = blocage is None
             db.session.commit()
         prevenir_client(r)
+        alerter_equipe(r, "Le propriétaire a accepté : le client a reçu les instructions de paiement" if r.statut == "confirmee"
+                       else "Le propriétaire a refusé la demande : le client est prévenu")
         envoyer_courriel(g.parametres.notification_email or g.parametres.email, "%s %s - %s" % (traduire("statut_" + r.statut, "fr"), r.numero, r.maison.titre),
                          "Le propriétaire a répondu depuis le lien : %s.\n%s -> %s, %s." % (traduire("statut_" + r.statut, "fr"), jour_court(r.arrivee), jour_court(r.depart), r.nom))
         return render_template("site/hote_decision.html", r=r, decision=decision, fait=True, conflit=[],
@@ -5404,6 +5443,19 @@ def admin_parametres():
                 db.session.commit()
                 flash("Mot de passe modifié.", "ok")
                 return redirect(url_for("admin_parametres"))
+        elif request.form.get("action") == "essai_alerte" and g.utilisateur.role == "admin":
+            if not alerte_equipe_reglee(p):
+                flash("Indiquez d'abord un numéro d'alerte différent du numéro WhatsApp du site, puis enregistrez.", "erreur")
+            else:
+                essai_ok, detail = envoyer_modele_whatsapp(p.alerte_whatsapp, MODELE_WA_ALERTE_EQUIPE, [
+                    ("evenement", "Essai : vos alertes WhatsApp fonctionnent"), ("numero", "DK-ESSAI"), ("maison", "Maison d'essai"),
+                    ("arrivee", jour_court(date.today() + timedelta(days=30))), ("depart", jour_court(date.today() + timedelta(days=33))),
+                    ("client", "Client d'essai"), ("telephone", "+216 00 000 000"), ("montant", 100)], boutons=["reservations"], p=p)
+                if essai_ok:
+                    flash("Alerte d'essai envoyée. Elle arrive sur WhatsApp en quelques secondes.", "ok")
+                else:
+                    flash("L'alerte d'essai n'est pas partie : %s" % detail, "erreur")
+            return redirect(url_for("admin_parametres") + "#whatsapp-auto")
         elif request.form.get("action") == "essai_whatsapp" and g.utilisateur.role == "admin":
             # Un message d'essai, avec des valeurs d'exemple, pour verifier la cle et le modele
             essai_ok, detail = envoyer_modele_whatsapp(request.form.get("numero") or "", MODELE_WA_CONFIRMEE, [
@@ -5428,7 +5480,7 @@ def admin_parametres():
         elif g.utilisateur.role == "admin":
             for champ in ("nom_site", "sous_titre", "sous_titre_ar", "url_site", "whatsapp", "telephone", "email", "adresse", "instagram", "facebook", "rib", "d17",
                           "notification_email", "google_analytics_id", "pixel_meta_id", "paiement_cle", "paiement_wallet",
-                          "facebook_app_id", "google_client_id", "kapso_numero_id"):
+                          "facebook_app_id", "google_client_id", "kapso_numero_id", "alerte_whatsapp"):
                 setattr(p, champ, (request.form.get(champ) or "").strip())
             for champ in ("facebook_app_secret", "google_client_secret", "kapso_cle"):  # jamais reaffiches : une case vide garde le secret en place
                 if (request.form.get(champ) or "").strip():
@@ -5452,7 +5504,7 @@ def admin_parametres():
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))
     return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site(), FOURNISSEURS_CONNEXION=FOURNISSEURS_CONNEXION,
-                           courriel_actif=courriel_actif(p), whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE, MODELE_WA_PAIEMENT_HOTE, MODELE_WA_CLIENT_ACCEPTEE, MODELE_WA_CLIENT_PAIEMENT, MODELE_WA_CLIENT_NON_RETENUE))
+                           courriel_actif=courriel_actif(p), alerte_reglee=alerte_equipe_reglee(p), whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE, MODELE_WA_PAIEMENT_HOTE, MODELE_WA_CLIENT_ACCEPTEE, MODELE_WA_CLIENT_PAIEMENT, MODELE_WA_CLIENT_NON_RETENUE, MODELE_WA_ALERTE_EQUIPE))
 
 
 def cle_proprietaire(m):
