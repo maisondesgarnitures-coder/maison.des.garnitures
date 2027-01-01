@@ -5673,14 +5673,21 @@ def admin_parametres():
             for champ in ("facebook_app_secret", "google_client_secret", "kapso_cle"):  # jamais reaffiches : une case vide garde le secret en place
                 if (request.form.get(champ) or "").strip():
                     setattr(p, champ, request.form.get(champ).strip())
-            jeton_telegram = re.sub(r"\s+", "", request.form.get("telegram_jeton") or "")
+            # On retrouve le jeton meme si tout le message de BotFather a ete colle
+            colle = (request.form.get("telegram_jeton") or "").strip()
+            trouve = re.search(r"\d{5,15}:[A-Za-z0-9_-]{20,80}", colle)
+            jeton_telegram = trouve.group(0) if trouve else re.sub(r"\s+", "", colle)
+            suite_telegram = ""
             if jeton_telegram and jeton_telegram != p.telegram_jeton:   # un autre robot : la conversation est a relier de nouveau
                 ok_robot, robot = appel_telegram("getMe", jeton=jeton_telegram)
                 if ok_robot:   # un jeton que Telegram ne reconnait pas n'est pas garde
                     p.telegram_jeton, p.telegram_chat_id, p.telegram_contact = jeton_telegram, "", ""
                     p.telegram_robot = (robot or {}).get("username") or ""
+                    suite_telegram = "Jeton Telegram enregistré. Dernière étape : dans Telegram, envoyez le code %s à %s, puis appuyez ici sur « Relier mon Telegram »." % (
+                        code_liaison_telegram(jeton_telegram), "@" + p.telegram_robot if p.telegram_robot else "votre robot")
                 else:
-                    flash("Telegram : %s. Le jeton n'a pas été enregistré." % robot, "erreur")
+                    suite_telegram = "erreur"
+                    flash("Telegram : %s. Le jeton n'a pas été enregistré : recopiez-le depuis BotFather." % robot, "erreur")
             if request.form.get("telegram_oublier"):
                 p.telegram_jeton, p.telegram_chat_id, p.telegram_robot, p.telegram_contact = "", "", "", ""
             p.paiement_fournisseur = request.form.get("paiement_fournisseur") if request.form.get("paiement_fournisseur") in FOURNISSEURS_PAIEMENT else ""
@@ -5700,6 +5707,10 @@ def admin_parametres():
             p.delai_instantane_min = max(5, min(1440, entier(request.form.get("delai_instantane_min"), 10)))
             p.frais_annee_pct = max(0, min(200, entier(request.form.get("frais_annee_pct"), 50)))
             db.session.commit()
+            if suite_telegram:   # on reste sur la partie Telegram, ou se trouve la suite
+                if suite_telegram != "erreur":
+                    flash(suite_telegram, "ok")
+                return redirect(url_for("admin_parametres") + "#telegram")
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))
     return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site(), FOURNISSEURS_CONNEXION=FOURNISSEURS_CONNEXION,

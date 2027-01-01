@@ -57,14 +57,28 @@
     Politique de confidentialité : <code>{{ racine }}/confidentialite</code><br>
     Suppression des données : <code>{{ racine }}/confidentialite#suppression</code></p>
   <h3 class="sous-titre" id="telegram">Vos alertes sur Telegram</h3>
-  <p class="aide">À chaque demande de réservation, réponse du propriétaire, paiement déclaré, annulation, nouveau propriétaire inscrit ou annonce à valider, vous recevez un message sur Telegram, avec un bouton qui ouvre la bonne page. C'est gratuit et sans limite.
-    {% if telegram_regle %}<br><strong>Telegram est relié{% if p.telegram_contact %} à {{ p.telegram_contact }}{% endif %}{% if p.telegram_robot %}, par le robot @{{ p.telegram_robot }}{% endif %}.</strong>
-    {% elif p.telegram_jeton %}<br><strong>Dernière étape :</strong> ouvrez {% if p.telegram_robot %}<a href="https://t.me/{{ p.telegram_robot }}" target="_blank" rel="noopener">@{{ p.telegram_robot }}</a>{% else %}votre robot{% endif %} dans Telegram, appuyez sur Démarrer, envoyez-lui le code <strong>{{ code_telegram }}</strong>, puis cliquez sur « Relier mon Telegram » en bas de cette page.
-    {% else %}<br>Pour commencer : dans Telegram, ouvrez <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a>, envoyez <code>/newbot</code>, donnez un nom (Ikrilidar) puis un identifiant qui finit par « bot ». BotFather vous donne un jeton : collez-le ici et enregistrez.{% endif %}</p>
+  <p class="aide">À chaque demande de réservation, réponse du propriétaire, paiement déclaré, annulation, nouveau propriétaire inscrit ou annonce à valider, vous recevez un message sur Telegram, avec un bouton qui ouvre la bonne page. C'est gratuit et sans limite.</p>
+  {% if telegram_regle %}
+  <p class="explication explication-alerte"><b>✅ Telegram est relié{% if p.telegram_contact %} à {{ p.telegram_contact }}{% endif %}{% if p.telegram_robot %}, par le robot @{{ p.telegram_robot }}{% endif %}.</b> Le bouton pour envoyer une alerte d'essai est en bas de cette page.</p>
+  {% elif p.telegram_jeton %}
+  <div class="explication explication-alerte">
+    <p><b>Étape 1 faite : le jeton est enregistré.</b> Il reste à dire au robot que c'est vous :</p>
+    <p>1. Ouvrez {% if p.telegram_robot %}<a href="https://t.me/{{ p.telegram_robot }}" target="_blank" rel="noopener">@{{ p.telegram_robot }}</a>{% else %}votre robot{% endif %} dans Telegram et appuyez sur <b>Démarrer</b>.</p>
+    <p>2. Envoyez-lui ce code : <b style="font-size: 26px; letter-spacing: 3px; white-space: nowrap;">{{ code_telegram }}</b></p>
+    <p>3. Revenez ici et appuyez sur ce bouton :</p>
+    <button class="bouton" form="form-relier-telegram">Relier mon Telegram</button>
+  </div>
+  {% else %}
+  <div class="explication explication-alerte">
+    <p><b>Étape 1 : créer votre robot.</b> Dans Telegram, ouvrez <a href="https://t.me/BotFather" target="_blank" rel="noopener">@BotFather</a>, envoyez <code>/newbot</code>, donnez le nom <b>Ikrilidar</b>, puis un identifiant qui finit par « bot ». BotFather vous répond avec un jeton (du type 123456789:AAH…).</p>
+    <p><b>Étape 2 :</b> collez ce jeton dans la case ci-dessous et appuyez sur « Enregistrer le jeton ». Le code à envoyer au robot s'affichera alors ici.</p>
+  </div>
+  {% endif %}
   <div class="grille-champs">
     <label>Telegram : jeton du robot<input type="password" name="telegram_jeton" value="" placeholder="{{ '•••••••• enregistré' if p.telegram_jeton else '123456789:AAH…' }}" autocomplete="new-password"></label>
     {% if p.telegram_jeton %}<label class="case"><input type="checkbox" name="telegram_oublier"> Ne plus utiliser Telegram (efface le jeton)</label>{% endif %}
   </div>
+  {% if not p.telegram_jeton %}<button class="bouton">Enregistrer le jeton</button>{% endif %}
   <h3 class="sous-titre" id="whatsapp-auto">Messages WhatsApp automatiques aux propriétaires et aux clients</h3>
   <p class="aide">À chaque demande de réservation, le propriétaire reçoit tout seul un message WhatsApp avec deux boutons, <b>Accepter</b> et <b>Refuser</b>. S'il refuse parce qu'il a loué ailleurs, la même page lui fait bloquer ces dates dans son calendrier. Le client, lui, reçoit la réponse sur le numéro qu'il a donné en réservant : demande acceptée avec le montant à régler et le bouton pour payer, paiement reçu, ou demande non retenue avec le motif. Une fois le paiement reçu, le propriétaire reçoit la confirmation avec le nom du client, son téléphone, son numéro de carte d'identité, la somme que vous gardez pour lui et celle qu'il encaisse à l'arrivée. Vous n'avez personne à appeler. Les messages partent du numéro WhatsApp relié à Kapso. La clé n'est jamais réaffichée : laissez la case vide pour garder celle qui est enregistrée.{% if whatsapp_auto %} <b>Activé.</b>{% else %} <b>Pas encore activé : il manque la clé ou l'identifiant du numéro.</b>{% endif %}</p>
   <label class="case"><input type="checkbox" name="whatsapp_manuel" {% if p.whatsapp_manuel %}checked{% endif %}> J'écris moi-même au propriétaire et au client : aucun message WhatsApp ne part tout seul</label>
@@ -88,7 +102,7 @@
 </form>
 {% endif %}
 {% if p.telegram_jeton %}
-<form method="post" class="panneau formulaire-admin"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="relier_telegram"><h2>{{ 'Relier un autre Telegram' if telegram_regle else 'Relier mon Telegram' }}</h2>
+<form method="post" class="panneau formulaire-admin" id="form-relier-telegram"><input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="relier_telegram"><h2>{{ 'Relier un autre Telegram' if telegram_regle else 'Relier mon Telegram' }}</h2>
   <p class="aide">Dans Telegram, envoyez le code <strong>{{ code_telegram }}</strong> à {% if p.telegram_robot %}<a href="https://t.me/{{ p.telegram_robot }}" target="_blank" rel="noopener">@{{ p.telegram_robot }}</a>{% else %}votre robot{% endif %}, puis cliquez sur ce bouton. Pour prévenir plusieurs personnes, ajoutez le robot à un groupe Telegram et envoyez le code dans ce groupe.</p>
   <button class="bouton">{{ 'Relier un autre Telegram' if telegram_regle else 'Relier mon Telegram' }}</button>
 </form>
