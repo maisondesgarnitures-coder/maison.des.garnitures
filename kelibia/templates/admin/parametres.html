@@ -40,6 +40,8 @@
     <label>Google : ID client<input name="google_client_id" value="{{ p.google_client_id or '' }}" autocomplete="off"></label>
     <label>Google : code secret du client<input type="password" name="google_client_secret" value="" placeholder="{{ '•••••••• enregistré' if p.google_client_secret else '' }}" autocomplete="new-password"></label>
   </div>
+  <label class="case"><input type="checkbox" name="facebook_public" {% if p.facebook_public is not false %}checked{% endif %}> Montrer le bouton « Continuer avec Facebook » à tous les visiteurs</label>
+  <p class="aide">À cocher seulement quand votre application Facebook est <strong>publiée</strong> chez Meta. Avant, Facebook refuse tout le monde sauf vous (« Application inactive ») : laissez la case décochée, le bouton reste alors visible pour vous seul, quand vous êtes connecté à l'administration, pour vos essais.</p>
   <p class="aide">Adresses à recopier chez Facebook et Google :<br>
     Retour Facebook (« URI de redirection OAuth valides ») : <code>{{ racine }}/hote/auth/facebook/retour</code><br>
     Retour Google (« URI de redirection autorisés ») : <code>{{ racine }}/hote/auth/google/retour</code><br>

@@ -176,6 +176,9 @@ class Parametres(db.Model):
     # Connexion des hotes d'un clic : identifiants donnes par Facebook (Meta for Developers) et Google (Cloud Console)
     facebook_app_id = db.Column(db.String(60), default="")
     facebook_app_secret = db.Column(db.String(120), default="")
+    # Tant que Meta n'a pas publie l'application, Facebook refuse tout le monde sauf son administrateur
+    # (« Application inactive ») : on ne montre alors le bouton qu'a l'equipe.
+    facebook_public = db.Column(db.Boolean, default=True)
     google_client_id = db.Column(db.String(200), default="")
     google_client_secret = db.Column(db.String(120), default="")
     # Messages WhatsApp automatiques (Kapso) : cle API du projet et identifiant du numero expediteur
@@ -1911,7 +1914,7 @@ def injecter():
                 lever=g.lever, coucher=g.coucher, parametres=g.parametres, utilisateur=g.utilisateur, equipe=g.equipe,
                 csrf=session.get("csrf", ""), voit_contact_client=voit_contact_client, prenom_client=prenom_client, masquer_contacts=masquer_contacts,
                 nom_public_hote=nom_public_hote, TYPES_A_ETAGE=TYPES_A_ETAGE,
-                TYPES_ETAGE_OBLIGATOIRE=TYPES_ETAGE_OBLIGATOIRE, ETAGE_MAX=ETAGE_MAX, lien_acces_proprietaire=lien_acces_proprietaire, AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp, paiement_en_ligne_actif=paiement_en_ligne_actif, FOURNISSEURS_PAIEMENT=FOURNISSEURS_PAIEMENT, connexions_actives=connexions_actives,
+                TYPES_ETAGE_OBLIGATOIRE=TYPES_ETAGE_OBLIGATOIRE, ETAGE_MAX=ETAGE_MAX, lien_acces_proprietaire=lien_acces_proprietaire, AMBIANCES=donnees.AMBIANCES, EQUIPEMENTS=donnees.EQUIPEMENTS, FILTRES_EQUIPEMENTS=donnees.FILTRES_EQUIPEMENTS, km_texte=km_texte, lien_whatsapp=lien_whatsapp, paiement_en_ligne_actif=paiement_en_ligne_actif, FOURNISSEURS_PAIEMENT=FOURNISSEURS_PAIEMENT, connexions_actives=connexions_actives, facebook_ouvert_a_tous=facebook_ouvert_a_tous,
                 STATUTS=STATUTS, TYPES_LOGEMENT=TYPES_LOGEMENT, ETAPES_ANNONCE=ETAPES_ANNONCE, PROFILS_COLOC=PROFILS_COLOC,
                 GROUPES_EQUIPEMENTS=donnees.GROUPES_EQUIPEMENTS, EQUIPEMENTS_ATTENDUS=donnees.EQUIPEMENTS_ATTENDUS, REGLES_MAISON=REGLES_MAISON, VERIFICATIONS=VERIFICATIONS,
                 LANGUES_HOTE=LANGUES_HOTE, CRITERES_AVIS=CRITERES_AVIS, piece_l=piece_l, lits_l=lits_l,
@@ -2043,7 +2046,7 @@ def migrer():
         "experience": {"destination_id": "INTEGER"},
         "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10", "frais_annee_pct": "INTEGER DEFAULT 50",
                        "kapso_cle": "VARCHAR(200) DEFAULT ''", "kapso_numero_id": "VARCHAR(40) DEFAULT ''",
-                       "facebook_app_id": "VARCHAR(60) DEFAULT ''", "facebook_app_secret": "VARCHAR(120) DEFAULT ''",
+                       "facebook_app_id": "VARCHAR(60) DEFAULT ''", "facebook_app_secret": "VARCHAR(120) DEFAULT ''", "facebook_public": "BOOLEAN DEFAULT 1",
                        "google_client_id": "VARCHAR(200) DEFAULT ''", "google_client_secret": "VARCHAR(120) DEFAULT ''",
                        "paiement_fournisseur": "VARCHAR(20) DEFAULT ''", "paiement_cle": "VARCHAR(200) DEFAULT ''", "paiement_wallet": "VARCHAR(100) DEFAULT ''", "paiement_test": "BOOLEAN DEFAULT 1"},
         "reservation": {"piece_identite": "VARCHAR(30) DEFAULT ''", "encaisse_le": "TIMESTAMP", "annulee_le": "TIMESTAMP", "annulee_par": "VARCHAR(12) DEFAULT ''",
@@ -3678,9 +3681,17 @@ def connexions_reglees(p=None):
     return [c for c, f in FOURNISSEURS_CONNEXION.items() if p and getattr(p, f["id"], "") and getattr(p, f["secret"], "")]
 
 
+def facebook_ouvert_a_tous(p=None):
+    """Faux tant que l'application Facebook attend sa publication chez Meta : le bouton reste reserve a l'equipe."""
+    p = p or getattr(g, "parametres", None) or Parametres.query.first()
+    return bool(p) and p.facebook_public is not False
+
+
 def connexions_actives():
     """Les boutons « Continuer avec ... » a montrer a ce visiteur."""
     actives = connexions_reglees()
+    if "facebook" in actives and not facebook_ouvert_a_tous() and not getattr(g, "equipe", None):
+        actives.remove("facebook")
     if "google" in actives and NAVIGATEURS_INTEGRES.search(request.headers.get("User-Agent", "")):
         actives.remove("google")
     return actives
@@ -5377,6 +5388,7 @@ def admin_parametres():
                     setattr(p, champ, request.form.get(champ).strip())
             p.paiement_fournisseur = request.form.get("paiement_fournisseur") if request.form.get("paiement_fournisseur") in FOURNISSEURS_PAIEMENT else ""
             p.paiement_test = bool(request.form.get("paiement_test"))
+            p.facebook_public = bool(request.form.get("facebook_public"))
             p.commission = max(0, min(100, entier(request.form.get("commission"), 10)))
             p.acompte_pct = max(0, min(100, entier(request.form.get("acompte_pct"), 30)))
             p.annulation_jours = max(0, min(90, entier(request.form.get("annulation_jours"), 7)))
