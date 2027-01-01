@@ -191,6 +191,11 @@ class Parametres(db.Model):
     kapso_numero_id = db.Column(db.String(40), default="")
     # L'equipe est prevenue de chaque demande sur ce numero WhatsApp : forcement un autre que celui qui envoie
     alerte_whatsapp = db.Column(db.String(30), default="")
+    # Alertes de l'equipe sur Telegram : le jeton du robot (jamais reaffiche), la conversation reliee, et leurs noms
+    telegram_jeton = db.Column(db.String(120), default="")
+    telegram_chat_id = db.Column(db.String(40), default="")
+    telegram_robot = db.Column(db.String(80), default="")
+    telegram_contact = db.Column(db.String(80), default="")
     google_analytics_id = db.Column(db.String(40), default="")
     pixel_meta_id = db.Column(db.String(40), default="")
     sous_titre = db.Column(db.String(120), default="Maisons de vacances · Tunisie")
@@ -1321,6 +1326,89 @@ def envoyer_modele_whatsapp(numero, modele, champs, boutons=(), p=None):
         return False, detail.strip()[:200]
 
 
+TELEGRAM_URL = os.environ.get("TELEGRAM_URL", "https://api.telegram.org").rstrip("/")
+
+
+def telegram_regle(p=None):
+    p = p or getattr(g, "parametres", None) or Parametres.query.first()
+    return bool(p and p.telegram_jeton and p.telegram_chat_id)
+
+
+def appel_telegram(methode, donnees_appel=None, p=None, jeton=None):
+    """Un appel au robot Telegram. Retourne (ok, resultat ou explication) ; le jeton n'est jamais ecrit dans un message."""
+    jeton = (jeton or (p.telegram_jeton if p else "") or "").strip()
+    if not re.fullmatch(r"\d{5,15}:[A-Za-z0-9_-]{20,80}", jeton):
+        return False, "le jeton du robot n'a pas la bonne forme (il ressemble à 123456789:AAH…)"
+    req = Request("%s/bot%s/%s" % (TELEGRAM_URL, jeton, methode), data=json.dumps(donnees_appel or {}).encode(),
+                  method="POST", headers={"Content-Type": "application/json"})
+    try:
+        with urlopen(req, timeout=8) as rep:
+            reponse = json.loads(rep.read().decode("utf-8", "replace") or "{}")
+        return bool(reponse.get("ok")), reponse.get("result")
+    except Exception as e:
+        code, detail = getattr(e, "code", None), ""
+        try:
+            detail = str(json.loads(e.read().decode("utf-8", "replace")).get("description") or "")
+        except Exception:
+            pass
+        if code in (401, 404):
+            return False, "Telegram ne reconnaît pas ce jeton : recopiez-le depuis BotFather"
+        if code == 409:
+            return False, "ce robot est déjà branché sur un autre site : créez un robot à part pour Ikrilidar"
+        if code == 403:
+            return False, "le robot ne peut plus vous écrire : rouvrez-le dans Telegram et appuyez sur Démarrer"
+        return False, (detail or "Telegram ne répond pas, réessayez dans un instant")[:160]
+
+
+def envoyer_telegram(texte, lien="", libelle="Ouvrir", p=None):
+    """Un message a l'equipe sur Telegram, avec un bouton vers la page a ouvrir. Retourne (ok, explication)."""
+    p = p or getattr(g, "parametres", None) or Parametres.query.first()
+    if not telegram_regle(p):
+        return False, "Telegram n'est pas relié"
+    message = {"chat_id": p.telegram_chat_id, "text": texte[:3900], "disable_web_page_preview": True}
+    if lien.startswith("https://"):   # Telegram refuse les boutons vers une adresse locale
+        message["reply_markup"] = {"inline_keyboard": [[{"text": libelle, "url": lien}]]}
+    ok, detail = appel_telegram("sendMessage", message, p=p)
+    if not ok:
+        app.logger.warning("Alerte Telegram non partie : %s", detail)
+    return ok, "" if ok else str(detail)
+
+
+def code_liaison_telegram(jeton):
+    """Le code a envoyer au robot pour relier sa conversation : personne d'autre ne le connait."""
+    return "%06d" % (int(hmac.new(str(app.secret_key).encode(), (jeton or "").encode(), hashlib.sha256).hexdigest(), 16) % 1000000)
+
+
+def relier_telegram(p):
+    """Cherche, parmi les derniers messages recus par le robot, celui qui porte le code : c'est la conversation a prevenir."""
+    ok, robot = appel_telegram("getMe", p=p)
+    if not ok:
+        return False, str(robot)
+    p.telegram_robot = (robot or {}).get("username") or ""
+    ok, messages = appel_telegram("getUpdates", {"timeout": 0, "allowed_updates": ["message"]}, p=p)
+    if not ok:
+        db.session.commit()
+        return False, str(messages)
+    code = code_liaison_telegram(p.telegram_jeton)
+    for m in reversed([u.get("message") or {} for u in (messages or [])]):
+        if code in (m.get("text") or "") and (m.get("chat") or {}).get("id"):
+            p.telegram_chat_id = str(m["chat"]["id"])
+            p.telegram_contact = ((m.get("chat") or {}).get("title") or (m.get("from") or {}).get("first_name") or "")[:80]
+            db.session.commit()
+            return True, p.telegram_contact
+    db.session.commit()
+    return False, "le robot n'a pas reçu le code %s : ouvrez @%s dans Telegram, envoyez-lui ce code, puis recommencez" % (code, p.telegram_robot or "votre robot")
+
+
+def alerter_equipe_telegram(titre, lignes=(), lien="", libelle="Ouvrir"):
+    """Une alerte libre (nouveau proprietaire, annonce a valider...). Ne bloque jamais rien."""
+    try:
+        if telegram_regle():
+            envoyer_telegram("🔔 %s\n%s" % (titre, "\n".join(l for l in lignes if l)), lien, libelle)
+    except Exception:
+        app.logger.exception("Alerte Telegram : erreur inattendue")
+
+
 def alerte_equipe_reglee(p=None):
     """Un numero d'alerte est donne et ce n'est pas celui du site : WhatsApp n'ecrit pas au numero qui envoie."""
     p = p or getattr(g, "parametres", None) or Parametres.query.first()
@@ -1329,22 +1417,37 @@ def alerte_equipe_reglee(p=None):
 
 
 def alerter_equipe(r, evenement):
-    """Previent l'equipe sur WhatsApp de ce qui vient d'arriver a une reservation, avec un bouton vers sa fiche.
-    Un message qui ne part pas ne bloque jamais rien : la raison est notee au journal de la reservation."""
+    """Previent l'equipe de ce qui vient d'arriver a une reservation, avec un bouton vers sa fiche : sur Telegram
+    et, si un second numero est donne, sur WhatsApp. Un message qui ne part pas ne bloque jamais rien : la raison
+    est notee au journal de la reservation."""
     try:
         p = getattr(g, "parametres", None) or Parametres.query.first()
-        if not alerte_equipe_reglee(p):
-            return None
-        ok, detail = envoyer_modele_whatsapp(p.alerte_whatsapp, MODELE_WA_ALERTE_EQUIPE, [
-            ("evenement", evenement), ("numero", r.numero), ("maison", r.maison.titre), ("arrivee", jour_court(r.arrivee)),
-            ("depart", jour_court(r.depart)), ("client", r.nom), ("telephone", r.telephone), ("montant", r.a_payer)],
-            boutons=["reservations/%d" % r.id], p=p)
-        if not ok:
-            journaliser(r, "whatsapp", "Alerte WhatsApp à l'équipe non partie : %s." % detail, acteur="automatique")
+        rates = []
+        if telegram_regle(p):
+            hote = proprietaire_de(r.maison)
+            ok, detail = envoyer_telegram("\n".join([
+                "🔔 %s" % evenement, "🧾 Demande %s" % r.numero, "🏠 %s" % r.maison.titre,
+                "📅 Du %s au %s" % (jour_court(r.arrivee), jour_court(r.depart)),
+                "👤 Client : %s, tél. %s" % (r.nom, r.telephone),
+                "🔑 Propriétaire : %s%s" % (hote["nom"] or "—", ", tél. " + hote["lisible"] if hote["lisible"] else ""),
+                "💰 À régler par le client : %d DT" % r.a_payer]),
+                "%s/admin/reservations/%d" % (racine_site(), r.id), "Ouvrir la fiche", p=p)
+            if not ok:
+                rates.append("Telegram : %s" % detail)
+        if alerte_equipe_reglee(p):
+            ok, detail = envoyer_modele_whatsapp(p.alerte_whatsapp, MODELE_WA_ALERTE_EQUIPE, [
+                ("evenement", evenement), ("numero", r.numero), ("maison", r.maison.titre), ("arrivee", jour_court(r.arrivee)),
+                ("depart", jour_court(r.depart)), ("client", r.nom), ("telephone", r.telephone), ("montant", r.a_payer)],
+                boutons=["reservations/%d" % r.id], p=p)
+            if not ok:
+                rates.append("WhatsApp : %s" % detail)
+        if rates:
+            journaliser(r, "alerte", "Alerte à l'équipe non partie (%s)." % " ; ".join(rates), acteur="automatique")
             db.session.commit()
-        return ok
+        return not rates
     except Exception:
         db.session.rollback()
+        app.logger.exception("Alerte équipe : erreur inattendue pour %s", r.numero)
         return False
 
 
@@ -2110,7 +2213,8 @@ def migrer():
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
         "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10", "frais_annee_pct": "INTEGER DEFAULT 50",
-                       "kapso_cle": "VARCHAR(200) DEFAULT ''", "kapso_numero_id": "VARCHAR(40) DEFAULT ''", "alerte_whatsapp": "VARCHAR(30) DEFAULT ''",
+                       "kapso_cle": "VARCHAR(200) DEFAULT ''", "kapso_numero_id": "VARCHAR(40) DEFAULT ''", "alerte_whatsapp": "VARCHAR(30) DEFAULT ''", "telegram_jeton": "VARCHAR(120) DEFAULT ''", "telegram_chat_id": "VARCHAR(40) DEFAULT ''",
+                       "telegram_robot": "VARCHAR(80) DEFAULT ''", "telegram_contact": "VARCHAR(80) DEFAULT ''",
                        "facebook_app_id": "VARCHAR(60) DEFAULT ''", "facebook_app_secret": "VARCHAR(120) DEFAULT ''", "facebook_public": "BOOLEAN DEFAULT 1", "courriel_hote": "VARCHAR(120) DEFAULT ''", "courriel_port": "INTEGER DEFAULT 587",
                        "courriel_utilisateur": "VARCHAR(120) DEFAULT ''", "courriel_mot_de_passe": "VARCHAR(200) DEFAULT ''",
                        "google_client_id": "VARCHAR(200) DEFAULT ''", "google_client_secret": "VARCHAR(120) DEFAULT ''",
@@ -3706,6 +3810,7 @@ def hote_inscription():
             db.session.add(u)
             db.session.commit()
             ouvrir_session_de(u)
+            alerter_equipe_telegram("Nouveau propriétaire inscrit", [nom, telephone, email], racine_site() + url_for("admin_utilisateurs"), "Voir les comptes")
             envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouveau propriétaire inscrit : " + nom,
                              "%s\n%s\n%s" % (nom, telephone, email))
             return redirect(url_for("hote_nouvelle_annonce"))
@@ -3909,6 +4014,8 @@ def hote_auth_terminer():
             db.session.commit()
             session.pop("profil_social", None)
             ouvrir_session_de(u)
+            alerter_equipe_telegram("Nouveau propriétaire inscrit (avec %s)" % f["nom"], [u.nom, telephone, u.email or ""],
+                                    racine_site() + url_for("admin_utilisateurs"), "Voir les comptes")
             envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Nouveau propriétaire inscrit : " + u.libelle,
                              "%s\n%s\n%s\n(inscription avec %s)" % (u.nom, telephone, u.email or "", f["nom"]))
             return redirect(url_for("hote_nouvelle_annonce"))
@@ -3974,6 +4081,8 @@ def hote_mdp_oublie():
                 if u.email:
                     envoyer_courriel(u.email, traduire("mdp_mail_sujet", g.langue) % g.parametres.nom_site,
                                      traduire("mdp_mail_corps", g.langue) % (REINIT_VALIDITE_H, lien_reinit(u)))
+                alerter_equipe_telegram("Mot de passe oublié", ["%s (%s)" % (u.libelle, u.telephone or u.email or ""), "Envoyez-lui son lien depuis Comptes."],
+                                        racine_site() + url_for("admin_utilisateurs"), "Voir les comptes")
                 envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Mot de passe oublié : " + u.libelle,
                                  "%s (%s) a oublié son mot de passe.\nEnvoyez-lui son lien depuis Comptes : %s"
                                  % (u.libelle, u.telephone or u.email or "", racine_site() + url_for("admin_utilisateurs")))
@@ -4165,6 +4274,8 @@ def hote_etape(maison_id, etape):
             m.statut = "en_validation"
             m.actif = False
             db.session.commit()
+            alerter_equipe_telegram("Annonce à valider", [m.titre, "%s, tél. %s" % (g.utilisateur.nom, g.utilisateur.telephone)],
+                                    racine_site() + url_for("admin_maison_form", maison_id=m.id), "Ouvrir l'annonce")
             envoyer_courriel(g.parametres.notification_email or g.parametres.email,
                              "Annonce à valider : " + m.titre,
                              "%s (%s)\n%s\n%s" % (m.titre, g.utilisateur.nom, g.utilisateur.telephone,
@@ -5443,6 +5554,23 @@ def admin_parametres():
                 db.session.commit()
                 flash("Mot de passe modifié.", "ok")
                 return redirect(url_for("admin_parametres"))
+        elif request.form.get("action") == "relier_telegram" and g.utilisateur.role == "admin":
+            relie, detail = relier_telegram(p)
+            if relie:
+                envoyer_telegram("✅ %s est relié à ce Telegram. Vous recevrez ici chaque demande de réservation et chaque étape de son suivi."
+                                 % p.nom_site, racine_site() + url_for("admin_reservations"), "Voir les réservations", p=p)
+                flash("Telegram est relié%s. Un message de bienvenue vient de partir." % (" à " + detail if detail else ""), "ok")
+            else:
+                flash("Telegram n'est pas encore relié : %s." % detail, "erreur")
+            return redirect(url_for("admin_parametres") + "#telegram")
+        elif request.form.get("action") == "essai_telegram" and g.utilisateur.role == "admin":
+            essai_ok, detail = envoyer_telegram("\n".join([
+                "🔔 Essai : vos alertes Telegram fonctionnent", "🧾 Demande DK-ESSAI", "🏠 Maison d'essai",
+                "📅 Du %s au %s" % (jour_court(date.today() + timedelta(days=30)), jour_court(date.today() + timedelta(days=33))),
+                "👤 Client : Client d'essai, tél. +216 00 000 000", "💰 À régler par le client : 100 DT"]),
+                racine_site() + url_for("admin_reservations"), "Voir les réservations", p=p)
+            flash("Alerte d'essai envoyée sur Telegram." if essai_ok else "L'alerte d'essai n'est pas partie : %s." % detail, "ok" if essai_ok else "erreur")
+            return redirect(url_for("admin_parametres") + "#telegram")
         elif request.form.get("action") == "essai_alerte" and g.utilisateur.role == "admin":
             if not alerte_equipe_reglee(p):
                 flash("Indiquez d'abord un numéro d'alerte différent du numéro WhatsApp du site, puis enregistrez.", "erreur")
@@ -5485,6 +5613,16 @@ def admin_parametres():
             for champ in ("facebook_app_secret", "google_client_secret", "kapso_cle"):  # jamais reaffiches : une case vide garde le secret en place
                 if (request.form.get(champ) or "").strip():
                     setattr(p, champ, request.form.get(champ).strip())
+            jeton_telegram = re.sub(r"\s+", "", request.form.get("telegram_jeton") or "")
+            if jeton_telegram and jeton_telegram != p.telegram_jeton:   # un autre robot : la conversation est a relier de nouveau
+                ok_robot, robot = appel_telegram("getMe", jeton=jeton_telegram)
+                if ok_robot:   # un jeton que Telegram ne reconnait pas n'est pas garde
+                    p.telegram_jeton, p.telegram_chat_id, p.telegram_contact = jeton_telegram, "", ""
+                    p.telegram_robot = (robot or {}).get("username") or ""
+                else:
+                    flash("Telegram : %s. Le jeton n'a pas été enregistré." % robot, "erreur")
+            if request.form.get("telegram_oublier"):
+                p.telegram_jeton, p.telegram_chat_id, p.telegram_robot, p.telegram_contact = "", "", "", ""
             p.paiement_fournisseur = request.form.get("paiement_fournisseur") if request.form.get("paiement_fournisseur") in FOURNISSEURS_PAIEMENT else ""
             p.paiement_test = bool(request.form.get("paiement_test"))
             p.facebook_public = bool(request.form.get("facebook_public"))
@@ -5504,7 +5642,8 @@ def admin_parametres():
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))
     return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site(), FOURNISSEURS_CONNEXION=FOURNISSEURS_CONNEXION,
-                           courriel_actif=courriel_actif(p), alerte_reglee=alerte_equipe_reglee(p), whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE, MODELE_WA_PAIEMENT_HOTE, MODELE_WA_CLIENT_ACCEPTEE, MODELE_WA_CLIENT_PAIEMENT, MODELE_WA_CLIENT_NON_RETENUE, MODELE_WA_ALERTE_EQUIPE))
+                           courriel_actif=courriel_actif(p), alerte_reglee=alerte_equipe_reglee(p), telegram_regle=telegram_regle(p),
+                           code_telegram=code_liaison_telegram(p.telegram_jeton) if p.telegram_jeton else "", whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE, MODELE_WA_PAIEMENT_HOTE, MODELE_WA_CLIENT_ACCEPTEE, MODELE_WA_CLIENT_PAIEMENT, MODELE_WA_CLIENT_NON_RETENUE, MODELE_WA_ALERTE_EQUIPE))
 
 
 def cle_proprietaire(m):
