@@ -173,6 +173,11 @@ class Parametres(db.Model):
     paiement_wallet = db.Column(db.String(100), default="")       # Konnect : identifiant du portefeuille receveur
     paiement_test = db.Column(db.Boolean, default=True)           # bac a sable (aucun vrai debit) tant que le compte n'est pas valide
     notification_email = db.Column(db.String(120), default="")
+    # Envoi des e-mails par une boite existante (Gmail...) : adresse et « mot de passe d'application » de la boite
+    courriel_hote = db.Column(db.String(120), default="")
+    courriel_port = db.Column(db.Integer, default=587)
+    courriel_utilisateur = db.Column(db.String(120), default="")
+    courriel_mot_de_passe = db.Column(db.String(200), default="")
     # Connexion des hotes d'un clic : identifiants donnes par Facebook (Meta for Developers) et Google (Cloud Console)
     facebook_app_id = db.Column(db.String(60), default="")
     facebook_app_secret = db.Column(db.String(120), default="")
@@ -1441,12 +1446,33 @@ def prevenir_client_whatsapp(r, motif=""):
     return ok
 
 
-def envoyer_courriel(destinataire, sujet, corps):
-    """Envoi par le service e-mail de l'hebergeur (AMPLE_EMAIL_*) ou par SMTP ; sinon on se contente de consigner."""
+def reglage_courriel(p=None):
+    """La boite qui envoie les e-mails : celle reglee dans Parametres, sinon les variables SMTP_* du serveur."""
+    if p is None:
+        try:
+            p = getattr(g, "parametres", None) or Parametres.query.first()
+        except Exception:
+            p = None
+    if p and p.courriel_utilisateur and p.courriel_mot_de_passe:
+        return {"hote": p.courriel_hote or "smtp.gmail.com", "port": p.courriel_port or 587, "utilisateur": p.courriel_utilisateur,
+                "mdp": p.courriel_mot_de_passe, "expediteur": "%s <%s>" % (p.nom_site or "Ikrilidar", p.courriel_utilisateur)}
+    if os.environ.get("SMTP_HOTE") and os.environ.get("SMTP_UTILISATEUR") and os.environ.get("SMTP_MOTDEPASSE"):
+        return {"hote": os.environ["SMTP_HOTE"], "port": int(os.environ.get("SMTP_PORT", "587")), "utilisateur": os.environ["SMTP_UTILISATEUR"],
+                "mdp": os.environ["SMTP_MOTDEPASSE"], "expediteur": os.environ.get("SMTP_EXPEDITEUR", os.environ["SMTP_UTILISATEUR"])}
+    return None
+
+
+def courriel_actif(p=None):
+    return bool(reglage_courriel(p) or (os.environ.get("AMPLE_EMAIL_URL") and os.environ.get("AMPLE_EMAIL_TOKEN")))
+
+
+def envoyer_courriel_detail(destinataire, sujet, corps, p=None):
+    """Envoie un e-mail et dit pourquoi s'il n'est pas parti : (reussi, explication)."""
     if not destinataire:
-        return False
+        return False, "aucune adresse de destination"
+    boite = reglage_courriel(p)
     url_ample, jeton_ample = os.environ.get("AMPLE_EMAIL_URL"), os.environ.get("AMPLE_EMAIL_TOKEN")
-    if url_ample and jeton_ample:
+    if not boite and url_ample and jeton_ample:
         charge = json.dumps({"to": [destinataire], "subject": sujet, "text": corps,
                              "from": os.environ.get("AMPLE_EMAIL_FROM") or None,
                              "idempotency_key": "dk-" + hashlib.sha256((destinataire + sujet + corps).encode()).hexdigest()[:32]}).encode()
@@ -1454,28 +1480,37 @@ def envoyer_courriel(destinataire, sujet, corps):
                       headers={"Authorization": "Bearer " + jeton_ample, "Content-Type": "application/json"})
         try:
             with urlopen(req, timeout=15) as rep:
-                return 200 <= rep.status < 300
+                return 200 <= rep.status < 300, "service de l'hébergeur"
         except Exception as e:  # pragma: no cover - depend du reseau
             app.logger.warning("Echec courriel (service hebergeur) : %s", e)
-            return False
-    hote = os.environ.get("SMTP_HOTE")
-    utilisateur = os.environ.get("SMTP_UTILISATEUR")
-    mdp = os.environ.get("SMTP_MOTDEPASSE")
-    if not (hote and utilisateur and mdp and destinataire):
-        app.logger.info("Courriel non envoye (SMTP absent) a %s : %s", destinataire, sujet)
-        return False
+            return False, "le service e-mail de l'hébergeur a refusé l'envoi"
+    if not boite:
+        app.logger.info("Courriel non envoye (aucune boite reglee) a %s : %s", destinataire, sujet)
+        return False, "aucune boîte d'envoi n'est réglée"
     msg = EmailMessage()
-    msg["From"] = os.environ.get("SMTP_EXPEDITEUR", utilisateur)
+    msg["From"] = boite["expediteur"]
     msg["To"] = destinataire
     msg["Subject"] = sujet
     msg.set_content(corps)
     try:
-        with smtplib.SMTP(hote, int(os.environ.get("SMTP_PORT", "587")), timeout=15) as s:
-            s.starttls()
-            s.login(utilisateur, mdp)
-            s.send_message(msg)
-        return True
+        with smtplib.SMTP(boite["hote"], int(boite["port"]), timeout=15) as serveur:
+            serveur.starttls()
+            serveur.login(boite["utilisateur"], boite["mdp"])
+            serveur.send_message(msg)
+        return True, "envoyé"
+    except smtplib.SMTPAuthenticationError:
+        app.logger.warning("Echec courriel : identification refusee par %s", boite["hote"])
+        return False, "la boîte a refusé l'adresse ou le mot de passe d'application"
     except Exception as e:  # pragma: no cover - depend du reseau
+        app.logger.warning("Echec courriel : %s", e)
+        return False, "la boîte d'envoi n'a pas répondu (%s)" % type(e).__name__
+
+
+def envoyer_courriel(destinataire, sujet, corps):
+    """Envoi par la boite reglee dans Parametres, sinon par le service de l'hebergeur ; un echec ne bloque jamais la page."""
+    try:
+        return envoyer_courriel_detail(destinataire, sujet, corps)[0]
+    except Exception as e:  # pragma: no cover
         app.logger.warning("Echec courriel : %s", e)
         return False
 
@@ -2046,7 +2081,8 @@ def migrer():
         "experience": {"destination_id": "INTEGER"},
         "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10", "frais_annee_pct": "INTEGER DEFAULT 50",
                        "kapso_cle": "VARCHAR(200) DEFAULT ''", "kapso_numero_id": "VARCHAR(40) DEFAULT ''",
-                       "facebook_app_id": "VARCHAR(60) DEFAULT ''", "facebook_app_secret": "VARCHAR(120) DEFAULT ''", "facebook_public": "BOOLEAN DEFAULT 1",
+                       "facebook_app_id": "VARCHAR(60) DEFAULT ''", "facebook_app_secret": "VARCHAR(120) DEFAULT ''", "facebook_public": "BOOLEAN DEFAULT 1", "courriel_hote": "VARCHAR(120) DEFAULT ''", "courriel_port": "INTEGER DEFAULT 587",
+                       "courriel_utilisateur": "VARCHAR(120) DEFAULT ''", "courriel_mot_de_passe": "VARCHAR(200) DEFAULT ''",
                        "google_client_id": "VARCHAR(200) DEFAULT ''", "google_client_secret": "VARCHAR(120) DEFAULT ''",
                        "paiement_fournisseur": "VARCHAR(20) DEFAULT ''", "paiement_cle": "VARCHAR(200) DEFAULT ''", "paiement_wallet": "VARCHAR(100) DEFAULT ''", "paiement_test": "BOOLEAN DEFAULT 1"},
         "reservation": {"piece_identite": "VARCHAR(30) DEFAULT ''", "encaisse_le": "TIMESTAMP", "annulee_le": "TIMESTAMP", "annulee_par": "VARCHAR(12) DEFAULT ''",
@@ -3026,7 +3062,8 @@ def prevenir_hote(r):
                 "la totalité" if r.paiement_choix == "total" else "l'acompte", NOMS_MODES_PAIEMENT.get(r.mode_paiement, "virement"),
                 r.message, texte))
     sujet = ("Réservation confirmée %s - %s" if r.statut != "en_attente" else "Demande %s - %s") % (r.numero, m.titre)
-    envoyer_courriel(g.parametres.notification_email or g.parametres.email, sujet, corps)
+    envoyer_courriel(g.parametres.notification_email or g.parametres.email, sujet,
+                     corps + "\n\nSuivre cette demande dans l'administration : %s/admin/reservations/%d" % (racine_site(), r.id))
     if m.utilisateur_id and m.utilisateur and m.utilisateur.email and m.utilisateur.email != (g.parametres.notification_email or g.parametres.email):
         envoyer_courriel(m.utilisateur.email, "%s - %s" % (traduire("hote_msg_confirmee_sujet" if r.statut != "en_attente" else "hote_msg_sujet", "fr"), m.titre), texte)
     try:
@@ -5378,6 +5415,16 @@ def admin_parametres():
             else:
                 flash("Le message d'essai n'est pas parti : %s" % detail, "erreur")
             return redirect(url_for("admin_parametres") + "#whatsapp-auto")
+        elif request.form.get("action") == "essai_courriel" and g.utilisateur.role == "admin":
+            vers = p.notification_email or p.email
+            essai_ok, detail = envoyer_courriel_detail(vers, "Essai : les e-mails de %s fonctionnent" % (p.nom_site or "Ikrilidar"),
+                                                       "Ceci est un e-mail d'essai envoyé depuis les réglages du site.\n"
+                                                       "Vous recevrez ici chaque nouvelle demande de réservation, avec le lien pour la suivre.", p=p)
+            if essai_ok:
+                flash("E-mail d'essai envoyé à %s. Regardez aussi dans les courriers indésirables." % vers, "ok")
+            else:
+                flash("L'e-mail d'essai n'est pas parti : %s." % detail, "erreur")
+            return redirect(url_for("admin_parametres") + "#courriel")
         elif g.utilisateur.role == "admin":
             for champ in ("nom_site", "sous_titre", "sous_titre_ar", "url_site", "whatsapp", "telephone", "email", "adresse", "instagram", "facebook", "rib", "d17",
                           "notification_email", "google_analytics_id", "pixel_meta_id", "paiement_cle", "paiement_wallet",
@@ -5389,6 +5436,11 @@ def admin_parametres():
             p.paiement_fournisseur = request.form.get("paiement_fournisseur") if request.form.get("paiement_fournisseur") in FOURNISSEURS_PAIEMENT else ""
             p.paiement_test = bool(request.form.get("paiement_test"))
             p.facebook_public = bool(request.form.get("facebook_public"))
+            p.courriel_utilisateur = (request.form.get("courriel_utilisateur") or "").strip()
+            p.courriel_hote = (request.form.get("courriel_hote") or "").strip() or "smtp.gmail.com"
+            p.courriel_port = max(1, min(65535, entier(request.form.get("courriel_port"), 587)))
+            if (request.form.get("courriel_mot_de_passe") or "").strip():   # Google l'affiche par groupes de 4 lettres : on retire les espaces
+                p.courriel_mot_de_passe = re.sub(r"\s+", "", request.form.get("courriel_mot_de_passe"))
             p.commission = max(0, min(100, entier(request.form.get("commission"), 10)))
             p.acompte_pct = max(0, min(100, entier(request.form.get("acompte_pct"), 30)))
             p.annulation_jours = max(0, min(90, entier(request.form.get("annulation_jours"), 7)))
@@ -5400,7 +5452,7 @@ def admin_parametres():
             flash("Paramètres enregistrés.", "ok")
             return redirect(url_for("admin_parametres"))
     return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site(), FOURNISSEURS_CONNEXION=FOURNISSEURS_CONNEXION,
-                           whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE, MODELE_WA_PAIEMENT_HOTE, MODELE_WA_CLIENT_ACCEPTEE, MODELE_WA_CLIENT_PAIEMENT, MODELE_WA_CLIENT_NON_RETENUE))
+                           courriel_actif=courriel_actif(p), whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE, MODELE_WA_PAIEMENT_HOTE, MODELE_WA_CLIENT_ACCEPTEE, MODELE_WA_CLIENT_PAIEMENT, MODELE_WA_CLIENT_NON_RETENUE))
 
 
 def cle_proprietaire(m):

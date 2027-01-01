@@ -94,7 +94,7 @@ Copiez `.env.exemple` en `.env` pour personnaliser :
 - `PORT` : port d'écoute (8000 par défaut).
 - `MODE=production` : désactive le débogage.
 - `DATABASE_URL` : PostgreSQL (`postgresql://...`) à la place de SQLite.
-- `SMTP_HOTE`, `SMTP_PORT`, `SMTP_UTILISATEUR`, `SMTP_MOT_DE_PASSE`,
+- `SMTP_HOTE`, `SMTP_PORT`, `SMTP_UTILISATEUR`, `SMTP_MOTDEPASSE`,
   `SMTP_EXPEDITEUR` : envoi des courriels de notification.
 - `URL_PUBLIQUE` : adresse du site pour le sitemap et les liens partagés.
 
