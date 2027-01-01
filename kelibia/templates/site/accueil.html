@@ -2,14 +2,16 @@
 {% block titre %}{{ parametres.nom_site }} · {{ t('hero_sur_pays') }} {{ t('hero_titre') }}{% endblock %}
 {% block contenu %}
 
-<section class="hero hero-photo hero-film pleine-largeur" style="--film-affiche: url('{{ url_for('static', filename='video/accueil.jpg') }}')">
-  {# Le film de la cote, sans son. Telephone et tablette : en fond, plein cadre. Grand ecran : le film est tourne en hauteur,
-     on le montre net dans un cadre a cote du titre, sur son image floutee, plutot que de l'etirer. #}
+<section class="hero hero-photo hero-film pleine-largeur">
+  {# Le film de la cote, sans son, en fond sur toute la banniere. Il est tourne en hauteur : le telephone et la tablette
+     recoivent le film entier, le grand ecran une version large (la bande du fort, de la ville et de la plage). #}
   <div class="hero-fond" aria-hidden="true"></div>
   <video class="hero-video" autoplay muted loop playsinline preload="metadata" disablepictureinpicture tabindex="-1" aria-hidden="true"
-         poster="{{ url_for('static', filename='video/accueil.jpg') }}" width="720" height="1280">
-    <source src="{{ url_for('static', filename='video/accueil.mp4') }}" type="video/mp4">
-  </video>
+         data-film="{{ url_for('static', filename='video/accueil.mp4') }}" data-affiche="{{ url_for('static', filename='video/accueil.jpg') }}"
+         data-film-large="{{ url_for('static', filename='video/accueil-large.mp4') }}" data-affiche-large="{{ url_for('static', filename='video/accueil-large.jpg') }}"></video>
+  {# Le choix du fichier se fait ici, tout de suite, pour ne telecharger qu'une seule des deux versions. #}
+  <script>(function(){var v=document.currentScript.previousElementSibling,c=navigator.connection||{},m=window.matchMedia||function(){return{matches:false}},g=m("(min-width: 1100px)").matches?"-large":"";if(c.saveData||/(^|-)2g$/.test(c.effectiveType||"")||m("(prefers-reduced-motion: reduce)").matches){v.removeAttribute("autoplay");v.preload="none";}v.poster=v.getAttribute("data-affiche"+g);v.src=v.getAttribute("data-film"+g);})();</script>
+  <noscript><img class="hero-video" src="{{ url_for('static', filename='video/accueil.jpg') }}" alt=""></noscript>
   <div class="hero-contenu">
     <div class="hero-texte">
       <p class="surtitre">{{ t('hero_sur_pays') }}</p>
