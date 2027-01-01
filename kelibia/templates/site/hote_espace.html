@@ -20,7 +20,7 @@
   <article class="hote-annonce {% if m.statut == 'publiee' and not m.actif %}est-pause{% endif %}">
     <a class="hote-annonce-img" href="{{ url_for('hote_etape', maison_id=m.id, etape='verif') }}"><img src="{{ m.image_url() }}" alt="" loading="lazy"></a>
     <div class="hote-annonce-corps">
-      <p class="hote-annonce-statut"><span class="pastille pastille-{{ m.statut }}">{{ t('statut_' + m.statut) }}</span>{% if m.statut == 'publiee' and not m.actif %} <span class="pastille pastille-brouillon">{{ t('hote_en_pause') }}</span>{% endif %}</p>
+      <p class="hote-annonce-statut"><span class="pastille pastille-{{ m.statut }}">{{ t('statut_annonce_refusee' if m.statut == 'refusee' else 'statut_' + m.statut) }}</span>{% if m.statut == 'publiee' and not m.actif %} <span class="pastille pastille-brouillon">{{ t('hote_en_pause') }}</span>{% endif %}</p>
       <h3>{{ m.titre_l(langue) }}</h3>
       <p class="hote-annonce-meta">{{ type_l(m.type_logement) }}{% if m.destination %} · {{ m.destination.nom_l(langue) }}{% endif %} · {{ m.photos | length }} {{ t('hote_photos_n') }}{% if m.prix_base and not m.annuelle %} · {{ prix(m.prix_base) }} {{ t('tnd') }}/{{ t('nuit') }} {{ t('hote_pour_vous') }} ({{ t('hote_prix_affiche') | lower | replace('%s', prix(prix_client(m.prix_base)) ~ ' ' ~ t('tnd')) }}){% elif m.prix_base %} · {{ prix(m.prix_mois or m.prix_base) }} {{ t('tnd') }} {{ t('par_mois') }}{% endif %}</p>
       {% if m.statut == 'refusee' and m.note_admin %}<p class="hote-note"><b>{{ t('hote_note_admin') }} :</b> {{ m.note_admin }}</p>{% endif %}

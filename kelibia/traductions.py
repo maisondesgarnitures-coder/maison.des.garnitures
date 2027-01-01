@@ -509,7 +509,7 @@ TEXTES = {
     "statut_brouillon": ("Brouillon", "مسودة", "Draft"),
     "statut_en_validation": ("En cours de vérification", "قيد المراجعة", "Under review"),
     "statut_publiee": ("En ligne", "منشور", "Live"),
-    "statut_refusee": ("À retoucher", "يحتاج تعديلات", "Needs changes"),
+    "statut_annonce_refusee": ("À retoucher", "يحتاج تعديلات", "Needs changes"),
     "hote_note_admin": ("Message de l'équipe", "رسالة الفريق", "Message from the team"),
     "hote_manque_titre": ("un nom pour la maison", "اسم للبيت", "a name for the house"),
     "hote_manque_quartier": ("le quartier", "الحي", "the area"),

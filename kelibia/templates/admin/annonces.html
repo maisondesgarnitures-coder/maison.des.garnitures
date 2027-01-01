@@ -9,7 +9,7 @@
   <article class="annonce-admin {% if m.statut == 'en_validation' %}a-traiter{% endif %}">
     <img src="{{ m.image_url() }}" alt="" class="vignette-grande">
     <div>
-      <p><span class="statut statut-{{ m.statut }}">{{ t('statut_' + m.statut) }}</span> <small>créée le {{ m.cree_le.strftime('%d/%m/%Y') }}</small></p>
+      <p><span class="statut statut-{{ m.statut }}">{{ t('statut_annonce_refusee' if m.statut == 'refusee' else 'statut_' + m.statut) }}</span> <small>créée le {{ m.cree_le.strftime('%d/%m/%Y') }}</small></p>
       <h2>{{ m.titre }}</h2>
       <p>{{ type_l(m.type_logement) }} · {{ m.destination.nom if m.destination else 'ville ?' }} · {{ formule(m.chambres, 'fr') }} · {{ m.couchages }} pers. · {{ m.prix_base }} / {{ m.prix_haute }} DT · {{ m.photos | length }} photo(s)</p>
       <p><b>Propriétaire :</b> {{ m.utilisateur.nom if m.utilisateur else m.proprietaire }} · {{ m.utilisateur.telephone if m.utilisateur else m.proprietaire_whatsapp }} · {{ m.utilisateur.email if m.utilisateur else '' }}</p>

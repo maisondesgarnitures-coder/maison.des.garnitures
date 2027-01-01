@@ -48,9 +48,11 @@
     {% if voit_contact_client(r) %}<a class="bouton bouton-whatsapp" href="{{ whatsapp }}" target="_blank" rel="noopener">Répondre au client sur WhatsApp</a>{% endif %}
     {% if r.statut == 'acompte' and utilisateur.role == 'admin' %}<a class="bouton bouton-whatsapp" href="{{ hote_wa }}" target="_blank" rel="noopener">Envoyer la confirmation au propriétaire sur WhatsApp</a>
     <p><small>Paiement reçu : client, téléphone, pièce d'identité, ce que vous gardez pour lui et ce qu'il encaisse à l'arrivée.</small></p>{% endif %}
+    {% if r.statut == 'confirmee' and utilisateur.role == 'admin' and not whatsapp_auto_actif() %}<a class="bouton bouton-whatsapp" href="{{ hote_wa }}" target="_blank" rel="noopener">Prévenir le propriétaire sur WhatsApp</a>
+    <p><small>Réservation confirmée : dates bloquées, coordonnées du client transmises après le paiement.</small></p>{% endif %}
     {% if liens_hote %}
     <h2>Demander la réponse du propriétaire</h2>
-    <p><small>Le propriétaire a reçu ces deux liens par e-mail. Vous pouvez aussi les lui envoyer sur WhatsApp : il accepte ou refuse en un clic, sans se connecter, et le client est prévenu automatiquement.</small></p>
+    <p><small>Le propriétaire a reçu ces deux liens par e-mail. Vous pouvez aussi les lui envoyer sur WhatsApp : il accepte ou refuse en un clic, sans se connecter{% if whatsapp_auto_actif() %}, et le client est prévenu automatiquement{% else %}. Vous êtes prévenu de sa réponse, et c'est vous qui l'annoncez au client avec le bouton « Répondre au client sur WhatsApp »{% endif %}.</small></p>
     <a class="bouton bouton-whatsapp" href="{{ hote_wa }}" target="_blank" rel="noopener">Envoyer au propriétaire sur WhatsApp</a>
     <p><small>Accepter : <a href="{{ liens_hote.accepter }}">{{ liens_hote.accepter }}</a><br>Refuser : <a href="{{ liens_hote.refuser }}">{{ liens_hote.refuser }}</a></small></p>
     {% endif %}

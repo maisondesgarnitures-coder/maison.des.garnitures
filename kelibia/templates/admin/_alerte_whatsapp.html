@@ -1,4 +1,6 @@
 {# Tant que la cle Kapso n'est pas enregistree, rien ne part tout seul : on le dit la ou les demandes arrivent. #}
-{% if utilisateur and utilisateur.role == 'admin' and not whatsapp_auto_actif() %}
+{% if utilisateur and utilisateur.role == 'admin' and g.parametres.whatsapp_manuel %}
+<p class="explication" id="alerte-whatsapp"><b>Mode manuel : c'est vous qui écrivez au propriétaire et au client.</b> Pour chaque demande en attente, appuyez sur le bouton vert « WhatsApp propriétaire » : le message est déjà écrit, avec ses liens Accepter / Refuser. Quand il a répondu, ouvrez la réservation et appuyez sur « Répondre au client sur WhatsApp ». <a href="{{ url_for('admin_parametres') }}#whatsapp-auto">Changer ce réglage →</a></p>
+{% elif utilisateur and utilisateur.role == 'admin' and not whatsapp_auto_actif() %}
 <p class="explication explication-alerte" id="alerte-whatsapp"><b>Les messages WhatsApp ne partent pas encore tout seuls.</b> Il manque la clé Kapso dans les paramètres : tant qu'elle n'y est pas, chaque demande attend ici et c'est à vous de prévenir le propriétaire avec le bouton vert « WhatsApp propriétaire ». <a href="{{ url_for('admin_parametres') }}#whatsapp-auto">Ouvrir les paramètres →</a></p>
 {% endif %}

@@ -191,6 +191,8 @@ class Parametres(db.Model):
     kapso_numero_id = db.Column(db.String(40), default="")
     # L'equipe est prevenue de chaque demande sur ce numero WhatsApp : forcement un autre que celui qui envoie
     alerte_whatsapp = db.Column(db.String(30), default="")
+    # Mode manuel : rien ne part tout seul sur WhatsApp, l'equipe ecrit elle-meme au proprietaire et au client
+    whatsapp_manuel = db.Column(db.Boolean, default=False)
     # Alertes de l'equipe sur Telegram : le jeton du robot (jamais reaffiche), la conversation reliee, et leurs noms
     telegram_jeton = db.Column(db.String(120), default="")
     telegram_chat_id = db.Column(db.String(40), default="")
@@ -1251,7 +1253,7 @@ def texte_historique(r, lg):
 
 
 def lien_whatsapp(numero, texte):
-    numero = re.sub(r"\D", "", numero or "")
+    numero = normaliser_telephone(numero).lstrip("+")   # avec l'indicatif : un numero a 8 chiffres n'ouvre pas la bonne conversation
     return "https://wa.me/%s?text=%s" % (numero, quote(texte))
 
 
@@ -1281,7 +1283,7 @@ LANGUE_MODELES_WA = "fr"
 
 def whatsapp_auto_actif(p=None):
     p = p or getattr(g, "parametres", None) or Parametres.query.first()
-    return bool(p and p.kapso_cle and p.kapso_numero_id)
+    return bool(p and p.kapso_cle and p.kapso_numero_id and not p.whatsapp_manuel)
 
 
 def texte_modele(valeur, maxi=120):
@@ -1360,15 +1362,21 @@ def appel_telegram(methode, donnees_appel=None, p=None, jeton=None):
         return False, (detail or "Telegram ne répond pas, réessayez dans un instant")[:160]
 
 
-def envoyer_telegram(texte, lien="", libelle="Ouvrir", p=None):
-    """Un message a l'equipe sur Telegram, avec un bouton vers la page a ouvrir. Retourne (ok, explication)."""
+def envoyer_telegram(texte, lien="", libelle="Ouvrir", p=None, autres=()):
+    """Un message a l'equipe sur Telegram, avec un bouton vers la page a ouvrir et, au besoin, d'autres boutons
+    (libelle, lien) : ecrire au proprietaire ou au client sur WhatsApp. Retourne (ok, explication)."""
     p = p or getattr(g, "parametres", None) or Parametres.query.first()
     if not telegram_regle(p):
         return False, "Telegram n'est pas relié"
     message = {"chat_id": p.telegram_chat_id, "text": texte[:3900], "disable_web_page_preview": True}
-    if lien.startswith("https://"):   # Telegram refuse les boutons vers une adresse locale
-        message["reply_markup"] = {"inline_keyboard": [[{"text": libelle, "url": lien}]]}
+    # Telegram refuse les boutons vers une adresse locale
+    boutons = [[{"text": t, "url": u}] for t, u in list(autres) + [(libelle, lien)] if u and u.startswith("https://")]
+    if boutons:
+        message["reply_markup"] = {"inline_keyboard": boutons}
     ok, detail = appel_telegram("sendMessage", message, p=p)
+    if not ok and len(boutons) > 1:   # un lien WhatsApp trop long pour Telegram : l'alerte part quand meme, avec la fiche
+        message["reply_markup"] = {"inline_keyboard": boutons[-1:]}
+        ok, detail = appel_telegram("sendMessage", message, p=p)
     if not ok:
         app.logger.warning("Alerte Telegram non partie : %s", detail)
     return ok, "" if ok else str(detail)
@@ -1416,29 +1424,41 @@ def alerte_equipe_reglee(p=None):
     return bool(numero) and whatsapp_auto_actif(p) and numero != re.sub(r"\D", "", normaliser_telephone(p.whatsapp or ""))
 
 
-def alerter_equipe(r, evenement):
+def alerter_equipe(r, evenement, auto="", manuel="", ecrire=(), motif=""):
     """Previent l'equipe de ce qui vient d'arriver a une reservation, avec un bouton vers sa fiche : sur Telegram
-    et, si un second numero est donne, sur WhatsApp. Un message qui ne part pas ne bloque jamais rien : la raison
-    est notee au journal de la reservation."""
+    et, si un second numero est donne, sur WhatsApp. auto : ce que le site a deja fait tout seul ; manuel : ce qu'il
+    reste a faire a la main quand les messages WhatsApp automatiques sont coupes ; ecrire : a qui ("proprietaire",
+    "client") un bouton ouvre alors WhatsApp avec le message deja ecrit ; motif : pourquoi la demande n'aboutit pas.
+    Un message qui ne part pas ne bloque jamais rien : c'est note au journal."""
     try:
         p = getattr(g, "parametres", None) or Parametres.query.first()
+        a_la_main = not whatsapp_auto_actif(p)
         rates = []
         if telegram_regle(p):
             hote = proprietaire_de(r.maison)
-            ok, detail = envoyer_telegram("\n".join([
-                "🔔 %s" % evenement, "🧾 Demande %s" % r.numero, "🏠 %s" % r.maison.titre,
-                "📅 Du %s au %s" % (jour_court(r.arrivee), jour_court(r.depart)),
-                "👤 Client : %s, tél. %s" % (r.nom, r.telephone),
-                "🔑 Propriétaire : %s%s" % (hote["nom"] or "—", ", tél. " + hote["lisible"] if hote["lisible"] else ""),
-                "💰 À régler par le client : %d DT" % r.a_payer]),
-                "%s/admin/reservations/%d" % (racine_site(), r.id), "Ouvrir la fiche", p=p)
+            lignes = ["🔔 %s%s" % (evenement, " : " + auto if auto and not a_la_main else ""),
+                      "👉 À vous : %s" % manuel if manuel and a_la_main else "",
+                      "🧾 Demande %s" % r.numero, "🏠 %s" % r.maison.titre,
+                      "📅 Du %s au %s" % (jour_court(r.arrivee), jour_court(r.depart)),
+                      "👤 Client : %s, tél. %s" % (r.nom, r.telephone),
+                      "🔑 Propriétaire : %s%s" % (hote["nom"] or "—", ", tél. " + hote["lisible"] if hote["lisible"] else ""),
+                      "💰 À régler par le client : %d DT" % r.a_payer]
+            autres = []
+            if a_la_main:   # les messages prets a envoyer, d'un appui
+                if "proprietaire" in ecrire and hote["chiffres"]:
+                    autres.append(("Écrire au propriétaire sur WhatsApp", lien_whatsapp(
+                        hote["chiffres"], message_hote_annulation(r) if r.statut in STATUTS_ANNULES else message_hote(r))))
+                if "client" in ecrire and r.telephone:
+                    autres.append(("Écrire au client sur WhatsApp", lien_whatsapp(normaliser_telephone(r.telephone), message_client(r, p, motif))))
+            ok, detail = envoyer_telegram("\n".join(l for l in lignes if l), "%s/admin/reservations/%d" % (racine_site(), r.id),
+                                          "Ouvrir la fiche", p=p, autres=autres)
             if not ok:
                 rates.append("Telegram : %s" % detail)
         if alerte_equipe_reglee(p):
             ok, detail = envoyer_modele_whatsapp(p.alerte_whatsapp, MODELE_WA_ALERTE_EQUIPE, [
-                ("evenement", evenement), ("numero", r.numero), ("maison", r.maison.titre), ("arrivee", jour_court(r.arrivee)),
-                ("depart", jour_court(r.depart)), ("client", r.nom), ("telephone", r.telephone), ("montant", r.a_payer)],
-                boutons=["reservations/%d" % r.id], p=p)
+                ("evenement", evenement + (" : " + auto if auto else "")), ("numero", r.numero), ("maison", r.maison.titre),
+                ("arrivee", jour_court(r.arrivee)), ("depart", jour_court(r.depart)), ("client", r.nom), ("telephone", r.telephone),
+                ("montant", r.a_payer)], boutons=["reservations/%d" % r.id], p=p)
             if not ok:
                 rates.append("WhatsApp : %s" % detail)
         if rates:
@@ -1449,6 +1469,51 @@ def alerter_equipe(r, evenement):
         db.session.rollback()
         app.logger.exception("Alerte équipe : erreur inattendue pour %s", r.numero)
         return False
+
+
+def message_client(r, p=None, motif=""):
+    """Le texte pret a envoyer au client sur WhatsApp, dans sa langue : ou en est sa demande, ce qu'il doit regler
+    et avant quand, les moyens de paiement, son lien de suivi ; ou pourquoi elle n'aboutit pas."""
+    p = p or getattr(g, "parametres", None) or Parametres.query.first()
+    lg = r.langue if r.langue in LANGUES else "fr"
+    choisir = lambda fr, ar, en: (fr, ar, en)[["fr", "ar", "en"].index(lg)]
+    sejour = choisir("« %s » du %s au %s", "« %s » من %s إلى %s", "“%s” from %s to %s") % (r.maison.titre_l(lg), jour_court(r.arrivee), jour_court(r.depart))
+    suivi = racine_site() + url_for("suivi", numero=r.numero)
+    bonjour = choisir("Bonjour %s, c'est %s.", "مرحباً %s، معك %s.", "Hello %s, this is %s.") % (r.nom, p.nom_site)
+    if r.statut == "confirmee":
+        lignes = [bonjour + " " + choisir("Bonne nouvelle : votre demande %s pour %s est acceptée ✅", "خبر سار: تم قبول طلبك %s للبيت %s ✅",
+                                           "Good news: your request %s for %s is accepted ✅") % (r.numero, sejour),
+                  traduire("mail_payer_avant", lg) % (r.a_payer, heure_tunis(r.limite_paiement()) if lg == "fr"
+                                                      else heure_tunis(r.limite_paiement()).replace(" à ", " – "))]
+        if p.rib:
+            lignes.append(choisir("Virement bancaire (RIB) : %s", "تحويل بنكي (RIB): %s", "Bank transfer (RIB): %s") % p.rib)
+        if p.d17:
+            lignes.append("D17 : %s" % p.d17)
+        lignes += [traduire("mail_reference", lg) % r.numero, "%s %s" % (traduire("mail_suivi", lg), suivi)]
+    elif r.statut in STATUTS_PAYES:
+        lignes = [bonjour + " " + choisir("Votre réservation %s pour %s est confirmée 🎉", "تم تأكيد حجزك %s للبيت %s 🎉",
+                                           "Your booking %s for %s is confirmed 🎉") % (r.numero, sejour),
+                  traduire("mail_recu", lg) % r.solde_arrivee, "%s %s" % (traduire("mail_suivi", lg), suivi)]
+    elif r.statut in STATUTS_ANNULES:
+        cle = "mail_" + (motif or r.statut)
+        raison = traduire(cle, lg) if cle in TEXTES else choisir(
+            "Le propriétaire n'est pas disponible à ces dates. Rien ne vous est demandé.", "المالك غير متاح في هذه التواريخ. لا يُطلب منك أي شيء.",
+            "The owner is not available on these dates. Nothing is asked of you.")
+        lignes = [bonjour + " " + choisir("Votre demande %s pour %s n'a pas abouti.", "لم يكتمل طلبك %s للبيت %s.",
+                                           "Your request %s for %s did not go through.") % (r.numero, sejour),
+                  raison, "%s %s" % (traduire("mail_autres_maisons", lg), racine_site() + url_for("maisons"))]
+    else:
+        lignes = [bonjour + " " + choisir("Nous avons bien reçu votre demande %s pour %s. Le propriétaire doit la confirmer : vous ne payez rien pour le moment.",
+                                           "وصلنا طلبك %s للبيت %s. يجب أن يؤكده المالك: لا تدفع شيئاً الآن.",
+                                           "We received your request %s for %s. The owner has to confirm it: you pay nothing for now.") % (r.numero, sejour),
+                  "%s %s" % (traduire("mail_suivi", lg), suivi)]
+    return "\n".join(lignes)
+
+
+def message_hote_annulation(r):
+    """Le mot a envoyer au proprietaire quand une demande qu'il connaissait tombe : ses dates sont de nouveau libres."""
+    return ("Bonjour, la réservation pour « %s » du %s au %s est annulée : ces dates sont de nouveau libres dans votre calendrier.\n%s"
+            % (r.maison.titre, jour_court(r.arrivee), jour_court(r.depart), (getattr(g, "parametres", None) or Parametres.query.first()).nom_site))
 
 
 def proprietaire_de(m):
@@ -2044,9 +2109,7 @@ def injecter():
 
     def wa_hote(r):
         """Lien WhatsApp vers le proprietaire avec le message Accepter / Refuser de cette demande."""
-        m = r.maison
-        numero = m.proprietaire_whatsapp or (m.utilisateur.telephone if m.utilisateur_id and m.utilisateur else "") or ""
-        numero = re.sub(r"\D", "", numero)
+        numero = proprietaire_de(r.maison)["chiffres"]   # avec l'indicatif : un numero a 8 chiffres n'ouvre pas la bonne conversation
         return lien_whatsapp(numero, message_hote(r)) if numero else ""
 
     def lien_vitrine(d, carte):
@@ -2213,7 +2276,7 @@ def migrer():
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
         "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10", "frais_annee_pct": "INTEGER DEFAULT 50",
-                       "kapso_cle": "VARCHAR(200) DEFAULT ''", "kapso_numero_id": "VARCHAR(40) DEFAULT ''", "alerte_whatsapp": "VARCHAR(30) DEFAULT ''", "telegram_jeton": "VARCHAR(120) DEFAULT ''", "telegram_chat_id": "VARCHAR(40) DEFAULT ''",
+                       "kapso_cle": "VARCHAR(200) DEFAULT ''", "kapso_numero_id": "VARCHAR(40) DEFAULT ''", "alerte_whatsapp": "VARCHAR(30) DEFAULT ''", "whatsapp_manuel": "BOOLEAN DEFAULT 0", "telegram_jeton": "VARCHAR(120) DEFAULT ''", "telegram_chat_id": "VARCHAR(40) DEFAULT ''",
                        "telegram_robot": "VARCHAR(80) DEFAULT ''", "telegram_contact": "VARCHAR(80) DEFAULT ''",
                        "facebook_app_id": "VARCHAR(60) DEFAULT ''", "facebook_app_secret": "VARCHAR(120) DEFAULT ''", "facebook_public": "BOOLEAN DEFAULT 1", "courriel_hote": "VARCHAR(120) DEFAULT ''", "courriel_port": "INTEGER DEFAULT 587",
                        "courriel_utilisateur": "VARCHAR(120) DEFAULT ''", "courriel_mot_de_passe": "VARCHAR(200) DEFAULT ''",
@@ -2802,7 +2865,8 @@ def enregistrer_paiement_carte(r):
     journaliser(r, "paiement", "Paiement par carte de %d DT confirmé par la passerelle (réf. %s). Séjour garanti." % (r.a_payer, r.paiement_en_ligne_ref), acteur="passerelle")
     db.session.commit()
     prevenir_client(r)
-    alerter_equipe(r, "Paiement par carte reçu, réservation confirmée")
+    alerter_equipe(r, "Paiement par carte reçu, réservation confirmée", manuel="confirmez au client, et envoyez au propriétaire les coordonnées du client.",
+                   ecrire=("client", "proprietaire"))
     envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Paiement carte reçu %s - %s" % (r.numero, r.maison.titre),
                      "%s a payé %d DT par carte bancaire pour %s (%s -> %s). Référence : %s. La réservation est passée en « Paiement reçu »."
                      % (r.nom, r.a_payer, r.maison.titre, jour_court(r.arrivee), jour_court(r.depart), r.paiement_en_ligne_ref))
@@ -2889,7 +2953,7 @@ def demande_paiement(numero):
     journaliser(r, "paiement_declare", "Le client déclare avoir payé %d DT par %s. Référence : %s. Preuve jointe : %s. À vérifier sur le compte, puis passer en « Acompte reçu »."
                 % (r.a_payer, NOMS_MODES_PAIEMENT.get(r.mode_paiement, "virement"), r.paiement_reference or "—", "oui" if r.preuve else "non"), acteur="client")
     db.session.commit()
-    alerter_equipe(r, "Le client déclare avoir payé : à vérifier sur votre compte")
+    alerter_equipe(r, "Le client déclare avoir payé", "à vérifier sur votre compte", "vérifiez votre compte, puis passez la réservation en « Acompte reçu » dans sa fiche.")
     envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Paiement déclaré %s - %s" % (r.numero, r.maison.titre),
                      "%s dit avoir payé %d DT (%s) pour la demande %s.\nRéférence : %s\nPreuve jointe : %s\n\nÀ vérifier puis passer en « Acompte reçu » dans l'administration."
                      % (r.nom, r.a_payer, NOMS_MODES_PAIEMENT.get(r.mode_paiement, "virement"), r.numero, r.paiement_reference or "-", "oui" if r.preuve else "non"))
@@ -2909,7 +2973,7 @@ def demande_annuler(numero):
                                                   "annulation dans le délai gratuit, à rembourser" if r.annulation_gratuite else "hors délai d'annulation gratuite, l'équipe décide du remboursement")
         journaliser(r, "annulation", detail, acteur="client")
         db.session.commit()
-        alerter_equipe(r, "Le client a annulé sa demande")
+        alerter_equipe(r, "Le client a annulé sa demande", manuel="prévenez le propriétaire si vous lui aviez transmis la demande.", ecrire=("proprietaire",))
         envoyer_courriel(g.parametres.notification_email or g.parametres.email, "Annulation %s - %s" % (r.numero, r.maison.titre),
                          "%s a annulé sa demande %s (%s -> %s)." % (r.nom, r.numero, jour_court(r.arrivee), jour_court(r.depart)))
         flash(traduire("demande_annulee_ok", g.langue), "ok")
@@ -3164,10 +3228,11 @@ def appliquer_echeances():
         db.session.commit()
         for r in expirees:
             prevenir_client(r, motif="expiree")
-            alerter_equipe(r, "Le propriétaire n'a pas répondu dans le délai : demande expirée")
+            alerter_equipe(r, "Demande expirée : le propriétaire n'a pas répondu dans le délai", manuel="prévenez le client.", ecrire=("client",), motif="expiree")
         for r in liberees:
             prevenir_client(r, motif="delai_paiement")
-            alerter_equipe(r, "Paiement non reçu dans le délai : réservation annulée, dates libérées")
+            alerter_equipe(r, "Paiement non reçu dans le délai : réservation annulée, dates libérées", manuel="prévenez le client et le propriétaire.",
+                           ecrire=("client", "proprietaire"), motif="delai_paiement")
             envoyer_courriel(g.parametres.notification_email or g.parametres.email if hasattr(g, "parametres") else (p.email if p else ""),
                              "Dates libérées %s - %s" % (r.numero, r.maison.titre),
                              "Le client n'a pas déclaré de paiement dans le délai : la réservation %s (%s -> %s) est annulée et les dates sont de nouveau libres."
@@ -3210,8 +3275,12 @@ def prevenir_hote(r):
     except Exception:   # un message qui ne part pas ne doit jamais faire echouer une reservation
         db.session.rollback()
         app.logger.exception("WhatsApp automatique : erreur inattendue pour %s", r.numero)
-    alerter_equipe(r, "Nouvelle demande, en attente de la réponse du propriétaire" if r.statut == "en_attente"
-                   else "Nouvelle réservation confirmée tout de suite (réservation instantanée)")
+    if r.statut == "en_attente":
+        alerter_equipe(r, "Nouvelle demande de réservation", "en attente de la réponse du propriétaire",
+                       "envoyez la demande au propriétaire : il répond avec les liens Accepter / Refuser du message.", ecrire=("proprietaire",))
+    else:
+        alerter_equipe(r, "Nouvelle réservation confirmée tout de suite (réservation instantanée)",
+                       manuel="envoyez au client les instructions de paiement et prévenez le propriétaire.", ecrire=("client", "proprietaire"))
 
 
 def bloquer_depuis_lien(r, formulaire):
@@ -3259,8 +3328,10 @@ def hote_decision(numero, jeton, decision):
                 blocage_erreur = blocage is None
             db.session.commit()
         prevenir_client(r)
-        alerter_equipe(r, "Le propriétaire a accepté : le client a reçu les instructions de paiement" if r.statut == "confirmee"
-                       else "Le propriétaire a refusé la demande : le client est prévenu")
+        if r.statut == "confirmee":
+            alerter_equipe(r, "Le propriétaire a accepté", "le client a reçu les instructions de paiement", "envoyez au client les instructions de paiement.", ecrire=("client",))
+        else:
+            alerter_equipe(r, "Le propriétaire a refusé la demande", "le client est prévenu", "prévenez le client.", ecrire=("client",))
         envoyer_courriel(g.parametres.notification_email or g.parametres.email, "%s %s - %s" % (traduire("statut_" + r.statut, "fr"), r.numero, r.maison.titre),
                          "Le propriétaire a répondu depuis le lien : %s.\n%s -> %s, %s." % (traduire("statut_" + r.statut, "fr"), jour_court(r.arrivee), jour_court(r.depart), r.nom))
         return render_template("site/hote_decision.html", r=r, decision=decision, fait=True, conflit=[],
@@ -5143,21 +5214,10 @@ def admin_reservation(reservation_id):
             flash("Remboursement annulé.", "ok")
         db.session.commit()
         return redirect(url_for("admin_reservation", reservation_id=r.id))
-    messages = {
-        "fr": "Bonjour %s, c'est %s. Votre demande %s pour « %s » du %s au %s est %s. Total %d DT, acompte %d DT.",
-        "ar": "مرحباً %s، معك %s. طلبك %s للبيت « %s » من %s إلى %s %s. المجموع %d د.ت، التسبقة %d د.ت.",
-        "en": "Hello %s, this is %s. Your request %s for “%s” from %s to %s is %s. Total %d TND, deposit %d TND.",
-    }
-    statut_txt = traduire("statut_" + r.statut, r.langue)
-    texte = messages.get(r.langue, messages["fr"]) % (r.nom, g.parametres.nom_site, r.numero, r.maison.titre_l(r.langue),
-                                                       jour_court(r.arrivee), jour_court(r.depart), statut_txt.lower(), r.total, r.acompte)
-    if g.parametres.rib or g.parametres.d17:
-        texte += " %s %s %s" % ({"fr": "Acompte par virement", "ar": "التسبقة عبر تحويل", "en": "Deposit by transfer"}[r.langue if r.langue in LANGUES else "fr"],
-                                 g.parametres.rib, ("/ D17 " + g.parametres.d17) if g.parametres.d17 else "")
+    texte = message_client(r)
     hote_wa = ""
-    if r.statut == "en_attente":
-        numero_hote = r.maison.proprietaire_whatsapp or (r.maison.utilisateur.telephone if r.maison.utilisateur_id and r.maison.utilisateur else "")
-        hote_wa = lien_whatsapp(re.sub(r"\D", "", numero_hote) or g.parametres.whatsapp, message_hote(r))
+    if r.statut in ("en_attente", "confirmee", "acompte"):   # la demande, puis la confirmation, puis les coordonnees du client
+        hote_wa = lien_whatsapp(proprietaire_de(r.maison)["chiffres"] or g.parametres.whatsapp, message_hote(r))
     return render_template("admin/reservation.html", r=r, hote_wa=hote_wa, liens_hote=liens_decision(r) if r.statut == "en_attente" else None,
                            whatsapp=lien_whatsapp(r.telephone, texte), historique_wa=lien_whatsapp(r.telephone, texte_historique(r, r.langue)))
 
@@ -5626,6 +5686,7 @@ def admin_parametres():
             p.paiement_fournisseur = request.form.get("paiement_fournisseur") if request.form.get("paiement_fournisseur") in FOURNISSEURS_PAIEMENT else ""
             p.paiement_test = bool(request.form.get("paiement_test"))
             p.facebook_public = bool(request.form.get("facebook_public"))
+            p.whatsapp_manuel = bool(request.form.get("whatsapp_manuel"))
             p.courriel_utilisateur = (request.form.get("courriel_utilisateur") or "").strip()
             p.courriel_hote = (request.form.get("courriel_hote") or "").strip() or "smtp.gmail.com"
             p.courriel_port = max(1, min(65535, entier(request.form.get("courriel_port"), 587)))
