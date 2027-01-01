@@ -415,7 +415,10 @@ html.moment-nuit .leg-haute::before { background: #5a4a22; }
 /* --- Reservation, confirmation, suivi ----------------------------------- */
 .reservation { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: clamp(24px, 4vw, 56px); align-items: start; padding-bottom: 60px; }
 @media (max-width: 900px) { .reservation { grid-template-columns: 1fr; } .recap { order: -1; } }
-.recap { background: var(--papier-2); border: 1px solid var(--fil); border-radius: var(--rayon); padding: 18px; position: sticky; top: 16px; }
+.recap { background: var(--papier-2); border: 1px solid var(--fil); border-radius: var(--rayon); padding: 18px; }
+/* Le recapitulatif ne suit le defilement que lorsqu'il est dans sa colonne, a cote du formulaire. Sur telephone il est
+   au-dessus du formulaire : colle en haut, il recouvrait les cases et le bouton d'envoi. */
+@media (min-width: 901px) { .recap { position: sticky; top: 16px; } }
 .recap img { border-radius: var(--rayon-petit); aspect-ratio: 10 / 7; object-fit: cover; margin-bottom: 14px; }
 .recap h2 { font-size: 24px; }
 .recap-quartier { color: var(--encre-2); font-size: 14px; margin: 4px 0 0; }
