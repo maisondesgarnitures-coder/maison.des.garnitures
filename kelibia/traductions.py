@@ -680,6 +680,7 @@ TEXTES = {
     "hote_video_trop_lourde": ("Vidéo trop lourde : 100 Mo maximum. Raccourcissez-la ou mettez-la sur YouTube et collez le lien.", "الفيديو ثقيل جداً: 100 ميغابايت كحد أقصى. اختصره أو ضعه على يوتيوب والصق الرابط.", "Video too large: 100 MB max. Shorten it or put it on YouTube and paste the link."),
     "hote_video_lien_invalide": ("Ce lien de vidéo n'est pas valable : il doit commencer par https://", "رابط الفيديو غير صالح: يجب أن يبدأ بـ https://", "This video link is not valid: it must start with https://"),
     "fiche_video": ("La maison en vidéo", "البيت بالفيديو", "The house on video"),
+    "voir_photos": ("Voir les %d photos", "عرض كل الصور (%d)", "Show all %d photos"),
     "fiche_video_voir": ("Voir la vidéo", "شاهد الفيديو", "Watch the video"),
     "fiche_video_sur": ("Voir sur %s", "شاهد على %s", "Watch on %s"),
     "carte_video": ("vidéo", "فيديو", "video"),

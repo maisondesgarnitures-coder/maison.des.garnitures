@@ -375,3 +375,25 @@ document.addEventListener("submit", function (e) {
 window.addEventListener("pageshow", function () {
   document.querySelectorAll("form.envoi-en-cours").forEach(function (f) { delete f.dataset.envoi; f.classList.remove("envoi-en-cours"); });
 });
+
+// Toutes les photos d'une maison : la grille n'en montre que cinq, la visionneuse les montre toutes.
+(function () {
+  var v = document.getElementById("visionneuse");
+  if (!v || !v.showModal) return;
+  var images = v.querySelectorAll("img");
+  function ouvrir(i) {
+    v.showModal();
+    var img = images[i] || images[0];
+    v.scrollTop = 0;
+    if (i > 0 && img) {
+      img.scrollIntoView();
+      if (!img.complete) img.addEventListener("load", function () { img.scrollIntoView(); }, { once: true });
+    }
+  }
+  document.querySelectorAll(".galerie-multi .galerie-item").forEach(function (a, i) {
+    a.addEventListener("click", function (e) { e.preventDefault(); ouvrir(i); });
+  });
+  var bouton = document.querySelector(".galerie-tout");
+  if (bouton) { bouton.hidden = false; bouton.addEventListener("click", function () { ouvrir(0); }); }
+  v.querySelector(".visionneuse-fermer").addEventListener("click", function () { v.close(); });
+})();

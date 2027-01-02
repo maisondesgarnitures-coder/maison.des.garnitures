@@ -332,6 +332,13 @@ html.moment-nuit .carte-reelle .leaflet-control-attribution { background: rgba(2
 .galerie-multi .galerie-item img { height: 100%; aspect-ratio: auto; }
 .galerie-multi .galerie-item:nth-child(n+6) { display: none; }
 .galerie-illustration { position: relative; }
+.galerie-tout { position: absolute; inset-inline-end: 12px; bottom: 12px; padding: 8px 14px; border: 1px solid var(--encre); border-radius: 999px; background: #fff; color: var(--encre); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(14, 34, 56, .18); }
+.visionneuse:not([open]) { display: none; }
+.visionneuse { width: 100vw; max-width: 100vw; height: 100vh; height: 100dvh; max-height: 100dvh; margin: 0; padding: 0; border: 0; background: #fff; overflow-y: auto; overscroll-behavior: contain; }
+.visionneuse-tete { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 12px; padding: 10px 14px; background: #fff; border-bottom: 1px solid var(--fil); font-weight: 600; }
+.visionneuse-fermer { flex: none; width: 40px; height: 40px; border: 1px solid var(--fil); border-radius: 50%; background: #fff; color: var(--encre); font-size: 18px; cursor: pointer; }
+.visionneuse-liste { max-width: 900px; margin: 0 auto; padding: 12px; display: grid; gap: 10px; }
+.visionneuse-liste img { width: 100%; height: auto; min-height: 160px; border-radius: 10px; background: var(--papier); scroll-margin-top: 72px; }
 .galerie-note { position: absolute; right: 14px; bottom: 12px; font-size: 12px; background: rgba(255,255,255,.8); padding: 4px 10px; border-radius: 999px; color: var(--encre-2); }
 @media (max-width: 760px) { .galerie-multi { grid-template-columns: 1fr 1fr; grid-template-rows: auto; max-height: none; } .galerie-multi .galerie-item:first-child { grid-column: 1 / -1; grid-row: auto; } }
 .fiche-colonnes { display: grid; grid-template-columns: minmax(0, 1fr) 360px; gap: clamp(28px, 4vw, 56px); margin-top: 36px; align-items: start; }
