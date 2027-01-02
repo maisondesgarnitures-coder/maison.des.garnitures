@@ -206,6 +206,7 @@ class Parametres(db.Model):
     annulation_jours = db.Column(db.Integer, default=7)   # annulation gratuite jusqu'a N jours avant l'arrivee
     delai_paiement_h = db.Column(db.Integer, default=48)  # heures pour regler apres confirmation
     delai_reponse_h = db.Column(db.Integer, default=24)   # heures laissees a l'hote pour repondre a une demande
+    rappel_hote_min = db.Column(db.Integer, default=5)    # sans reponse apres tant de minutes : l'equipe est invitee a l'appeler (0 = jamais)
     delai_instantane_min = db.Column(db.Integer, default=10)  # minutes laissees au client pour regler apres une reservation instantanee
     frais_annee_pct = db.Column(db.Integer, default=50)  # location a l'annee : frais du site, en % du loyer mensuel, percus une seule fois
 
@@ -846,6 +847,7 @@ class Reservation(db.Model):
     paiement_en_ligne_ref = db.Column(db.String(120), default="")   # reference de la session de paiement par carte en cours
     preuve = db.Column(db.String(200), default="")
     confirmee_le = db.Column(db.DateTime, nullable=True)
+    rappel_hote_le = db.Column(db.DateTime, nullable=True)   # l'equipe a ete invitee a appeler le proprietaire, reste sans reponse
     commission_pct = db.Column(db.Integer, nullable=True)        # figee a la creation, sinon celle des parametres
     part_hote = db.Column(db.Integer, nullable=True)             # ce qui revient au proprietaire (ses prix, sans les frais de service)
     versement_montant = db.Column(db.Integer, nullable=True)     # ce qui a ete reverse au proprietaire
@@ -1447,7 +1449,7 @@ def alerte_equipe_reglee(p=None):
     return bool(numero) and whatsapp_auto_actif(p) and numero != re.sub(r"\D", "", normaliser_telephone(p.whatsapp or ""))
 
 
-def alerter_equipe(r, evenement, auto="", manuel="", ecrire=(), motif=""):
+def alerter_equipe(r, evenement, auto="", manuel="", ecrire=(), motif="", toujours=()):
     """Previent l'equipe de ce qui vient d'arriver a une reservation, avec un bouton vers sa fiche : sur Telegram
     et, si un second numero est donne, sur WhatsApp. auto : ce que le site a deja fait tout seul ; manuel : ce qu'il
     reste a faire a la main quand les messages WhatsApp automatiques sont coupes ; ecrire : a qui ("proprietaire",
@@ -1460,7 +1462,7 @@ def alerter_equipe(r, evenement, auto="", manuel="", ecrire=(), motif=""):
         if telegram_regle(p):
             hote = proprietaire_de(r.maison)
             lignes = ["🔔 %s%s" % (evenement, " : " + auto if auto and not a_la_main else ""),
-                      "👉 À vous : %s" % manuel if manuel and a_la_main else "",
+                      "👉 À vous : %s" % manuel if manuel and (a_la_main or toujours) else "",
                       "🧾 Demande %s" % r.numero, "🏠 %s" % r.maison.titre,
                       "📅 %s" % (periode_texte(r)[0].upper() + periode_texte(r)[1:]),
                       "👤 Client : %s, tél. %s" % (r.nom, r.telephone),
@@ -1477,8 +1479,8 @@ def alerter_equipe(r, evenement, auto="", manuel="", ecrire=(), motif=""):
             if rate:   # mode automatique, mais un message n'est pas parti : il se rattrape d'un appui
                 qui = " et ".join(n for c, n in (("proprietaire", "au propriétaire"), ("client", "au client")) if c in rate)
                 lignes.insert(1, "⚠️ Le WhatsApp automatique %s n'est pas parti : écrivez-lui avec le bouton ci-dessous." % qui)
-            if a_la_main or rate:   # les messages prets a envoyer, d'un appui
-                ecrire = tuple(ecrire) if a_la_main else tuple(rate)
+            if a_la_main or rate or toujours:   # les messages prets a envoyer, d'un appui
+                ecrire = tuple(ecrire) if a_la_main else tuple(rate | set(toujours))
                 if "proprietaire" in ecrire and hote["chiffres"]:
                     autres.append(("Écrire au propriétaire sur WhatsApp", lien_whatsapp(
                         hote["chiffres"], message_hote_annulation(r) if r.statut in STATUTS_ANNULES else message_hote(r))))
@@ -1827,8 +1829,8 @@ def entetes_cache(reponse):
 def rediriger_ancienne_adresse():
     """L'ancienne adresse *.ample.run renvoie vers le domaine officiel regle dans Parametres."""
     hote = (request.headers.get("X-Forwarded-Host") or request.host or "").split(",")[0].split(":")[0].strip().lower()
-    if request.method != "GET" or not hote.endswith(".ample.run"):
-        return None
+    if request.method != "GET" or not hote.endswith(".ample.run") or request.path.startswith("/taches/"):
+        return None   # la tache planifiee de l'hebergeur passe par l'adresse interne
     try:
         p = Parametres.query.first()
         cible = urlparse((p.url_site or "").strip()) if p else None
@@ -2368,14 +2370,14 @@ def migrer():
         "indisponibilite": {"source": "VARCHAR(40) DEFAULT ''"},
         "quartier": {"destination_id": "INTEGER"},
         "experience": {"destination_id": "INTEGER"},
-        "parametres": {"sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10", "frais_annee_pct": "INTEGER DEFAULT 50",
+        "parametres": {"rappel_hote_min": "INTEGER DEFAULT 5", "sous_titre": "VARCHAR(120) DEFAULT 'Maisons de vacances · Tunisie'", "sous_titre_ar": "VARCHAR(120) DEFAULT 'بيوت عطل · تونس'", "url_site": "VARCHAR(200) DEFAULT ''", "annulation_jours": "INTEGER DEFAULT 7", "delai_paiement_h": "INTEGER DEFAULT 48", "delai_reponse_h": "INTEGER DEFAULT 24", "delai_instantane_min": "INTEGER DEFAULT 10", "frais_annee_pct": "INTEGER DEFAULT 50",
                        "kapso_cle": "VARCHAR(200) DEFAULT ''", "kapso_numero_id": "VARCHAR(40) DEFAULT ''", "alerte_whatsapp": "VARCHAR(30) DEFAULT ''", "whatsapp_manuel": "BOOLEAN DEFAULT 0", "telegram_jeton": "VARCHAR(120) DEFAULT ''", "telegram_chat_id": "VARCHAR(40) DEFAULT ''",
                        "telegram_robot": "VARCHAR(80) DEFAULT ''", "telegram_contact": "VARCHAR(80) DEFAULT ''",
                        "facebook_app_id": "VARCHAR(60) DEFAULT ''", "facebook_app_secret": "VARCHAR(120) DEFAULT ''", "facebook_public": "BOOLEAN DEFAULT 1", "courriel_hote": "VARCHAR(120) DEFAULT ''", "courriel_port": "INTEGER DEFAULT 587",
                        "courriel_utilisateur": "VARCHAR(120) DEFAULT ''", "courriel_mot_de_passe": "VARCHAR(200) DEFAULT ''",
                        "google_client_id": "VARCHAR(200) DEFAULT ''", "google_client_secret": "VARCHAR(120) DEFAULT ''",
                        "paiement_fournisseur": "VARCHAR(20) DEFAULT ''", "paiement_cle": "VARCHAR(200) DEFAULT ''", "paiement_wallet": "VARCHAR(100) DEFAULT ''", "paiement_test": "BOOLEAN DEFAULT 1"},
-        "reservation": {"piece_identite": "VARCHAR(30) DEFAULT ''", "encaisse_le": "TIMESTAMP", "annulee_le": "TIMESTAMP", "annulee_par": "VARCHAR(12) DEFAULT ''",
+        "reservation": {"rappel_hote_le": "TIMESTAMP", "piece_identite": "VARCHAR(30) DEFAULT ''", "encaisse_le": "TIMESTAMP", "annulee_le": "TIMESTAMP", "annulee_par": "VARCHAR(12) DEFAULT ''",
                         "rembourse_montant": "INTEGER", "rembourse_le": "TIMESTAMP", "rembourse_reference": "VARCHAR(120) DEFAULT ''", "rembourse_note": "TEXT DEFAULT ''",
                         "paiement_avant": "DATETIME", "paiement_en_ligne_ref": "VARCHAR(120) DEFAULT ''", "paiement_choix": "VARCHAR(10) DEFAULT 'acompte'", "mode_paiement": "VARCHAR(10) DEFAULT 'virement'",
                         "paiement_declare_le": "TIMESTAMP", "paiement_reference": "VARCHAR(120) DEFAULT ''",
@@ -3200,7 +3202,9 @@ def ical_export(slug, jeton):
 @app.route("/taches/echeances")
 def tache_echeances():
     """Demandes sans reponse et confirmations non payees : a appeler toutes les heures (cle = SECRET_KEY tronquee)."""
-    if not hmac.compare_digest(request.args.get("cle") or "", cle_tache()):
+    jeton_hebergeur = os.environ.get("AMPLE_JOB_TOKEN") or ""
+    par_hebergeur = bool(jeton_hebergeur) and hmac.compare_digest(request.headers.get("Ample-Job-Token") or "", jeton_hebergeur)
+    if not par_hebergeur and not hmac.compare_digest(request.args.get("cle") or "", cle_tache()):
         abort(404)
     expirees, liberees = appliquer_echeances()
     return Response("expirees : %s\nliberees : %s" % (", ".join(r.numero for r in expirees) or "-", ", ".join(r.numero for r in liberees) or "-"),
@@ -3344,6 +3348,23 @@ def appliquer_echeances():
         poser_statut(r, "annulee", par="auto")
         journaliser(r, "annulation", "Annulée automatiquement : aucun paiement déclaré avant la limite du %s. Dates libérées, client et équipe prévenus." % r.limite_paiement().strftime("%d/%m/%Y %H:%M"), acteur="automatique")
         r.note_interne = ((r.note_interne or "") + "\nAnnulée le %s : paiement non reçu dans le délai, dates libérées." % jour_court(date.today())).strip()
+    # Le proprietaire n'a pas repondu au bout de quelques minutes : l'equipe est invitee a l'appeler, une seule fois
+    minutes = p.rappel_hote_min if p and p.rappel_hote_min is not None else 5
+    if minutes > 0:
+        en_retard = [r for r in Reservation.query.filter_by(statut="en_attente").all()
+                     if not r.rappel_hote_le and r not in expirees and (r.cree_le or maintenant) <= maintenant - timedelta(minutes=minutes)]
+        for r in en_retard:
+            r.rappel_hote_le = maintenant
+        if en_retard:
+            db.session.commit()
+        for r in en_retard:
+            hote = proprietaire_de(r.maison)
+            attente = int((maintenant - (r.cree_le or maintenant)).total_seconds() // 60)
+            depuis = "%d min" % attente if attente < 90 else "%d h" % round(attente / 60.0)
+            appel = "appelez le propriétaire%s : %s" % (" " + hote["nom"] if hote["nom"] else "", "+" + hote["chiffres"] if hote["chiffres"] else "son numéro n'est pas renseigné")
+            journaliser(r, "rappel", "Pas de réponse du propriétaire après %s : l'équipe est invitée à l'appeler." % depuis, acteur="automatique")
+            db.session.commit()
+            alerter_equipe(r, "Le propriétaire n'a pas encore répondu (%s)" % depuis, manuel="📞 " + appel, ecrire=("proprietaire",), toujours=("proprietaire",))
     if expirees or liberees:
         db.session.commit()
         for r in expirees:
@@ -5869,6 +5890,7 @@ def admin_parametres():
             p.annulation_jours = max(0, min(90, entier(request.form.get("annulation_jours"), 7)))
             p.delai_paiement_h = max(1, min(240, entier(request.form.get("delai_paiement_h"), 48)))
             p.delai_reponse_h = max(1, min(168, entier(request.form.get("delai_reponse_h"), 24)))
+            p.rappel_hote_min = max(0, min(720, entier(request.form.get("rappel_hote_min"), 5)))
             p.delai_instantane_min = max(5, min(1440, entier(request.form.get("delai_instantane_min"), 10)))
             p.frais_annee_pct = max(0, min(200, entier(request.form.get("frais_annee_pct"), 50)))
             db.session.commit()
