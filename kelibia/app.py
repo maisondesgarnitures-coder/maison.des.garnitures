@@ -1286,6 +1286,12 @@ MODELE_WA_PAIEMENT_HOTE = "ikrilidar_paiement_recu_proprietaire"  # paiement rec
 MODELE_WA_CLIENT_ACCEPTEE = "ikrilidar_client_acceptee"          # demande acceptee : montant a regler, delai, bouton vers le suivi
 MODELE_WA_CLIENT_PAIEMENT = "ikrilidar_client_paiement_recu"     # paiement recu : reservation ferme
 MODELE_WA_CLIENT_NON_RETENUE = "ikrilidar_client_non_retenue"    # refusee, expiree, annulee : avec le motif
+# Location a l'annee : ni nuits ni part a verser, mais une date d'entree, un loyer mensuel et ce qui se remet a l'entree
+MODELE_WA_ANNEE_DEMANDE = "ikrilidar_annee_demande"
+MODELE_WA_ANNEE_CONFIRMEE = "ikrilidar_annee_confirmee_proprietaire"
+MODELE_WA_ANNEE_PAIEMENT_HOTE = "ikrilidar_annee_paiement_proprietaire"
+MODELE_WA_ANNEE_CLIENT_ACCEPTEE = "ikrilidar_annee_client_acceptee"
+MODELE_WA_ANNEE_CLIENT_PAIEMENT = "ikrilidar_annee_client_paiement"
 MODELE_WA_ALERTE_EQUIPE = "ikrilidar_alerte_equipe"               # l'equipe suit chaque demande sur son propre telephone
 MOTIFS_WA_CLIENT = {
     "dates_prises": "ces dates viennent d'être réservées par un autre client",
@@ -1466,7 +1472,13 @@ def alerter_equipe(r, evenement, auto="", manuel="", ecrire=(), motif=""):
                 lignes.append("🗝 À l'entrée, au propriétaire : %d mois d'avance%s = %d DT" % (
                     e["mois_avance"], " + %d mois de caution" % e["mois_caution"] if e["mois_caution"] else "", e["proprietaire"]))
             autres = []
-            if a_la_main:   # les messages prets a envoyer, d'un appui
+            rate = set(getattr(r, "_wa_rate", ())) if not a_la_main else set()
+            r._wa_rate = set()
+            if rate:   # mode automatique, mais un message n'est pas parti : il se rattrape d'un appui
+                qui = " et ".join(n for c, n in (("proprietaire", "au propriétaire"), ("client", "au client")) if c in rate)
+                lignes.insert(1, "⚠️ Le WhatsApp automatique %s n'est pas parti : écrivez-lui avec le bouton ci-dessous." % qui)
+            if a_la_main or rate:   # les messages prets a envoyer, d'un appui
+                ecrire = tuple(ecrire) if a_la_main else tuple(rate)
                 if "proprietaire" in ecrire and hote["chiffres"]:
                     autres.append(("Écrire au propriétaire sur WhatsApp", lien_whatsapp(
                         hote["chiffres"], message_hote_annulation(r) if r.statut in STATUTS_ANNULES else message_hote(r))))
@@ -1622,6 +1634,20 @@ def nom_public_hote(m):
     return "%s %s." % (mots[0], mots[-1][:1].upper())
 
 
+def a_l_entree_texte(m, total=False):
+    """Pour les modeles WhatsApp : ce qui se remet au proprietaire a l'entree, sur une seule ligne."""
+    e = m.entree_annee
+    if not e:
+        return "à convenir avec le propriétaire" if total else "à convenir avec le locataire"
+    texte = "%d mois d'avance%s, soit %d DT" % (e["mois_avance"], " + %d mois de caution" % e["mois_caution"] if e["mois_caution"] else "", e["proprietaire"])
+    return texte + " (total à prévoir avec les frais de service : %d DT)" % e["total"] if total else texte
+
+
+def wa_rate(r, qui):
+    """Retient, le temps de la requete, qu'un WhatsApp automatique n'est pas parti : l'alerte a l'equipe proposera de l'ecrire a la main."""
+    r._wa_rate = set(getattr(r, "_wa_rate", ())) | {qui}
+
+
 def prevenir_hote_whatsapp(r):
     """Le proprietaire recoit tout seul, sur WhatsApp, la demande avec ses boutons Accepter / Refuser
     (ou la reservation confirmee). Le resultat est note au journal de la reservation."""
@@ -1632,6 +1658,18 @@ def prevenir_hote_whatsapp(r):
     numero = numero_whatsapp_hote(m)
     if not numero:
         ok, detail = False, "aucun numéro WhatsApp pour le propriétaire"
+    elif m.annuelle:
+        champs = [("maison", m.titre), ("entree", jour_court(r.arrivee)), ("personnes", r.voyageurs), ("loyer", loyer_mensuel(r))]
+        if r.statut == "en_attente":
+            jeton = jeton_decision(r)
+            ok, detail = envoyer_modele_whatsapp(numero, MODELE_WA_ANNEE_DEMANDE, champs + [("a_l_entree", a_l_entree_texte(m)), ("delai", p.delai_reponse_h or 24)],
+                                                 boutons=["%s/%s/%s" % (r.numero, jeton, d) for d in ("accepter", "refuser")], p=p)
+        elif contact_client_visible(r):
+            ok, detail = envoyer_modele_whatsapp(numero, MODELE_WA_ANNEE_PAIEMENT_HOTE, champs[:3] + [
+                ("client", r.nom), ("telephone", r.telephone), ("cin", r.piece_identite or "non communiquée"),
+                ("loyer", loyer_mensuel(r)), ("a_l_entree", a_l_entree_texte(m))], p=p)
+        else:
+            ok, detail = envoyer_modele_whatsapp(numero, MODELE_WA_ANNEE_CONFIRMEE, champs, p=p)
     else:
         champs = [("maison", m.titre), ("arrivee", jour_court(r.arrivee)), ("depart", jour_court(r.depart)),
                   ("nuits", r.nuits), ("voyageurs", r.voyageurs), ("part", r.part_proprietaire)]
@@ -1652,6 +1690,7 @@ def prevenir_hote_whatsapp(r):
                  else " : dates bloquées, coordonnées du client transmises après le paiement")
         journaliser(r, "whatsapp", "Message WhatsApp envoyé automatiquement au propriétaire (%s)%s." % (normaliser_telephone(numero), suite), acteur="automatique")
     else:
+        wa_rate(r, "proprietaire")
         journaliser(r, "whatsapp", "Message WhatsApp automatique au propriétaire non parti : %s. Prévenez-le avec le bouton WhatsApp de cette page." % detail,
                     acteur="automatique")
     db.session.commit()
@@ -1665,7 +1704,17 @@ def prevenir_client_whatsapp(r, motif=""):
     if not whatsapp_auto_actif(p) or not r.telephone:
         return None
     champs = [("client", r.nom), ("numero", r.numero), ("maison", r.maison.titre), ("arrivee", jour_court(r.arrivee)), ("depart", jour_court(r.depart))]
-    if r.statut == "confirmee":
+    annee = [("client", r.nom), ("numero", r.numero), ("maison", r.maison.titre), ("entree", jour_court(r.arrivee))]
+    if r.statut == "confirmee" and r.maison.annuelle:
+        quoi = "demande acceptée, frais de service à régler et délai"
+        ok, detail = envoyer_modele_whatsapp(r.telephone, MODELE_WA_ANNEE_CLIENT_ACCEPTEE, annee + [
+            ("montant", r.a_payer), ("limite", heure_tunis(r.limite_paiement())), ("loyer", loyer_mensuel(r)),
+            ("a_l_entree", a_l_entree_texte(r.maison, total=True))], boutons=[r.numero], p=p)
+    elif r.statut == "acompte" and r.maison.annuelle:
+        quoi = "paiement reçu, location confirmée"
+        ok, detail = envoyer_modele_whatsapp(r.telephone, MODELE_WA_ANNEE_CLIENT_PAIEMENT, annee + [
+            ("loyer", loyer_mensuel(r)), ("a_l_entree", a_l_entree_texte(r.maison))], boutons=[r.numero], p=p)
+    elif r.statut == "confirmee":
         quoi = "demande acceptée, montant à régler et délai"
         ok, detail = envoyer_modele_whatsapp(r.telephone, MODELE_WA_CLIENT_ACCEPTEE,
                                              champs + [("montant", r.a_payer), ("limite", heure_tunis(r.limite_paiement()))], boutons=[r.numero], p=p)
@@ -1681,6 +1730,7 @@ def prevenir_client_whatsapp(r, motif=""):
     if ok:
         journaliser(r, "whatsapp", "Message WhatsApp envoyé automatiquement au client : %s." % quoi, acteur="automatique")
     else:
+        wa_rate(r, "client")
         journaliser(r, "whatsapp", "Message WhatsApp automatique au client non parti (%s) : %s. Prévenez-le avec le bouton WhatsApp de cette page." % (quoi, detail),
                     acteur="automatique")
     db.session.commit()
@@ -5830,7 +5880,7 @@ def admin_parametres():
             return redirect(url_for("admin_parametres"))
     return render_template("admin/parametres.html", p=p, erreur=erreur, racine=racine_site(), FOURNISSEURS_CONNEXION=FOURNISSEURS_CONNEXION,
                            courriel_actif=courriel_actif(p), alerte_reglee=alerte_equipe_reglee(p), telegram_regle=telegram_regle(p),
-                           code_telegram=code_liaison_telegram(p.telegram_jeton) if p.telegram_jeton else "", whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE, MODELE_WA_PAIEMENT_HOTE, MODELE_WA_CLIENT_ACCEPTEE, MODELE_WA_CLIENT_PAIEMENT, MODELE_WA_CLIENT_NON_RETENUE, MODELE_WA_ALERTE_EQUIPE))
+                           code_telegram=code_liaison_telegram(p.telegram_jeton) if p.telegram_jeton else "", whatsapp_auto=whatsapp_auto_actif(p), modeles_wa=(MODELE_WA_ANNEE_DEMANDE, MODELE_WA_ANNEE_CONFIRMEE, MODELE_WA_ANNEE_PAIEMENT_HOTE, MODELE_WA_ANNEE_CLIENT_ACCEPTEE, MODELE_WA_ANNEE_CLIENT_PAIEMENT, MODELE_WA_DEMANDE, MODELE_WA_CONFIRMEE, MODELE_WA_PAIEMENT_HOTE, MODELE_WA_CLIENT_ACCEPTEE, MODELE_WA_CLIENT_PAIEMENT, MODELE_WA_CLIENT_NON_RETENUE, MODELE_WA_ALERTE_EQUIPE))
 
 
 def cle_proprietaire(m):
