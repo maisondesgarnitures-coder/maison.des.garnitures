@@ -3260,6 +3260,21 @@ def tache_synchroniser_ical():
     return Response("\n".join(resultats) or "Aucun calendrier externe.", mimetype="text/plain; charset=utf-8")
 
 
+@app.route("/taches/essai-telegram")
+def tache_essai_telegram():
+    """Envoie l'alerte Telegram d'essai sans passer par l'administration (cle = SECRET_KEY tronquee) :
+    sert a verifier, depuis l'hebergeur, que les alertes partent bien."""
+    if not hmac.compare_digest(request.args.get("cle") or "", cle_tache()):
+        abort(404)
+    p = Parametres.query.first()
+    essai_ok, detail = envoyer_telegram("\n".join([
+        "🔔 Essai : vos alertes Telegram fonctionnent", "☁️ Message envoyé depuis le nouvel hébergement du site",
+        "🕒 " + datetime.utcnow().strftime("%d/%m/%Y %H:%M") + " UTC"]),
+        racine_site() + url_for("admin_reservations"), "Voir les réservations", p=p)
+    return Response("envoye" if essai_ok else "non envoye : %s" % detail, status=200 if essai_ok else 502,
+                    mimetype="text/plain; charset=utf-8")
+
+
 def cle_tache():
     return hashlib.sha256(("tache:" + app.config["SECRET_KEY"]).encode()).hexdigest()[:32]
 

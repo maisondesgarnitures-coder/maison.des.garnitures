@@ -43,6 +43,7 @@ export default {
       }
     }
     if (url.pathname.startsWith("/_migration/")) return migration(request, env, url);
+    if (url.pathname.startsWith("/_outils/")) return outils(request, env, url);
     return site(env).fetch(request);
   },
 
@@ -244,6 +245,17 @@ async function migration(request, env, url) {
   return new Response("introuvable", { status: 404 });
 }
 
+// --- Outils d'entretien ----------------------------------------------------------------------------------
+// Fermes tant que le secret CLE_OUTILS n'existe pas sur le Worker ; on le pose le temps d'une intervention.
+
+async function outils(request, env, url) {
+  const cle = env.CLE_OUTILS || "";
+  if (cle.length < 32 || request.headers.get("X-Cle-Outils") !== cle) return new Response("introuvable", { status: 404 });
+  const nom = url.pathname.slice("/_outils/".length);
+  if (request.method === "POST" && /^[a-z-]{3,40}$/.test(nom)) return site(env).tache(nom);
+  return new Response("introuvable", { status: 404 });
+}
+
 // --- L'objet durable qui tient le conteneur ------------------------------------------------------------
 
 export class Site extends DurableObject {
@@ -357,13 +369,26 @@ export class Site extends DurableObject {
     }
   }
 
+  async cleTache() {
+    const empreinte = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("tache:" + (await this.cleSession())));
+    return [...new Uint8Array(empreinte)].map((o) => o.toString(16).padStart(2, "0")).join("").slice(0, 32);
+  }
+
+  // Lance une tache du site (/taches/<nom>) depuis Cloudflare, avec la cle que seul l'objet durable connait.
+  async tache(nom) {
+    await this.assurer();
+    const reponse = await this.ctx.container.getTcpPort(PORT).fetch("http://" + DOMAINE + "/taches/" + nom + "?cle=" + (await this.cleTache()), {
+      headers: { "X-Forwarded-Proto": "https", "X-Forwarded-Host": DOMAINE },
+      signal: AbortSignal.timeout(25000),
+    });
+    return new Response(await reponse.text(), { status: reponse.status, headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
+
   // Appelee chaque minute par la minuterie : garde le site eveille et lui fait verifier ses delais.
   async minute() {
     try {
       await this.assurer();
-      const empreinte = await crypto.subtle.digest("SHA-256", new TextEncoder().encode("tache:" + (await this.cleSession())));
-      const cle = [...new Uint8Array(empreinte)].map((o) => o.toString(16).padStart(2, "0")).join("").slice(0, 32);
-      const reponse = await this.ctx.container.getTcpPort(PORT).fetch("http://" + DOMAINE + "/taches/echeances?cle=" + cle, {
+      const reponse = await this.ctx.container.getTcpPort(PORT).fetch("http://" + DOMAINE + "/taches/echeances?cle=" + (await this.cleTache()), {
         headers: { "X-Forwarded-Proto": "https", "X-Forwarded-Host": DOMAINE },
         signal: AbortSignal.timeout(25000),
       });
