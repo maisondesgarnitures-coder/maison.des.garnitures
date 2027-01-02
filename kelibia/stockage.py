@@ -5,6 +5,8 @@ Reglage : un fichier `.stockage.json` a cote de app.py (jamais versionne) :
   {"endpoint": "https://s3...", "bucket": "...", "region": "auto",
    "access_key": "...", "secret_key": "...", "url_publique": "https://....cdn...."}
 Sans ce fichier, les videos sont simplement gardees sur le disque, dans static/img/maisons/.
+Dans un conteneur Cloudflare (variable PASSERELLE_URL, voir persistance.py), pas besoin de ce fichier :
+les videos passent par la passerelle du Worker et sont servies par le site lui-meme, sous /media/.
 Aucune dependance : la signature AWS v4 est calculee ici (une vingtaine de lignes)."""
 import datetime
 import hashlib
@@ -14,6 +16,8 @@ import json
 import os
 import ssl
 from urllib.parse import quote, urlparse
+
+import persistance
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _config = None
@@ -32,11 +36,15 @@ def config():
 
 
 def actif():
+    if persistance.actif():
+        return True
     c = config()
     return bool(c.get("endpoint") and c.get("bucket") and c.get("access_key") and c.get("secret_key") and c.get("url_publique"))
 
 
 def url_publique(cle):
+    if persistance.actif():
+        return "/media/" + quote(cle)
     return config()["url_publique"].rstrip("/") + "/" + quote(cle)
 
 
@@ -78,6 +86,9 @@ def _requete(methode, cle, corps=None, taille=0, type_contenu=None):
 
 def deposer(cle, chemin_local, type_contenu="application/octet-stream"):
     """Envoie un fichier local sous la cle donnee ; renvoie son adresse publique. Leve une exception si l'envoi echoue."""
+    if persistance.actif():
+        persistance.deposer(cle, chemin_local, type_contenu)
+        return url_publique(cle)
     taille = os.path.getsize(chemin_local)
     with open(chemin_local, "rb") as f:
         statut, corps = _requete("PUT", cle, corps=f, taille=taille, type_contenu=type_contenu)
@@ -87,6 +98,8 @@ def deposer(cle, chemin_local, type_contenu="application/octet-stream"):
 
 
 def supprimer(cle):
+    if persistance.actif():
+        return persistance.retirer(cle)
     try:
         statut, _ = _requete("DELETE", cle)
         return statut in (200, 202, 204, 404)

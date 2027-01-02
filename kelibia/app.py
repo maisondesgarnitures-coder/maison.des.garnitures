@@ -42,6 +42,7 @@ from werkzeug.utils import secure_filename
 
 import donnees
 import illustrations
+import persistance
 import soleil
 import stockage
 import videos
@@ -117,6 +118,15 @@ app.config["SESSION_COOKIE_HTTPONLY"] = True
 app.config["SESSION_COOKIE_SAMESITE"] = "Lax"
 app.config["SESSION_COOKIE_SECURE"] = EN_PRODUCTION
 os.makedirs(app.config["DOSSIER_PHOTOS"], exist_ok=True)
+
+# Dans un conteneur (Cloudflare), le disque est efface a chaque redemarrage : la base et les fichiers envoyes
+# sont alors gardes ailleurs par persistance.py. Sur un PC ou un serveur classique, ces lignes ne font rien.
+persistance.declarer_dossier(app.config["DOSSIER_PHOTOS"], "photos")
+persistance.declarer_dossier(app.config["DOSSIER_PREUVES"], "preuves")
+persistance.declarer_dossier(os.path.join(BASE_DIR, "static", "img", "destinations"), "destinations")
+if app.config["SQLALCHEMY_DATABASE_URI"].startswith("sqlite:///"):
+    persistance.preparer(app.config["SQLALCHEMY_DATABASE_URI"][len("sqlite:///"):])
+    persistance.installer(app)
 
 db = SQLAlchemy(app)
 
@@ -1756,7 +1766,8 @@ def reglage_courriel(p=None):
 
 
 def courriel_actif(p=None):
-    return bool(reglage_courriel(p) or (os.environ.get("AMPLE_EMAIL_URL") and os.environ.get("AMPLE_EMAIL_TOKEN")))
+    return bool(reglage_courriel(p) or persistance.courriel_possible()
+                or (os.environ.get("AMPLE_EMAIL_URL") and os.environ.get("AMPLE_EMAIL_TOKEN")))
 
 
 def envoyer_courriel_detail(destinataire, sujet, corps, p=None):
@@ -1764,6 +1775,11 @@ def envoyer_courriel_detail(destinataire, sujet, corps, p=None):
     if not destinataire:
         return False, "aucune adresse de destination"
     boite = reglage_courriel(p)
+    if not boite and persistance.courriel_possible():   # service e-mail de Cloudflare, par la passerelle du Worker
+        reussi = persistance.courriel(destinataire, sujet, corps)
+        if not reussi:
+            app.logger.warning("Echec courriel (service Cloudflare) a %s : %s", destinataire, sujet)
+        return reussi, "service e-mail de Cloudflare" if reussi else "le service e-mail de Cloudflare a refusé l'envoi"
     url_ample, jeton_ample = os.environ.get("AMPLE_EMAIL_URL"), os.environ.get("AMPLE_EMAIL_TOKEN")
     if not boite and url_ample and jeton_ample:
         charge = json.dumps({"to": [destinataire], "subject": sujet, "text": corps,
@@ -3056,6 +3072,7 @@ def demande_paiement(numero):
             os.makedirs(app.config["DOSSIER_PREUVES"], exist_ok=True)
             nom = secure_filename("%s-%s.%s" % (r.numero, uuid.uuid4().hex[:8], ext))
             fichier.save(os.path.join(app.config["DOSSIER_PREUVES"], nom))
+            persistance.garder(os.path.join(app.config["DOSSIER_PREUVES"], nom))
             r.preuve = nom
     r.paiement_declare_le = datetime.utcnow()
     r.modifie_le = datetime.utcnow()
@@ -3211,6 +3228,12 @@ def ical_export(slug, jeton):
     lignes.append("END:VCALENDAR")
     return Response("\r\n".join(lignes) + "\r\n", mimetype="text/calendar; charset=utf-8",
                     headers={"Content-Disposition": "inline; filename=%s.ics" % m.slug})
+
+
+@app.route("/sante")
+def sante():
+    """Pour l'hebergeur : le site est-il pret a repondre ? (ne touche ni a la base ni a la session)"""
+    return Response("ok", mimetype="text/plain")
 
 
 @app.route("/taches/echeances")
@@ -4621,10 +4644,7 @@ def hote_photo_supprimer(maison_id, photo_id):
     m = annonce_de_l_hote(maison_id)
     p = db.session.get(Photo, photo_id)
     if p and p.maison_id == m.id:
-        try:
-            os.remove(os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier))
-        except OSError:
-            pass
+        persistance.effacer(os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier))
         db.session.delete(p)
         db.session.commit()
         for i, autre in enumerate(sorted(m.photos, key=lambda x: x.ordre)):
@@ -4673,10 +4693,7 @@ def hote_supprimer(maison_id):
     m = annonce_de_l_hote(maison_id)
     if m.statut in ("brouillon", "refusee") and not m.reservations:
         for p in m.photos:
-            try:
-                os.remove(os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier))
-            except OSError:
-                pass
+            persistance.effacer(os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier))
         db.session.delete(m)
         db.session.commit()
     return redirect(url_for("hote_espace"))
@@ -5148,6 +5165,7 @@ def enregistrer_photo(m, fichier):
         return None
     nom = "%s-%s.%s" % (m.slug, uuid.uuid4().hex[:10], ext)
     fichier.save(os.path.join(app.config["DOSSIER_PHOTOS"], secure_filename(nom)))
+    persistance.garder(os.path.join(app.config["DOSSIER_PHOTOS"], secure_filename(nom)))
     p = Photo(maison=m, fichier=nom, ordre=len(m.photos))
     db.session.add(p)
     return p
@@ -5159,10 +5177,7 @@ def supprimer_video(m):
         if m.video_fichier.startswith("videos/"):
             stockage.supprimer(m.video_fichier)
         else:
-            try:
-                os.remove(os.path.join(app.config["DOSSIER_PHOTOS"], m.video_fichier))
-            except OSError:
-                pass
+            persistance.effacer(os.path.join(app.config["DOSSIER_PHOTOS"], m.video_fichier))
     m.video_fichier = ""
     m.video_url = ""
 
@@ -5216,9 +5231,7 @@ def admin_photo_supprimer(maison_id, photo_id):
     m = maison_visible_ou_404(maison_id)
     p = db.session.get(Photo, photo_id)
     if p and p.maison_id == m.id:
-        chemin = os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier)
-        if os.path.exists(chemin):
-            os.remove(chemin)
+        persistance.effacer(os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier))
         db.session.delete(p)
         db.session.commit()
     return redirect(url_for("admin_maison_form", maison_id=m.id))
@@ -5255,9 +5268,7 @@ def admin_photos_ordre(maison_id):
 def admin_maison_supprimer(maison_id):
     m = maison_visible_ou_404(maison_id)
     for p in m.photos:
-        chemin = os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier)
-        if os.path.exists(chemin):
-            os.remove(chemin)
+        persistance.effacer(os.path.join(app.config["DOSSIER_PHOTOS"], p.fichier))
     supprimer_video(m)
     db.session.delete(m)
     db.session.commit()
@@ -5392,6 +5403,7 @@ def admin_preuve(reservation_id):
     maison_visible_ou_404(r.maison_id)
     if not r.preuve:
         abort(404)
+    persistance.rapatrier(os.path.join(app.config["DOSSIER_PREUVES"], r.preuve))
     return send_from_directory(app.config["DOSSIER_PREUVES"], r.preuve)
 
 
@@ -5700,6 +5712,7 @@ def admin_destinations():
                     os.makedirs(dossier, exist_ok=True)
                     nom = "%s-%s-%s%s" % (d.cle, champ, uuid.uuid4().hex[:6], ext)
                     fichier.save(os.path.join(dossier, nom))
+                    persistance.garder(os.path.join(dossier, nom))
                     setattr(d, champ, nom)
             elif f.get(champ + "_chemin") is not None:
                 setattr(d, champ, (f.get(champ + "_chemin") or "").strip()[:200])

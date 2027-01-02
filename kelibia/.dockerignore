@@ -1,0 +1,16 @@
+# Ce qui ne doit pas entrer dans l'image du site
+**/__pycache__
+*.pyc
+*.db
+*.db-*
+.env
+.cle_secrete
+.stockage.json
+preuves
+static/img/maisons/*
+!static/img/maisons/.gitkeep
+cloudflare/*
+!cloudflare/requirements.txt
+!cloudflare/roues
+*.bat
+Procfile

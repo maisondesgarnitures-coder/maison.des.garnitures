@@ -7,3 +7,4 @@ static/img/maisons/*
 !static/img/maisons/.gitkeep
 preuves/
 .stockage.json
+cloudflare/roues/
