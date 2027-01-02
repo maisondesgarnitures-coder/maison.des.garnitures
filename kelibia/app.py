@@ -437,6 +437,9 @@ class Maison(db.Model):
     # et s'il a ses propres compteurs d'electricite (STEG) et d'eau (SONEDE). None : pas encore indique.
     entree_independante = db.Column(db.Boolean, nullable=True)
     steg_independant = db.Column(db.Boolean, nullable=True)
+    # Location au mois : ce que le proprietaire demande a l'entree, en mois de loyer (vide : pas indique)
+    mois_avance = db.Column(db.Integer, nullable=True)
+    mois_caution = db.Column(db.Integer, nullable=True)
     sonede_independant = db.Column(db.Boolean, nullable=True)
     # Colocation (mode "coloc") : des chambres louees separement dans le meme logement, loyer mensuel par chambre
     coloc_places = db.Column(db.Integer, default=1)          # nombre de chambres / places proposees
@@ -673,6 +676,17 @@ class Maison(db.Model):
             return True
         # Louee ailleurs : le proprietaire a bloque lui-meme une longue periode qui court en ce moment
         return any(i.debut <= date.today() < i.fin and (i.fin - i.debut).days >= 150 for i in self.indisponibilites)
+
+    @property
+    def entree_annee(self):
+        """Location a l'annee : ce que le locataire doit prevoir a l'entree. L'avance et la caution se remettent au
+        proprietaire, les frais de service se reglent au site. None tant que le proprietaire n'a rien indique."""
+        if not self.annuelle or self.mois_avance is None:
+            return None
+        loyer = self.prix_mois or self.prix_base or 0
+        avance, caution, frais = (self.mois_avance or 0) * loyer, (self.mois_caution or 0) * loyer, self.frais_annuels
+        return dict(mois_avance=self.mois_avance or 0, avance=avance, mois_caution=self.mois_caution or 0, caution=caution,
+                    frais=frais, proprietaire=avance + caution, total=avance + caution + frais)
 
     def devis_annuel(self, arrivee):
         """Location a l'annee : le « devis » tient dans les frais, regles une fois ; le loyer se regle au proprietaire."""
@@ -1447,6 +1461,10 @@ def alerter_equipe(r, evenement, auto="", manuel="", ecrire=(), motif=""):
                       "🔑 Propriétaire : %s%s" % (hote["nom"] or "—", ", tél. " + hote["lisible"] if hote["lisible"] else ""),
                       "💰 À régler par le client : %d DT%s" % (r.a_payer, " (frais de service ; loyer %d DT / mois, payé au propriétaire)" % loyer_mensuel(r)
                                                                  if r.maison.annuelle else "")]
+            if r.maison.entree_annee:
+                e = r.maison.entree_annee
+                lignes.append("🗝 À l'entrée, au propriétaire : %d mois d'avance%s = %d DT" % (
+                    e["mois_avance"], " + %d mois de caution" % e["mois_caution"] if e["mois_caution"] else "", e["proprietaire"]))
             autres = []
             if a_la_main:   # les messages prets a envoyer, d'un appui
                 if "proprietaire" in ecrire and hote["chiffres"]:
@@ -1507,6 +1525,8 @@ def message_client(r, p=None, motif=""):
                                                       else heure_tunis(r.limite_paiement()).replace(" à ", " – "))]
         if annee:
             lignes.insert(2, loyer)
+            if phrase_entree(r.maison, lg):
+                lignes.insert(3, phrase_entree(r.maison, lg))
         if p.rib:
             lignes.append(choisir("Virement bancaire (RIB) : %s", "تحويل بنكي (RIB): %s", "Bank transfer (RIB): %s") % p.rib)
         if p.d17:
@@ -2280,7 +2300,7 @@ def migrer():
     manquantes = {
         "utilisateur": {"telephone": "VARCHAR(30) DEFAULT ''", "facebook_id": "VARCHAR(40) DEFAULT ''", "google_id": "VARCHAR(40) DEFAULT ''",
                         "reinit_demandee_le": "TIMESTAMP"},
-        "maison": {"etage": "INTEGER", "entree_independante": "BOOLEAN", "steg_independant": "BOOLEAN", "sonede_independant": "BOOLEAN", "type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
+        "maison": {"etage": "INTEGER", "entree_independante": "BOOLEAN", "steg_independant": "BOOLEAN", "mois_avance": "INTEGER", "mois_caution": "INTEGER", "sonede_independant": "BOOLEAN", "type_logement": "VARCHAR(20) DEFAULT 'maison'", "statut": "VARCHAR(20) DEFAULT 'publiee'",
                    "note_admin": "TEXT DEFAULT ''", "ical_jeton": "VARCHAR(40) DEFAULT ''", "destination_id": "INTEGER",
                    "lits_json": "TEXT DEFAULT '[]'", "regles_json": "TEXT DEFAULT '{}'", "details_json": "TEXT DEFAULT '{}'",
                    "dispo_debut": "DATE", "dispo_fin": "DATE", "saison_debut": "VARCHAR(5) DEFAULT ''", "saison_fin": "VARCHAR(5) DEFAULT ''",
@@ -3200,21 +3220,23 @@ def message_hote_annee(r, lg="fr"):
     """Location a l'annee : ni nuits ni part a verser. Le loyer se regle directement au proprietaire, qui ne doit rien au site."""
     i = ["fr", "ar", "en"].index(lg if lg in ("fr", "ar", "en") else "fr")
     titre, entree, loyer = r.maison.titre_l(lg), jour_court(r.arrivee), loyer_mensuel(r)
+    demande = phrase_entree(r.maison, lg, "proprietaire")
+    demande = "\n" + demande if demande else ""
     if contact_client_visible(r):
         return ("Paiement reçu : location confirmée pour %s\nEntrée souhaitée le %s, %d personne(s).\nClient : %s\nTéléphone : %s\nCarte d'identité : %s\nLoyer : %d DT / mois, réglé directement à vous.\n\nAppelez le client pour la visite et le contrat, et vérifiez sa pièce d'identité à la signature.",
                 "تم الدفع: تأكّد كراء %s\nتاريخ الدخول المطلوب %s، %d شخص.\nالحريف: %s\nالهاتف: %s\nبطاقة التعريف: %s\nالكراء: %d د.ت في الشهر، يُدفع لكم مباشرة.\n\nاتصلوا بالحريف للمعاينة والعقد، وتثبّتوا من بطاقة تعريفه عند الإمضاء.",
                 "Payment received: rental confirmed for %s\nMove-in wanted on %s, %d person(s).\nTenant: %s\nPhone: %s\nID card: %s\nRent: %d TND / month, paid directly to you.\n\nCall the tenant for the visit and the contract, and check their ID when signing.")[i] % (
-                    titre, entree, r.voyageurs, r.nom, r.telephone, r.piece_identite or "—", loyer)
+                    titre, entree, r.voyageurs, r.nom, r.telephone, r.piece_identite or "—", loyer) + demande
     if r.statut != "en_attente":
         return ("Demande acceptée pour %s\nLocation à l'année, entrée souhaitée le %s, %d personne(s). Loyer : %d DT / mois, réglé directement à vous.\n\nLe client règle d'abord les frais de service au site. Vous recevrez ensuite son nom et son téléphone pour la visite et le contrat.",
                 "تم قبول الطلب لـ %s\nكراء سنوي، تاريخ الدخول المطلوب %s، %d شخص. الكراء: %d د.ت في الشهر، يُدفع لكم مباشرة.\n\nيدفع الحريف أولاً معلوم الخدمة للموقع، ثم يصلكم اسمه وهاتفه للمعاينة والعقد.",
                 "Request accepted for %s\nYearly rental, move-in wanted on %s, %d person(s). Rent: %d TND / month, paid directly to you.\n\nThe tenant first pays the service fee to the site. You then receive their name and phone for the visit and the contract.")[i] % (
-                    titre, entree, r.voyageurs, loyer)
+                    titre, entree, r.voyageurs, loyer) + demande
     liens = liens_decision(r)
-    return ("Nouvelle demande pour %s\nLocation à l'année, entrée souhaitée le %s, %d personne(s).\nLoyer : %d DT / mois, réglé directement à vous. Vous ne payez rien au site.\n\nAccepter : %s\n\nRefuser (maison déjà louée) : %s\n\nSans réponse de votre part, le client attend. Merci de répondre dans la journée.",
-            "طلب جديد لـ %s\nكراء سنوي، تاريخ الدخول المطلوب %s، %d شخص.\nالكراء: %d د.ت في الشهر، يُدفع لكم مباشرة. لا تدفعون شيئاً للموقع.\n\nقبول: %s\n\nرفض (البيت مكرى): %s\n\nبدون ردكم يبقى الحريف في الانتظار. الرجاء الرد خلال اليوم.",
-            "New request for %s\nYearly rental, move-in wanted on %s, %d person(s).\nRent: %d TND / month, paid directly to you. You pay nothing to the site.\n\nAccept: %s\n\nDecline (already rented): %s\n\nWithout your answer the tenant keeps waiting. Please reply within the day.")[i] % (
-                titre, entree, r.voyageurs, loyer, liens["accepter"], liens["refuser"])
+    return ("Nouvelle demande pour %s\nLocation à l'année, entrée souhaitée le %s, %d personne(s).\nLoyer : %d DT / mois, réglé directement à vous. Vous ne payez rien au site.%s\n\nAccepter : %s\n\nRefuser (maison déjà louée) : %s\n\nSans réponse de votre part, le client attend. Merci de répondre dans la journée.",
+            "طلب جديد لـ %s\nكراء سنوي، تاريخ الدخول المطلوب %s، %d شخص.\nالكراء: %d د.ت في الشهر، يُدفع لكم مباشرة. لا تدفعون شيئاً للموقع.%s\n\nقبول: %s\n\nرفض (البيت مكرى): %s\n\nبدون ردكم يبقى الحريف في الانتظار. الرجاء الرد خلال اليوم.",
+            "New request for %s\nYearly rental, move-in wanted on %s, %d person(s).\nRent: %d TND / month, paid directly to you. You pay nothing to the site.%s\n\nAccept: %s\n\nDecline (already rented): %s\n\nWithout your answer the tenant keeps waiting. Please reply within the day.")[i] % (
+                titre, entree, r.voyageurs, loyer, demande, liens["accepter"], liens["refuser"])
 
 
 def demandes_concurrentes(r):
@@ -3857,6 +3879,30 @@ def quartier_le_plus_proche(zone, lat, lng, max_km=4.0):
 INDEPENDANCES = ("entree_independante", "steg_independant", "sonede_independant")
 
 
+def lire_mois(valeur, maximum=12):
+    """Nombre de mois d'avance ou de caution : vide = pas indique."""
+    if not str(valeur or "").strip():
+        return None
+    return max(0, min(maximum, entier(valeur, 0)))
+
+
+def phrase_entree(m, lg="fr", pour="client"):
+    """Ce que le proprietaire demande a l'entree, dit en une phrase pour les messages. Vide s'il n'a rien indique."""
+    e = m.entree_annee
+    if not e:
+        return ""
+    i = ["fr", "ar", "en"].index(lg if lg in ("fr", "ar", "en") else "fr")
+    avance = ("%d mois d'avance (%d DT)", "تسبقة %d شهر (%d د.ت)", "%d month(s) in advance (%d TND)")[i] % (e["mois_avance"], e["avance"])
+    caution = (" et %d mois de caution (%d DT)", " وضمان %d شهر (%d د.ت)", " and a %d-month deposit (%d TND)")[i] % (e["mois_caution"], e["caution"]) if e["mois_caution"] else ""
+    if pour == "proprietaire":
+        return ("À l'entrée, vous demandez %s%s : le locataire vous les remet directement, à la signature.",
+                "عند الدخول تطلبون %s%s: يسلّمها لكم الحريف مباشرة عند الإمضاء.",
+                "At move-in you ask for %s%s: the tenant hands them to you directly when signing.")[i] % (avance, caution)
+    return ("À l'entrée, le propriétaire demande %s%s, à lui remettre à la signature du contrat. Total à prévoir, frais de service compris : %d DT.",
+            "عند الدخول يطلب المالك %s%s، تُسلَّم له عند إمضاء العقد. المجموع مع معلوم الخدمة: %d د.ت.",
+            "At move-in the owner asks for %s%s, handed to them when signing the contract. Total to plan, service fee included: %d TND.")[i] % (avance, caution, e["total"])
+
+
 def lire_oui_non(valeur):
     """« 1 » : oui, « 0 » : non, autre chose : pas indique."""
     return True if valeur == "1" else (False if valeur == "0" else None)
@@ -4381,6 +4427,8 @@ def hote_etape(maison_id, etape):
             # Location a l'annee : le loyer mensuel suffit ; il sert aussi de prix de reference pour le tri et le budget
             m.prix_mois = max(0, min(1000000, entier(f.get("prix_mois"), 0)))
             m.prix_base = m.prix_haute = m.prix_mois
+            m.mois_avance = lire_mois(f.get("mois_avance"))
+            m.mois_caution = lire_mois(f.get("mois_caution"), 6) or 0
             m.sejour_min = 1
             m.reservation_instantanee = False
             m.proprietaire_whatsapp = (f.get("proprietaire_whatsapp") or "").strip()[:30]
@@ -4916,6 +4964,9 @@ def admin_maison_form(maison_id=None):
         for champ in INDEPENDANCES:
             if champ in f:
                 setattr(m, champ, lire_oui_non(f.get(champ)))
+        if "mois_avance" in f:
+            m.mois_avance = lire_mois(f.get("mois_avance"))
+            m.mois_caution = lire_mois(f.get("mois_caution"), 6)
         m.coloc_places = max(1, min(20, entier(f.get("coloc_places"), m.coloc_places or 1)))
         m.coloc_profil = f.get("coloc_profil") if f.get("coloc_profil") in PROFILS_COLOC else (m.coloc_profil or "mixte")
         m.coloc_charges = f.get("coloc_charges") != "0"

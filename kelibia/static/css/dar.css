@@ -404,7 +404,7 @@ html.moment-nuit .leg-haute::before { background: #5a4a22; }
 .encart-form .champ:nth-child(3), .encart-form .devis, .encart-form .erreur, .encart-form .bouton, .encart-form .encart-note { grid-column: 1 / -1; }
 .devis { display: grid; gap: 6px; padding: 12px 0 4px; border-top: 1px dashed var(--fil); }
 .devis p { margin: 0; display: flex; justify-content: space-between; gap: 10px; font-size: 14px; color: var(--encre-2); }
-.devis p b { color: var(--encre); font-family: var(--serif); font-size: 17px; }
+.devis p b { color: var(--encre); font-family: var(--serif); font-size: 17px; white-space: nowrap; }
 .devis-acompte b { color: var(--terre) !important; }
 .devis-remise b { color: var(--olive) !important; }
 .encart-note { color: var(--encre-3); font-size: 12px; text-align: center; }

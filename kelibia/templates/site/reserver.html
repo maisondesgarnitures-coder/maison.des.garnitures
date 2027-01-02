@@ -83,8 +83,12 @@
       {% if devis and m.annuelle %}
       <p><span>{{ t('date_entree') }}</span><b>{{ date_l(arrivee, true) }}</b></p>
       <p><span>{{ t('loyer_chambre') if m.colocation else t('loyer_au_proprietaire') }}</span><b>{{ prix(devis.loyer) }} {{ t('tnd') }}</b></p>
-      <p class="devis-total"><span>{{ t('frais_service') }}</span><b>{{ prix(devis.frais) }} {{ t('tnd') }}</b></p>
+      {% with e = m.entree_annee %}{% include 'site/_entree_annee.html' %}
+      <p{% if not e %} class="devis-total"{% endif %}><span>{{ t('frais_service') }}</span><b>{{ prix(devis.frais) }} {{ t('tnd') }}</b></p>
+      {% if e %}<p class="devis-total"><span>{{ t('total_entree') }}</span><b>{{ prix(e.total) }} {{ t('tnd') }}</b></p>{% endif %}
       <p class="devis-acompte"><span>{{ t('a_payer_apres') }}</span><b>{{ prix(devis.frais) }} {{ t('tnd') }}</b></p>
+      {% if e %}<p class="aide">{{ t('total_entree_d') }}</p>{% endif %}
+      {% endwith %}
       {% elif devis %}
       <p><span>{{ t('prix_fois_nuits') | format(prix(devis.moyenne), devis.nuits) }}</span><b>{{ prix(devis.total + (devis.remise_mois or 0)) }} {{ t('tnd') }}</b></p>
       {% if devis.remise_mois %}<p class="devis-remise"><span>{{ 'Tarif au mois appliqué' if langue == 'fr' else ('Monthly rate applied' if langue == 'en' else 'طُبّق السعر الشهري') }}</span><b>− {{ prix(devis.remise_mois) }} {{ t('tnd') }}</b></p>{% endif %}

@@ -1,0 +1,5 @@
+{# Location au mois : ce que le proprietaire demande a l'entree, et le total a prevoir. Attend « e » (maison.entree_annee). #}
+{% if e %}
+<p><span>{{ t('avance_ligne') | format(e.mois_avance) }}</span><b>{{ prix(e.avance) }} {{ t('tnd') }}</b></p>
+{% if e.mois_caution %}<p><span>{{ t('caution_ligne') | format(e.mois_caution) }}</span><b>{{ prix(e.caution) }} {{ t('tnd') }}</b></p>{% endif %}
+{% endif %}

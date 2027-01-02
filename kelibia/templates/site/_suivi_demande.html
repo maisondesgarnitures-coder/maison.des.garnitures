@@ -9,6 +9,7 @@
       {% if r.maison.annuelle %}
       <p>{{ t('mode_annee') }} · {{ t('date_entree') }} : {{ date_l(r.arrivee, true) }}</p>
       <p>{{ t('frais_service') }} : <b>{{ prix(r.a_payer) }} {{ t('tnd') }}</b> · {{ t('loyer_au_proprietaire') }} : <b>{{ prix(r.maison.prix_mois or r.maison.prix_base) }} {{ t('tnd') }}</b></p>
+      {% with e = r.maison.entree_annee %}{% if e %}<p>{{ t('avance_ligne') | format(e.mois_avance) }} : <b>{{ prix(e.avance) }} {{ t('tnd') }}</b>{% if e.mois_caution %} · {{ t('caution_ligne') | format(e.mois_caution) }} : <b>{{ prix(e.caution) }} {{ t('tnd') }}</b>{% endif %} · {{ t('total_entree') }} : <b>{{ prix(e.total) }} {{ t('tnd') }}</b></p>{% endif %}{% endwith %}
       {% else %}
       <p>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }} · {{ r.nuits }} {{ t('nuits') }} · {{ r.voyageurs }} {{ t('voyageur_s') }}</p>
       <p>{{ t('total_court') }} : <b>{{ prix(r.total) }} {{ t('tnd') }}</b> · {{ t('a_payer_apres') }} : <b>{{ prix(r.a_payer) }} {{ t('tnd') }}</b>{% if r.solde_arrivee %} · {{ t('solde') }} : <b>{{ prix(r.solde_arrivee) }} {{ t('tnd') }}</b>{% endif %}</p>

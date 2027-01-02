@@ -18,7 +18,7 @@
     <div class="assistant-progres" aria-hidden="true"><i style="width: {{ (100 * (index + 1) / total) | round }}%"></i></div>
     <p class="assistant-compte">{{ t('hote_etape') }} {{ index + 1 }} {{ t('hote_sur') }} {{ total }}</p>
     <h1 class="assistant-titre">{{ t('hote_s_' + etape) }}</h1>
-    <p class="page-sous">{{ t('hote_s_' + etape + '_d') }}</p>
+    <p class="page-sous">{{ t('hote_s_prix_annee_d') if etape == 'prix' and m.annuelle else t('hote_s_' + etape + '_d') }}</p>
 
     {# ---------------------------------------------------------- 1. type #}
     {% if etape == 'type' %}
@@ -258,6 +258,11 @@
       <label class="champ"><span>{{ t('whatsapp_num') }}</span>{% with nom='proprietaire_whatsapp', valeur=m.proprietaire_whatsapp, requis=False %}{% include 'site/_champ_tel.html' %}{% endwith %}</label>
     </div>
     <p class="aide">{{ t('hote_loyer_d') | format(parametres.frais_annee_pct) }}</p>
+    <div class="formulaire">
+      <label class="champ"><span>{{ t('hote_avance_q') }} *</span><select name="mois_avance" required>{% for n in range(1, 13) %}<option value="{{ n }}" {% if (m.mois_avance or 1) == n %}selected{% endif %}>{{ t('n_mois') | format(n) }}</option>{% endfor %}</select></label>
+      <label class="champ"><span>{{ t('hote_caution_q') }}</span><select name="mois_caution"><option value="0">{{ t('hote_caution_0') }}</option>{% for n in range(1, 7) %}<option value="{{ n }}" {% if m.mois_caution == n %}selected{% endif %}>{{ t('n_mois') | format(n) }}</option>{% endfor %}</select></label>
+    </div>
+    <p class="aide">{{ t('hote_avance_aide') }}</p>
     <h2 class="sous-titre">{{ t('langues_parlees') }}</h2>
     <div class="choix-grille choix-grille-serree">
       {% for code, nom in LANGUES_HOTE.items() %}<label class="choix choix-ligne"><input type="checkbox" name="langues" value="{{ code }}" {% if code in m.liste_langues %}checked{% endif %}><b>{{ nom }}</b></label>{% endfor %}

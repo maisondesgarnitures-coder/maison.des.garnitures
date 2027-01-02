@@ -184,6 +184,8 @@
           <li>{{ t('coloc_profil') }} <b>{{ t('profil_' + (m.coloc_profil or 'mixte')) }}</b></li>
           <li>{{ t('loyer_mensuel') }} <b>{{ t('charges_incluses') if m.coloc_charges else t('charges_non_incluses') }}</b></li>
           {% if m.dispo_debut and m.dispo_debut > aujourd_hui %}<li>{{ t('hote_dispo_annee') }} <b>{{ date_l(m.dispo_debut, true) }}</b></li>{% endif %}
+          {% if m.entree_annee %}<li>{{ t('avance_court') }} <b>{{ t('n_mois') | format(m.entree_annee.mois_avance) }}</b></li>
+          <li>{{ t('caution_court') }} <b>{{ t('n_mois') | format(m.entree_annee.mois_caution) if m.entree_annee.mois_caution else t('hote_caution_0') }}</b></li>{% endif %}
           <li>{{ t('frais_service') }} <b>{{ parametres.frais_annee_pct }} % {{ t('loyer_mensuel') | lower }}</b></li>
           {% elif m.annuelle %}
           <li>{{ t('mode_annee') }} <b>{{ t('meuble') if m.meuble else t('non_meuble') }}</b></li>
@@ -191,6 +193,8 @@
           {% if m.steg_independant is not none %}<li>{{ t('indep_steg') }} <b>{{ t('indep_compteur_v_oui') if m.steg_independant else t('indep_compteur_v_non') }}</b></li>{% endif %}
           {% if m.sonede_independant is not none %}<li>{{ t('indep_sonede') }} <b>{{ t('indep_compteur_v_oui') if m.sonede_independant else t('indep_compteur_v_non') }}</b></li>{% endif %}
           {% if m.dispo_debut and m.dispo_debut > aujourd_hui %}<li>{{ t('hote_dispo_annee') }} <b>{{ date_l(m.dispo_debut, true) }}</b></li>{% endif %}
+          {% if m.entree_annee %}<li>{{ t('avance_court') }} <b>{{ t('n_mois') | format(m.entree_annee.mois_avance) }}</b></li>
+          <li>{{ t('caution_court') }} <b>{{ t('n_mois') | format(m.entree_annee.mois_caution) if m.entree_annee.mois_caution else t('hote_caution_0') }}</b></li>{% endif %}
           <li>{{ t('frais_service') }} <b>{{ parametres.frais_annee_pct }} % {{ t('loyer_mensuel') | lower }}</b></li>
           {% else %}
           <li>{{ t('arrivee_a_partir') }} <b>{{ m.heure_arrivee }}</b></li>
@@ -223,9 +227,12 @@
           <button class="bouton bouton-plein bouton-large" type="submit">{{ t('demander_place') if m.colocation else t('demander_louer') }}</button>
           <div class="devis">
             <p><span>{{ t('loyer_chambre') if m.colocation else t('loyer_au_proprietaire') }}</span><b>{{ prix(m.prix_mois or m.prix_base) }} {{ t('tnd') }}</b></p>
-            <p class="devis-total"><span>{{ t('frais_service') }}</span><b>{{ prix(m.frais_annuels) }} {{ t('tnd') }}</b></p>
+            {% with e = m.entree_annee %}{% include 'site/_entree_annee.html' %}
+            <p{% if not e %} class="devis-total"{% endif %}><span>{{ t('frais_service') }}</span><b>{{ prix(m.frais_annuels) }} {{ t('tnd') }}</b></p>
+            {% if e %}<p class="devis-total"><span>{{ t('total_entree') }}</span><b>{{ prix(e.total) }} {{ t('tnd') }}</b></p>{% endif %}
+            {% endwith %}
           </div>
-          <p class="encart-annulation"><span>{{ t('frais_service_d') | format(parametres.frais_annee_pct) }}</span></p>
+          <p class="encart-annulation"><span>{{ t('total_entree_d') if m.entree_annee else t('frais_service_d') | format(parametres.frais_annee_pct) }}</span></p>
         </form>
         {% endif %}
         {% else %}

@@ -32,6 +32,7 @@
       {% else %}<p>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }} · {{ r.nuits }} {{ t('nuits') }} · {{ r.voyageurs }} {{ t('voyageur_s') }}</p>{% endif %}
       <p>{% if voit_contact_client(r) %}{{ r.nom }} · {{ r.telephone }}{% else %}{{ prenom_client(r) }} · <small>{{ t('contact_apres_paiement') }}</small>{% endif %}{% if r.message %}<br><em>« {{ r.message if voit_contact_client(r) else masquer_contacts(r.message) }} »</em>{% endif %}</p>
       {% if r.maison.annuelle %}<p><b>{{ t('hote_annee_loyer') | format(prix(r.maison.prix_mois or r.maison.prix_base)) }}</b></p>
+      {% with e = r.maison.entree_annee %}{% if e %}<p>{{ t('hote_entree_vous') }} : {{ t('hote_entree_avance') | format(e.mois_avance) }}{% if e.mois_caution %} + {{ t('hote_entree_caution') | format(e.mois_caution) }}{% endif %} = <b>{{ prix(e.proprietaire) }} {{ t('tnd') }}</b></p>{% endif %}{% endwith %}
       {% else %}<p>{{ t('hote_votre_part') }} : <b>{{ prix(r.part_proprietaire) }} {{ t('tnd') }}</b> · {{ t('hote_paye_client') }} : {{ prix(r.total) }} {{ t('tnd') }}</p>{% endif %}
     </div>
   </div>
