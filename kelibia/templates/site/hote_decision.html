@@ -2,12 +2,17 @@
 {% block titre %}{{ t('hote_decision_titre') }} · {{ r.numero }}{% endblock %}
 {% block contenu %}
 <section class="confirmation">
-  {% if fait %}
+  {% if tardive %}
+    <span class="confirmation-coche">✓</span>
+    <h1 class="page-titre">{{ t('hote_decision_tardive_ok') }}</h1>
+    <p class="page-sous">{{ t('hote_decision_tardive_ok_texte') }}</p>
+  {% elif fait %}
     <span class="confirmation-coche {% if r.statut == 'refusee' %}coche-rouge{% endif %}">{{ '✓' if r.statut == 'confirmee' else '×' }}</span>
     <h1 class="page-titre">{{ t('hote_decision_acceptee') if r.statut == 'confirmee' else t('hote_decision_refusee') }}</h1>
     <p class="page-sous">{{ t('hote_decision_acceptee_texte') if r.statut == 'confirmee' else t('hote_decision_refusee_texte') }}</p>
-    {% if blocage %}<p class="suivi-fin decision-ok">✓ {{ t('hote_decision_bloque_ok') | format(date_l(blocage.debut, true), date_l(blocage.fin, true)) }}</p>{% endif %}
-    {% if blocage_erreur %}<p class="suivi-fin suivi-fin-rouge">{{ t('hote_decision_bloquer_erreur') }}</p>{% endif %}
+  {% elif r.statut == 'expiree' %}
+    <h1 class="page-titre">{{ t('hote_decision_tardive_titre') }}</h1>
+    <p class="page-sous">{{ t('hote_decision_tardive_texte') }}</p>
   {% elif r.statut != 'en_attente' %}
     <h1 class="page-titre">{{ t('hote_decision_deja') }}</h1>
     <p class="page-sous">{{ r.numero }} · <span class="statut statut-{{ r.statut }}">{{ t('statut_' + r.statut) }}</span></p>
@@ -15,15 +20,19 @@
     <h1 class="page-titre">{{ t('hote_decision_accepter') if decision == 'accepter' else t('hote_decision_refuser') }}</h1>
     <p class="page-sous">{{ t('hote_decision_intro') }}</p>
   {% endif %}
+  {% if blocage %}<p class="suivi-fin decision-ok">✓ {{ t('hote_decision_bloque_ok') | format(date_l(blocage.debut, true), date_l(blocage.fin, true)) }}</p>{% endif %}
+  {% if blocage_erreur %}<p class="suivi-fin suivi-fin-rouge">{{ t('hote_decision_bloquer_erreur') }}</p>{% endif %}
 
   <div class="recap-ligne">
     <img src="{{ r.maison.image_url() }}" alt="" width="800" height="560">
     <div>
       <small><span class="numero">{{ r.numero }}</span></small>
       <b>{{ r.maison.titre_l(langue) }}</b>
-      <p>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }} · {{ r.nuits }} {{ t('nuits') }} · {{ r.voyageurs }} {{ t('voyageur_s') }}</p>
+      {% if r.maison.annuelle %}<p>{{ t('mode_annee') }} · {{ t('date_entree') }} : {{ date_l(r.arrivee, true) }} · {{ r.voyageurs }} {{ t('voyageur_s') }}</p>
+      {% else %}<p>{{ date_l(r.arrivee, true) }} → {{ date_l(r.depart, true) }} · {{ r.nuits }} {{ t('nuits') }} · {{ r.voyageurs }} {{ t('voyageur_s') }}</p>{% endif %}
       <p>{% if voit_contact_client(r) %}{{ r.nom }} · {{ r.telephone }}{% else %}{{ prenom_client(r) }} · <small>{{ t('contact_apres_paiement') }}</small>{% endif %}{% if r.message %}<br><em>« {{ r.message if voit_contact_client(r) else masquer_contacts(r.message) }} »</em>{% endif %}</p>
-      <p>{{ t('hote_votre_part') }} : <b>{{ prix(r.part_proprietaire) }} {{ t('tnd') }}</b> · {{ t('hote_paye_client') }} : {{ prix(r.total) }} {{ t('tnd') }}</p>
+      {% if r.maison.annuelle %}<p><b>{{ t('hote_annee_loyer') | format(prix(r.maison.prix_mois or r.maison.prix_base)) }}</b></p>
+      {% else %}<p>{{ t('hote_votre_part') }} : <b>{{ prix(r.part_proprietaire) }} {{ t('tnd') }}</b> · {{ t('hote_paye_client') }} : {{ prix(r.total) }} {{ t('tnd') }}</p>{% endif %}
     </div>
   </div>
 
@@ -45,6 +54,18 @@
         <small>{{ t('hote_decision_bloquer_aide') }}</small>
       </fieldset>
       <button class="bouton bouton-plein bouton-large bouton-rouge" type="submit">× {{ t('hote_decision_refuser') }}</button>
+      <a class="lien-discret" href="{{ url_for('hote_decision', numero=r.numero, jeton=request.view_args.jeton, decision='accepter') }}">{{ t('hote_decision_plutot_accepter') }}</a>
+      {% endif %}
+    </form>
+  {% endif %}
+  {% if r.statut == 'expiree' and not tardive and not blocage %}
+    <form method="post" class="actions">
+      <input type="hidden" name="csrf" value="{{ csrf }}"><input type="hidden" name="action" value="tardive">
+      {% if decision == 'accepter' %}
+      <button class="bouton bouton-plein bouton-large" type="submit">✓ {{ t('hote_decision_tardive_accepter') }}</button>
+      <a class="lien-discret" href="{{ url_for('hote_decision', numero=r.numero, jeton=request.view_args.jeton, decision='refuser') }}">{{ t('hote_decision_plutot_refuser') }}</a>
+      {% else %}
+      <button class="bouton bouton-plein bouton-large bouton-rouge" type="submit">× {{ t('hote_decision_tardive_refuser') }}</button>
       <a class="lien-discret" href="{{ url_for('hote_decision', numero=r.numero, jeton=request.view_args.jeton, decision='accepter') }}">{{ t('hote_decision_plutot_accepter') }}</a>
       {% endif %}
     </form>

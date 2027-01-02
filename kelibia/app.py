@@ -669,7 +669,10 @@ class Maison(db.Model):
         """Location a l'annee : un locataire a-t-il deja reserve la maison ? En colocation : toutes les chambres sont-elles prises ?"""
         if self.colocation:
             return self.places_prises >= (self.coloc_places or 1)
-        return any(r.statut in STATUTS_BLOQUANTS and not r.paiement_echu and r.depart > date.today() for r in self.reservations)
+        if any(r.statut in STATUTS_BLOQUANTS and not r.paiement_echu and r.depart > date.today() for r in self.reservations):
+            return True
+        # Louee ailleurs : le proprietaire a bloque lui-meme une longue periode qui court en ce moment
+        return any(i.debut <= date.today() < i.fin and (i.fin - i.debut).days >= 150 for i in self.indisponibilites)
 
     def devis_annuel(self, arrivee):
         """Location a l'annee : le « devis » tient dans les frais, regles une fois ; le loyer se regle au proprietaire."""
@@ -1439,10 +1442,11 @@ def alerter_equipe(r, evenement, auto="", manuel="", ecrire=(), motif=""):
             lignes = ["🔔 %s%s" % (evenement, " : " + auto if auto and not a_la_main else ""),
                       "👉 À vous : %s" % manuel if manuel and a_la_main else "",
                       "🧾 Demande %s" % r.numero, "🏠 %s" % r.maison.titre,
-                      "📅 Du %s au %s" % (jour_court(r.arrivee), jour_court(r.depart)),
+                      "📅 %s" % (periode_texte(r)[0].upper() + periode_texte(r)[1:]),
                       "👤 Client : %s, tél. %s" % (r.nom, r.telephone),
                       "🔑 Propriétaire : %s%s" % (hote["nom"] or "—", ", tél. " + hote["lisible"] if hote["lisible"] else ""),
-                      "💰 À régler par le client : %d DT" % r.a_payer]
+                      "💰 À régler par le client : %d DT%s" % (r.a_payer, " (frais de service ; loyer %d DT / mois, payé au propriétaire)" % loyer_mensuel(r)
+                                                                 if r.maison.annuelle else "")]
             autres = []
             if a_la_main:   # les messages prets a envoyer, d'un appui
                 if "proprietaire" in ecrire and hote["chiffres"]:
@@ -1471,13 +1475,29 @@ def alerter_equipe(r, evenement, auto="", manuel="", ecrire=(), motif=""):
         return False
 
 
+def periode_texte(r, lg="fr"):
+    """« du 12/07/2027 au 15/07/2027 », ou, a l'annee, la date d'entree souhaitee (il n'y a ni nuits ni date de fin)."""
+    i = ["fr", "ar", "en"].index(lg if lg in ("fr", "ar", "en") else "fr")
+    if r.maison.annuelle:
+        return ("location à l'année, entrée souhaitée le %s", "كراء سنوي، تاريخ الدخول المطلوب %s", "yearly rental, move-in wanted on %s")[i] % jour_court(r.arrivee)
+    return ("du %s au %s", "من %s إلى %s", "from %s to %s")[i] % (jour_court(r.arrivee), jour_court(r.depart))
+
+
+def loyer_mensuel(r):
+    return r.maison.prix_mois or r.maison.prix_base or 0
+
+
 def message_client(r, p=None, motif=""):
     """Le texte pret a envoyer au client sur WhatsApp, dans sa langue : ou en est sa demande, ce qu'il doit regler
     et avant quand, les moyens de paiement, son lien de suivi ; ou pourquoi elle n'aboutit pas."""
     p = p or getattr(g, "parametres", None) or Parametres.query.first()
     lg = r.langue if r.langue in LANGUES else "fr"
     choisir = lambda fr, ar, en: (fr, ar, en)[["fr", "ar", "en"].index(lg)]
-    sejour = choisir("« %s » du %s au %s", "« %s » من %s إلى %s", "“%s” from %s to %s") % (r.maison.titre_l(lg), jour_court(r.arrivee), jour_court(r.depart))
+    annee = r.maison.annuelle
+    sejour = ("« %s » (%s)" if annee else "« %s » %s") % (r.maison.titre_l(lg), periode_texte(r, lg))
+    loyer = choisir("Ce montant correspond aux frais de service. Le loyer (%d DT / mois) se règle directement au propriétaire.",
+                    "هذا المبلغ هو معلوم الخدمة. الكراء (%d د.ت في الشهر) يُدفع مباشرة للمالك.",
+                    "This amount is the service fee. The rent (%d TND / month) is paid directly to the owner.") % loyer_mensuel(r)
     suivi = racine_site() + url_for("suivi", numero=r.numero)
     bonjour = choisir("Bonjour %s, c'est %s.", "مرحباً %s، معك %s.", "Hello %s, this is %s.") % (r.nom, p.nom_site)
     if r.statut == "confirmee":
@@ -1485,6 +1505,8 @@ def message_client(r, p=None, motif=""):
                                            "Good news: your request %s for %s is accepted ✅") % (r.numero, sejour),
                   traduire("mail_payer_avant", lg) % (r.a_payer, heure_tunis(r.limite_paiement()) if lg == "fr"
                                                       else heure_tunis(r.limite_paiement()).replace(" à ", " – "))]
+        if annee:
+            lignes.insert(2, loyer)
         if p.rib:
             lignes.append(choisir("Virement bancaire (RIB) : %s", "تحويل بنكي (RIB): %s", "Bank transfer (RIB): %s") % p.rib)
         if p.d17:
@@ -1493,7 +1515,7 @@ def message_client(r, p=None, motif=""):
     elif r.statut in STATUTS_PAYES:
         lignes = [bonjour + " " + choisir("Votre réservation %s pour %s est confirmée 🎉", "تم تأكيد حجزك %s للبيت %s 🎉",
                                            "Your booking %s for %s is confirmed 🎉") % (r.numero, sejour),
-                  traduire("mail_recu", lg) % r.solde_arrivee, "%s %s" % (traduire("mail_suivi", lg), suivi)]
+                  loyer if annee else traduire("mail_recu", lg) % r.solde_arrivee, "%s %s" % (traduire("mail_suivi", lg), suivi)]
     elif r.statut in STATUTS_ANNULES:
         cle = "mail_" + (motif or r.statut)
         raison = traduire(cle, lg) if cle in TEXTES else choisir(
@@ -1512,8 +1534,9 @@ def message_client(r, p=None, motif=""):
 
 def message_hote_annulation(r):
     """Le mot a envoyer au proprietaire quand une demande qu'il connaissait tombe : ses dates sont de nouveau libres."""
-    return ("Bonjour, la réservation pour « %s » du %s au %s est annulée : ces dates sont de nouveau libres dans votre calendrier.\n%s"
-            % (r.maison.titre, jour_court(r.arrivee), jour_court(r.depart), (getattr(g, "parametres", None) or Parametres.query.first()).nom_site))
+    return ("Bonjour, la demande pour « %s » (%s) est annulée : %s.\n%s"
+            % (r.maison.titre, periode_texte(r), "la maison est de nouveau proposée" if r.maison.annuelle else "ces dates sont de nouveau libres dans votre calendrier",
+               (getattr(g, "parametres", None) or Parametres.query.first()).nom_site))
 
 
 def proprietaire_de(m):
@@ -3158,6 +3181,8 @@ def liens_decision(r):
 def message_hote(r, lg="fr"):
     """Le texte envoye a l'hote (e-mail, WhatsApp) : la demande en bref et les deux liens,
     ou, en reservation instantanee, la reservation ferme et ce qu'il doit faire."""
+    if r.maison.annuelle:
+        return message_hote_annee(r, lg)
     if contact_client_visible(r):
         return traduire("hote_msg_payee", lg) % (r.maison.titre_l(lg), jour_court(r.arrivee), jour_court(r.depart), r.nuits, r.voyageurs, r.nom, r.telephone,
                                                  r.piece_identite or "—", max(0, r.du_proprietaire), r.solde_arrivee)
@@ -3169,6 +3194,27 @@ def message_hote(r, lg="fr"):
     liens = liens_decision(r)
     return traduire("hote_msg_demande", lg) % (r.maison.titre_l(lg), jour_court(r.arrivee), jour_court(r.depart), r.nuits, r.voyageurs,
                                                r.part_proprietaire, liens["accepter"], liens["refuser"])
+
+
+def message_hote_annee(r, lg="fr"):
+    """Location a l'annee : ni nuits ni part a verser. Le loyer se regle directement au proprietaire, qui ne doit rien au site."""
+    i = ["fr", "ar", "en"].index(lg if lg in ("fr", "ar", "en") else "fr")
+    titre, entree, loyer = r.maison.titre_l(lg), jour_court(r.arrivee), loyer_mensuel(r)
+    if contact_client_visible(r):
+        return ("Paiement reçu : location confirmée pour %s\nEntrée souhaitée le %s, %d personne(s).\nClient : %s\nTéléphone : %s\nCarte d'identité : %s\nLoyer : %d DT / mois, réglé directement à vous.\n\nAppelez le client pour la visite et le contrat, et vérifiez sa pièce d'identité à la signature.",
+                "تم الدفع: تأكّد كراء %s\nتاريخ الدخول المطلوب %s، %d شخص.\nالحريف: %s\nالهاتف: %s\nبطاقة التعريف: %s\nالكراء: %d د.ت في الشهر، يُدفع لكم مباشرة.\n\nاتصلوا بالحريف للمعاينة والعقد، وتثبّتوا من بطاقة تعريفه عند الإمضاء.",
+                "Payment received: rental confirmed for %s\nMove-in wanted on %s, %d person(s).\nTenant: %s\nPhone: %s\nID card: %s\nRent: %d TND / month, paid directly to you.\n\nCall the tenant for the visit and the contract, and check their ID when signing.")[i] % (
+                    titre, entree, r.voyageurs, r.nom, r.telephone, r.piece_identite or "—", loyer)
+    if r.statut != "en_attente":
+        return ("Demande acceptée pour %s\nLocation à l'année, entrée souhaitée le %s, %d personne(s). Loyer : %d DT / mois, réglé directement à vous.\n\nLe client règle d'abord les frais de service au site. Vous recevrez ensuite son nom et son téléphone pour la visite et le contrat.",
+                "تم قبول الطلب لـ %s\nكراء سنوي، تاريخ الدخول المطلوب %s، %d شخص. الكراء: %d د.ت في الشهر، يُدفع لكم مباشرة.\n\nيدفع الحريف أولاً معلوم الخدمة للموقع، ثم يصلكم اسمه وهاتفه للمعاينة والعقد.",
+                "Request accepted for %s\nYearly rental, move-in wanted on %s, %d person(s). Rent: %d TND / month, paid directly to you.\n\nThe tenant first pays the service fee to the site. You then receive their name and phone for the visit and the contract.")[i] % (
+                    titre, entree, r.voyageurs, loyer)
+    liens = liens_decision(r)
+    return ("Nouvelle demande pour %s\nLocation à l'année, entrée souhaitée le %s, %d personne(s).\nLoyer : %d DT / mois, réglé directement à vous. Vous ne payez rien au site.\n\nAccepter : %s\n\nRefuser (maison déjà louée) : %s\n\nSans réponse de votre part, le client attend. Merci de répondre dans la journée.",
+            "طلب جديد لـ %s\nكراء سنوي، تاريخ الدخول المطلوب %s، %d شخص.\nالكراء: %d د.ت في الشهر، يُدفع لكم مباشرة. لا تدفعون شيئاً للموقع.\n\nقبول: %s\n\nرفض (البيت مكرى): %s\n\nبدون ردكم يبقى الحريف في الانتظار. الرجاء الرد خلال اليوم.",
+            "New request for %s\nYearly rental, move-in wanted on %s, %d person(s).\nRent: %d TND / month, paid directly to you. You pay nothing to the site.\n\nAccept: %s\n\nDecline (already rented): %s\n\nWithout your answer the tenant keeps waiting. Please reply within the day.")[i] % (
+                titre, entree, r.voyageurs, loyer, liens["accepter"], liens["refuser"])
 
 
 def demandes_concurrentes(r):
@@ -3212,6 +3258,8 @@ def appliquer_echeances():
     une confirmation sans paiement declare libere les dates. Retourne (expirees, liberees)."""
     maintenant = datetime.utcnow()
     p = Parametres.query.first()
+    if p and getattr(g, "parametres", None) is None:   # appelee en tout debut de requete : les messages en ont besoin
+        g.parametres = p
     limite_reponse = maintenant - timedelta(hours=(p.delai_reponse_h if p else 24) or 24)
     expirees = [r for r in Reservation.query.filter_by(statut="en_attente").all() if (r.cree_le or maintenant) < limite_reponse]
     for r in expirees:
@@ -3289,7 +3337,8 @@ def bloquer_depuis_lien(r, formulaire):
     debut = lire_date(formulaire.get("bloquer_debut")) or r.arrivee
     fin = lire_date(formulaire.get("bloquer_fin")) or r.depart
     aujourdhui = date.today()
-    if fin <= debut or fin <= aujourdhui or (fin - debut).days > 92 or debut > aujourdhui + timedelta(days=550):
+    debut = max(debut, aujourdhui)   # une demande dont l'entree est deja passee : on bloque a partir d'aujourd'hui
+    if fin <= debut or (fin - debut).days > (400 if r.maison.annuelle else 92) or debut > aujourdhui + timedelta(days=550):
         return None
     blocage = Indisponibilite(maison=r.maison, debut=debut, fin=fin, motif=("Loué ailleurs (indiqué par le propriétaire, demande %s)" % r.numero)[:120])
     db.session.add(blocage)
@@ -3305,11 +3354,26 @@ def hote_decision(numero, jeton, decision):
         abort(404)
     conflit = []
     if request.method == "POST" and request.form.get("action") == "bloquer" and r.statut in ("refusee", "expiree"):
-        # Apres coup : la demande est deja refusee, le proprietaire met son calendrier a jour
+        # Apres coup : la demande est deja refusee ou expiree, le proprietaire met son calendrier a jour
         blocage = bloquer_depuis_lien(r, request.form)
         db.session.commit()
-        return render_template("site/hote_decision.html", r=r, decision="refuser", fait=True, conflit=[],
-                               blocage=blocage, blocage_erreur=blocage is None)
+        if blocage:
+            alerter_equipe(r, "Le propriétaire a bloqué son calendrier du %s au %s : loué ailleurs" % (jour_court(blocage.debut), jour_court(blocage.fin)))
+        return render_template("site/hote_decision.html", r=r, decision="refuser", fait=False, conflit=[], blocage=blocage, blocage_erreur=blocage is None,
+                               tardive=any(e.type == "reponse_tardive" for e in r.evenements))
+    if request.method == "POST" and request.form.get("action") == "tardive" and r.statut == "expiree":
+        # Le delai est passe, mais sa reponse compte : elle est notee et l'equipe decide de la suite avec le client
+        if decision == "accepter":
+            journaliser(r, "reponse_tardive", "Le propriétaire a répondu après le délai : il accepte la demande. À rouvrir si le client est toujours intéressé.", acteur="propriétaire")
+            db.session.commit()
+            suite = "si le client est toujours intéressé, ouvrez la fiche et passez la demande en « Confirmée »"
+            alerter_equipe(r, "Le propriétaire ACCEPTE, mais après le délai (demande expirée)", suite, suite + ".")
+        else:
+            journaliser(r, "reponse_tardive", "Le propriétaire a répondu après le délai : il refuse la demande.", acteur="propriétaire")
+            db.session.commit()
+            alerter_equipe(r, "Le propriétaire REFUSE, après le délai (demande expirée)", manuel="prévenez le client si ce n'est pas déjà fait.",
+                           ecrire=("client",), motif="refusee")
+        return render_template("site/hote_decision.html", r=r, decision=decision, fait=False, tardive=True, conflit=[], blocage=None, blocage_erreur=False)
     if r.statut == "en_attente":
         occupes = r.maison.jours_bloques(r.arrivee, r.depart)
         conflit = sorted(occupes)
