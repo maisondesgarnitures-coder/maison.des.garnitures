@@ -2848,6 +2848,7 @@ def reserver(slug):
                 prevenir_client(r)    # le client recoit tout de suite les instructions de paiement
             else:
                 prevenir_hote(r)
+                planifier_rappel_hote(r)
                 if r.email:
                     envoyer_courriel(r.email, "%s - %s" % (traduire("demande_envoyee", g.langue), r.numero),
                                      "%s %s.\n%s" % (traduire("demande_envoyee_texte", g.langue), r.numero, traduire("demande_suite", g.langue)))
@@ -3394,6 +3395,37 @@ def echeances_si_besoin():
         appliquer_echeances()
     except Exception:
         db.session.rollback()
+
+
+def passe_echeances_hors_requete():
+    """Une passe des echeances lancee par une minuterie, sans visiteur : meme travail que la tache planifiee."""
+    with app.app_context():
+        try:
+            p = Parametres.query.first()
+            adresse = (p.url_site if p and p.url_site else "") or os.environ.get("SITE_URL") or "https://ikrilidar.com"
+        except Exception:
+            adresse = "https://ikrilidar.com"
+    with app.test_request_context("/", base_url=adresse):
+        try:
+            appliquer_echeances()
+        except Exception:
+            db.session.rollback()
+            app.logger.exception("Echeances (minuterie) : erreur inattendue")
+        finally:
+            db.session.remove()
+
+
+def planifier_rappel_hote(r):
+    """Apres une demande, une minuterie relance les echeances juste apres le delai du rappel, pour que l'alerte
+    « appelez le proprietaire » parte a l'heure meme si personne ne visite le site entre-temps."""
+    try:
+        minutes = g.parametres.rappel_hote_min if g.parametres.rappel_hote_min is not None else 5
+        if r.statut == "en_attente" and minutes > 0:
+            minuterie = threading.Timer(minutes * 60 + 5, passe_echeances_hors_requete)
+            minuterie.daemon = True
+            minuterie.start()
+    except Exception:
+        app.logger.exception("Minuterie du rappel au proprietaire non lancee pour %s", r.numero)
 
 
 def prevenir_hote(r):
