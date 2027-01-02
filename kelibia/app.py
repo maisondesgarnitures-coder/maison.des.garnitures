@@ -2832,14 +2832,12 @@ def reserver(slug):
                             voyageurs=max(1, min(voyageurs, m.couchages)), nom=nom, telephone=telephone, piece_identite=piece,
                             email=email, message=(request.form.get("message") or "").strip()[:2000],
                             langue=g.langue, total=devis["total"], acompte=devis["acompte"],
-                            paiement_choix="total" if request.form.get("paiement_choix") == "total" and not m.annuelle else "acompte",
-                            mode_paiement=request.form.get("mode_paiement") if request.form.get("mode_paiement") in ("d17", "carte") else "virement",
+                            paiement_choix="acompte", mode_paiement="virement",   # le client choisit apres la confirmation, sur sa page de suivi
                             commission_pct=100 if m.annuelle else g.parametres.commission,
                             part_hote=None if m.annuelle else devis["part_hote"])
             db.session.add(r)
-            journaliser(r, "creation", "Demande envoyée depuis le site : %s, %d voyageur(s), %d DT, souhaite payer %s par %s." % (
-                "location à l'année" if m.annuelle else "%d nuit(s)" % r.nuits, r.voyageurs, r.total,
-                "la totalité" if r.paiement_choix == "total" else "l'acompte", NOMS_MODES_PAIEMENT.get(r.mode_paiement, r.mode_paiement)), acteur="client")
+            journaliser(r, "creation", "Demande envoyée depuis le site : %s, %d voyageur(s), %d DT." % (
+                "location à l'année" if m.annuelle else "%d nuit(s)" % r.nuits, r.voyageurs, r.total), acteur="client")
             db.session.commit()
             session.setdefault("mes_demandes", [])
             session["mes_demandes"] = (session["mes_demandes"] + [r.numero])[-10:]
@@ -3029,6 +3027,19 @@ def paiement_webhook(fournisseur):
     return jsonify(ok=True, statut=r.statut)
 
 
+@app.route("/demande/<numero>/choix-paiement", methods=["POST"])
+def demande_choix_paiement(numero):
+    """Une fois la demande confirmee, le client choisit de regler l'acompte ou la totalite."""
+    r = demande_du_client(numero)
+    choix = "total" if request.form.get("paiement_choix") == "total" else "acompte"
+    if r.statut == "confirmee" and not r.maison.annuelle and not r.paiement_declare_le and not r.paiement_echu and choix != (r.paiement_choix or "acompte"):
+        r.paiement_choix = choix
+        r.modifie_le = datetime.utcnow()
+        journaliser(r, "choix_paiement", "Le client choisit de régler %s : %d DT." % ("la totalité" if choix == "total" else "l'acompte", r.a_payer), acteur="client")
+        db.session.commit()
+    return redirect(url_for("confirmation", numero=r.numero) + "#paiement")
+
+
 @app.route("/demande/<numero>/paiement", methods=["POST"])
 def demande_paiement(numero):
     """Le client dit qu'il a paye : reference et, s'il veut, la photo du recu."""
@@ -3036,6 +3047,8 @@ def demande_paiement(numero):
     if r.statut != "confirmee":
         return redirect(url_for("confirmation", numero=r.numero))
     r.paiement_reference = (request.form.get("reference") or "").strip()[:120]
+    if request.form.get("mode") in ("virement", "d17"):
+        r.mode_paiement = request.form.get("mode")
     fichier = request.files.get("preuve")
     if fichier and fichier.filename:
         ext = fichier.filename.rsplit(".", 1)[-1].lower() if "." in fichier.filename else ""
@@ -3433,10 +3446,8 @@ def prevenir_hote(r):
     m = r.maison
     texte = message_hote(r)
     entete = "Réservation confirmée (instantanée) %s" if r.statut != "en_attente" else "Nouvelle demande %s"
-    corps = ((entete + "\nMaison : %s\nDu %s au %s (%d nuits), %d voyageurs\n%s, %s, %s\nTotal %d DT, acompte %d DT\n"
-             "Souhaite payer : %s par %s\n\n%s\n\n%s")
+    corps = ((entete + "\nMaison : %s\nDu %s au %s (%d nuits), %d voyageurs\n%s, %s, %s\nTotal %d DT, acompte %d DT\n\n%s\n\n%s")
              % (r.numero, m.titre, jour_court(r.arrivee), jour_court(r.depart), r.nuits, r.voyageurs, r.nom, r.telephone, r.email, r.total, r.acompte,
-                "la totalité" if r.paiement_choix == "total" else "l'acompte", NOMS_MODES_PAIEMENT.get(r.mode_paiement, "virement"),
                 r.message, texte))
     sujet = ("Réservation confirmée %s - %s" if r.statut != "en_attente" else "Demande %s - %s") % (r.numero, m.titre)
     envoyer_courriel(g.parametres.notification_email or g.parametres.email, sujet,

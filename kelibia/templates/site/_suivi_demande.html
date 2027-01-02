@@ -24,9 +24,20 @@
   <ol class="etapes-suivi">
     <li class="{{ 'faite' if e >= 1 }} {{ 'active' if e == 1 }}"><span>1</span><div><b>{{ t('demande_envoyee') }}</b><small>{{ date_l(r.cree_le.date(), true) }}</small>{% if e == 1 %}<p>{{ t('attente_hote') }}</p>{% endif %}</div></li>
     <li class="{{ 'faite' if e >= 2 }} {{ 'active' if e == 2 }}"><span>2</span><div><b>{{ t('etape_confirmation') }}</b>{% if r.confirmee_le %}<small>{{ date_l(r.confirmee_le.date(), true) }}</small>{% endif %}</div></li>
-    <li class="{{ 'faite' if e >= 3 }} {{ 'active' if e == 2 }}"><span>3</span><div><b>{{ t('etape_paiement') }}</b>
+    <li class="{{ 'faite' if e >= 3 }} {{ 'active' if e == 2 }}"><span>3</span><div id="paiement"><b>{{ t('etape_paiement') }}</b>
       {% if e == 2 %}
         <div class="paiement-bloc">
+          {% if peut_agir and not r.maison.annuelle and not r.paiement_declare_le and not r.paiement_echu and r.acompte < r.total %}
+          <form method="post" action="{{ url_for('demande_choix_paiement', numero=r.numero) }}" class="choix-montant">
+            <input type="hidden" name="csrf" value="{{ csrf }}">
+            <p class="choix-montant-titre">{{ t('comment_payer') }}</p>
+            <div class="choix-pile">
+              <label class="choix choix-paiement"><input type="radio" name="paiement_choix" value="acompte" {% if r.paiement_choix != 'total' %}checked{% endif %} onchange="this.form.submit()"><div><b>{{ t('payer_acompte') }} ({{ parametres.acompte_pct }} %)</b><span>{{ t('choix_acompte_d') | format(prix(r.acompte), prix(r.total - r.acompte)) }}</span></div></label>
+              <label class="choix choix-paiement"><input type="radio" name="paiement_choix" value="total" {% if r.paiement_choix == 'total' %}checked{% endif %} onchange="this.form.submit()"><div><b>{{ t('payer_tout') }}</b><span>{{ t('choix_tout_d') | format(prix(r.total)) }}</span></div></label>
+            </div>
+            <noscript><button class="bouton bouton-petit" type="submit">{{ t('envoyer') }}</button></noscript>
+          </form>
+          {% endif %}
           {% if r.paiement_echu %}<p class="paiement-montant paiement-echu">{{ t('delai_depasse') }}</p>
           {% elif r.paiement_avant %}<p class="paiement-montant" data-compte-a-rebours="{{ r.paiement_avant.isoformat() }}Z" data-expire="{{ t('delai_depasse') }}">{{ t('payer_dans') | format(prix(r.a_payer)) }} <b class="compte-a-rebours">…</b></p>
           {% else %}<p class="paiement-montant">{{ t('payer_maintenant') | format(prix(r.a_payer), date_l(r.limite_paiement(parametres.delai_paiement_h).date(), true)) }}</p>{% endif %}
@@ -39,8 +50,8 @@
           <p class="ou-autrement"><span>{{ t('ou_autrement') }}</span></p>
           {% endif %}
           <dl class="paiement-moyens">
-            {% if parametres.rib %}<div class="{{ 'prefere' if r.mode_paiement == 'virement' }}"><dt>{{ t('virement') }}</dt><dd><code>{{ parametres.rib }}</code></dd></div>{% endif %}
-            {% if parametres.d17 %}<div class="{{ 'prefere' if r.mode_paiement == 'd17' }}"><dt>{{ t('d17_flouci') }}</dt><dd><code>{{ parametres.d17 }}</code></dd></div>{% endif %}
+            {% if parametres.rib %}<div><dt>{{ t('virement') }}</dt><dd><code>{{ parametres.rib }}</code></dd></div>{% endif %}
+            {% if parametres.d17 %}<div><dt>{{ t('d17_flouci') }}</dt><dd><code>{{ parametres.d17 }}</code></dd></div>{% endif %}
           </dl>
           <p class="paiement-ref">{{ t('reference_virement') | format(r.numero) }}</p>
           {% if r.paiement_echu %}
@@ -50,6 +61,8 @@
           <details class="preuve-form"><summary class="bouton bouton-plein bouton-petit">{{ t('jai_paye') }}</summary>
             <form method="post" action="{{ url_for('demande_paiement', numero=r.numero) }}" enctype="multipart/form-data" class="formulaire formulaire-nu">
               <input type="hidden" name="csrf" value="{{ csrf }}">
+              {% if parametres.rib and parametres.d17 %}<label class="champ"><span>{{ t('paye_par') }}</span><select name="mode"><option value="virement">{{ t('virement') }}</option><option value="d17">{{ t('d17_flouci') }}</option></select></label>
+              {% elif parametres.d17 %}<input type="hidden" name="mode" value="d17">{% endif %}
               <label class="champ"><span>{{ t('reference_paiement') }}</span><input name="reference" maxlength="120"></label>
               <label class="champ"><span>{{ t('preuve_paiement') }}</span><input type="file" name="preuve" accept="image/*,.pdf"></label>
               <button class="bouton bouton-plein bouton-petit" type="submit">{{ t('envoyer') }}</button>

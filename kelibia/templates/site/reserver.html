@@ -32,28 +32,11 @@
       {% if concurrence and not m.reservation_instantanee %}<p class="avis-concurrence">{{ t('concurrence_demande') | format(parametres.delai_reponse_h) }}</p>{% endif %}
     </section>
 
-    {% if not m.annuelle %}<section class="confirmer-bloc">
-      <h2>{{ t('comment_payer') }}</h2>
-      <div class="choix-pile">
-        <label class="choix choix-paiement"><input type="radio" name="paiement_choix" value="acompte" {% if form.get('paiement_choix', 'acompte') != 'total' %}checked{% endif %}><div><b>{{ t('payer_acompte') }} ({{ parametres.acompte_pct }} %)</b><span>{% if devis %}{{ t('payer_acompte_d') | format(prix(devis.acompte), prix(devis.solde)) }}{% else %}{{ t('solde') }}{% endif %}</span></div></label>
-        <label class="choix choix-paiement"><input type="radio" name="paiement_choix" value="total" {% if form.get('paiement_choix') == 'total' %}checked{% endif %}><div><b>{{ t('payer_tout') }}</b><span>{% if devis %}{{ t('payer_tout_d') | format(prix(devis.total)) }}{% endif %}</span></div></label>
-      </div>
-    </section>{% endif %}
-
-    <section class="confirmer-bloc">
-      <h2>{{ t('moyen_paiement') }}</h2>
-      <div class="choix-pile">
-        {% if paiement_en_ligne_actif() %}<label class="choix choix-paiement"><input type="radio" name="mode_paiement" value="carte" {% if form.get('mode_paiement', 'carte') == 'carte' %}checked{% endif %}><i class="ico-paiement ico-carte"></i><div><b>{{ t('carte_bancaire') }}</b><span>{{ t('carte_d') }}</span></div></label>{% endif %}
-        <label class="choix choix-paiement"><input type="radio" name="mode_paiement" value="virement" {% if form.get('mode_paiement', 'carte' if paiement_en_ligne_actif() else 'virement') == 'virement' %}checked{% endif %}><i class="ico-paiement ico-banque"></i><div><b>{{ t('virement') }}</b><span>{{ t('virement_d') }}</span></div></label>
-        <label class="choix choix-paiement"><input type="radio" name="mode_paiement" value="d17" {% if form.get('mode_paiement') == 'd17' %}checked{% endif %}><i class="ico-paiement ico-mobile"></i><div><b>{{ t('d17_flouci') }}</b><span>{{ t('d17_d') }}</span></div></label>
-      </div>
-    </section>
-
     <section class="confirmer-bloc">
       <h2>{{ t('vos_coordonnees') }}</h2>
       <div class="formulaire formulaire-nu">
         <label class="champ"><span>{{ t('nom') }} *</span><input name="nom" required maxlength="120" value="{{ form.get('nom', '') }}" autocomplete="name"></label>
-        <label class="champ"><span>{{ t('telephone') }} *</span>{% with nom='telephone', valeur=form.get('telephone', ''), requis=True %}{% include 'site/_champ_tel.html' %}{% endwith %}</label>
+        <label class="champ"><span>{{ t('tel_whatsapp') }} *</span>{% with nom='telephone', valeur=form.get('telephone', ''), requis=True %}{% include 'site/_champ_tel.html' %}{% endwith %}<small class="champ-aide">{{ t('tel_whatsapp_aide') }}</small></label>
         <label class="champ"><span>{{ t('piece_identite') }} *</span><input name="piece_identite" required minlength="5" maxlength="20" inputmode="text" autocomplete="off" value="{{ form.get('piece_identite', '') }}"><small class="champ-aide">{{ t('piece_identite_aide') }}</small></label>
         <label class="champ"><span>{{ t('email') }}</span><input type="email" name="email" maxlength="120" value="{{ form.get('email', '') }}" autocomplete="email"></label>
         <label class="champ"><span>{{ t('message') }}</span><input name="message" maxlength="2000" placeholder="{{ t('message_aide') }}" value="{{ form.get('message', '') }}"></label>
