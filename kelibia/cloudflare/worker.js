@@ -3,7 +3,7 @@
 //  - Le site lui-meme (Python, inchange) tourne dans un conteneur Cloudflare, pilote par l'objet durable « Site ».
 //  - Le disque d'un conteneur est efface a chaque redemarrage : la base et les fichiers envoyes (photos, videos,
 //    recus) sont gardes dans l'espace R2 « FICHIERS ». Le conteneur y accede par la « Passerelle », une adresse
-//    interne (http://passerelle.interne) que seul lui peut joindre : aucun mot de passe n'est necessaire.
+//    interne que seul lui peut joindre : aucun mot de passe n'est necessaire.
 //  - Photos et videos sont servies directement depuis R2, sans reveiller le conteneur.
 //  - Chaque minute, la minuterie demande au site de verifier ses delais (rappels, demandes expirees).
 //
@@ -12,7 +12,9 @@
 import { DurableObject, WorkerEntrypoint } from "cloudflare:workers";
 
 const PORT = 3000;
-const HOTE_PASSERELLE = "passerelle.interne";
+// Adresse reservee aux exemples (RFC 5737), jamais attribuee sur Internet : les appels du conteneur vers elle
+// sont detournes vers la classe Passerelle ci-dessous, sans passer par le reseau public.
+const HOTE_PASSERELLE = "203.0.113.10";
 const DOMAINE = "ikrilidar.com";
 const REPOS_MAX_MS = 30 * 60 * 1000;      // sans visite ni minuterie pendant 30 min, le conteneur s'endort
 const ATTENTE_DEMARRAGE_MS = 75 * 1000;
@@ -214,7 +216,30 @@ async function migration(request, env, url) {
     const liste = await env.FICHIERS.list({ limit: 1000 });
     const compte = {};
     for (const o of liste.objects) { const d = o.key.split("/")[0]; compte[d] = (compte[d] || 0) + 1; }
-    return Response.json({ compte, tronque: liste.truncated });
+    const base = await env.FICHIERS.head(CLE_BASE);
+    return Response.json({ compte, tronque: liste.truncated, base: base ? { taille: base.size, ...base.customMetadata } : null });
+  }
+  // La cle de session de l'ancien hebergeur, envoyee par lui : personne n'est deconnecte par le demenagement.
+  if (chemin === "/cle-session" && request.method === "PUT") {
+    const cleSession = (await request.text()).trim();
+    if (cleSession.length < 32) return new Response("cle trop courte", { status: 400 });
+    await site(env).definirCleSession(cleSession);
+    return new Response("ok");
+  }
+  // Le signal du basculement : l'ancien hebergeur le guette pour fermer l'ancien site et envoyer la copie finale.
+  if (chemin === "/bascule") {
+    if (request.method === "PUT") { await env.FICHIERS.put("migration/bascule", "oui"); return new Response("ok"); }
+    if (request.method === "DELETE") { await env.FICHIERS.delete("migration/bascule"); return new Response("ok"); }
+    return (await env.FICHIERS.head("migration/bascule")) ? new Response("oui") : new Response("non", { status: 404 });
+  }
+  if (chemin === "/journal") {
+    if (request.method === "PUT") { await env.FICHIERS.put("migration/journal.txt", await request.text()); return new Response("ok"); }
+    const journal = await env.FICHIERS.get("migration/journal.txt");
+    return new Response(journal ? journal.body : "", { headers: { "Content-Type": "text/plain; charset=utf-8" } });
+  }
+  if (chemin === "/redemarrer" && request.method === "POST") {
+    await site(env).redemarrer();
+    return new Response("ok");
   }
   return new Response("introuvable", { status: 404 });
 }
@@ -346,6 +371,11 @@ export class Site extends DurableObject {
     } catch (erreur) {
       console.error("minute", String(erreur));
     }
+  }
+
+  async definirCleSession(cle) {
+    await this.ctx.storage.put("cle_session", cle);
+    await this.redemarrer();
   }
 
   // Arrete le conteneur sans lui laisser le temps de renvoyer sa base : il repartira sur celle gardee dans R2.

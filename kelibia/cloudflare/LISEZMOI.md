@@ -9,6 +9,7 @@ qui s'en occupe, par une « passerelle » tenue par le Worker.
 | `worker.js` | Reçoit les visites, sert photos et vidéos depuis R2, tient le conteneur, minuterie chaque minute |
 | `Dockerfile` | Fabrique l'image du site |
 | `requirements.txt` | Bibliothèques Python de l'image |
+| `demenagement.py` | Copie unique des données de l'ancien hébergeur vers Cloudflare (à lancer une fois sur l'ancien serveur) |
 | `minuterie.js` | Ancienne minuterie (du temps de l'ancien hébergeur), remplacée par `worker.js` |
 
 ## Fabriquer l'image
