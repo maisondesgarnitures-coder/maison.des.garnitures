@@ -252,6 +252,10 @@ async function outils(request, env, url) {
   const cle = env.CLE_OUTILS || "";
   if (cle.length < 32 || request.headers.get("X-Cle-Outils") !== cle) return new Response("introuvable", { status: 404 });
   const nom = url.pathname.slice("/_outils/".length);
+  if (request.method === "POST" && nom === "redemarrer") {
+    await site(env).arreter();
+    return new Response("arret demande");
+  }
   if (request.method === "POST" && /^[a-z-]{3,40}$/.test(nom)) return site(env).tache(nom);
   return new Response("introuvable", { status: 404 });
 }
@@ -396,6 +400,13 @@ export class Site extends DurableObject {
     } catch (erreur) {
       console.error("minute", String(erreur));
     }
+  }
+
+  // Arret en douceur : le site envoie sa base une derniere fois puis s'arrete ; la visite suivante le relance
+  // (sur la nouvelle image s'il y en a une).
+  async arreter() {
+    this.pret = false;
+    if (this.ctx.container.running) this.ctx.container.signal(15);
   }
 
   async definirCleSession(cle) {
