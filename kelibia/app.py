@@ -4988,7 +4988,11 @@ def admin_tableau():
                .scalar()) if ids else 0
     avis_attente = Avis.query.filter_by(approuve=False).count() if g.utilisateur.role == "admin" else 0
     demandes_proprio = DemandeProprietaire.query.filter_by(traite=False).count() if g.utilisateur.role == "admin" else 0
-    annonces_attente = Maison.query.filter_by(statut="en_validation").count() if g.utilisateur.role == "admin" else 0
+    # Les maisons : celles que les clients voient, et celles qui ne sont pas (encore) publiees
+    en_ligne = sum(1 for m in maisons if m.statut == "publiee" and m.actif)
+    masquees = sum(1 for m in maisons if m.statut == "publiee" and not m.actif)
+    non_publiees = [m for m in maisons if m.statut != "publiee"]
+    annonces_attente = sum(1 for m in non_publiees if m.statut == "en_validation")
     mdp_oublies = Utilisateur.query.filter(Utilisateur.reinit_demandee_le.isnot(None)).count() if g.utilisateur.role == "admin" else 0
     a_verser = sum(r.du_proprietaire for r in reservations_visibles().filter(Reservation.statut.in_(("acompte", "terminee")), Reservation.versement_le.is_(None)).all()
                    if r.versement_etat == "a_verser")
@@ -4998,7 +5002,8 @@ def admin_tableau():
     return render_template("admin/tableau.html", maisons=maisons, en_attente=en_attente, arrivees=arrivees, a_verser=a_verser,
                            a_verifier=a_verifier, a_rembourser=a_rembourser,
                            occupation=int(round(100.0 * nuits_prises / nuits_possibles)), ca_mois=ca_mois,
-                           avis_attente=avis_attente, demandes_proprio=demandes_proprio, annonces_attente=annonces_attente, mdp_oublies=mdp_oublies)
+                           avis_attente=avis_attente, demandes_proprio=demandes_proprio, annonces_attente=annonces_attente, mdp_oublies=mdp_oublies,
+                           en_ligne=en_ligne, masquees=masquees, non_publiees=len(non_publiees))
 
 
 # --- Maisons ---------------------------------------------------------------

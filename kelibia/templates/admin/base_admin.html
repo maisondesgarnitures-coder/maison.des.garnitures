@@ -42,7 +42,7 @@
     <p class="nav-section">Catalogue</p>
     {{ lien('admin_maisons', 'Maisons', ep in ('admin_maisons', 'admin_maison_form', 'admin_calendrier')) }}
     {% if role == 'admin' %}
-    {{ lien('admin_annonces', 'Annonces à valider', ep == 'admin_annonces') }}
+    {{ lien('admin_annonces', 'Maisons à valider', ep == 'admin_annonces') }}
     {{ lien('admin_destinations', 'Destinations', ep == 'admin_destinations') }}
     {{ lien('admin_adresses', 'Bonnes adresses', ep == 'admin_adresses') }}
     {{ lien('admin_experiences', 'Passeport', ep == 'admin_experiences') }}

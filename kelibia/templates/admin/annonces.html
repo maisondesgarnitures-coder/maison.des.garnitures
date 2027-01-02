@@ -1,12 +1,12 @@
 {% extends "admin/base_admin.html" %}
-{% block titre %}Annonces des propriétaires{% endblock %}
+{% block titre %}Maisons à valider{% endblock %}
 {% block contenu %}
-<div class="entete-page"><h1>Annonces des propriétaires</h1><p class="sous">Les maisons créées par les propriétaires eux-mêmes. Relisez, puis publiez ou demandez des retouches.</p></div>
+<div class="entete-page"><h1>Maisons à valider</h1><p class="sous">Toutes les maisons qui ne sont pas encore publiées : celles que le propriétaire a envoyées, celles qu'il n'a pas terminées et celles à retoucher. Le bouton <b>✓ Publier</b> met la maison en ligne tout de suite.</p></div>
 {% if annonces %}
 <div class="annonces-admin">
   {% for m in annonces %}
   {% set manques = manques_annonce(m) %}
-  <article class="annonce-admin {% if m.statut == 'en_validation' %}a-traiter{% endif %}">
+  <article id="maison-{{ m.id }}" class="annonce-admin {% if m.statut == 'en_validation' %}a-traiter{% endif %}">
     <img src="{{ m.image_url() }}" alt="" class="vignette-grande">
     <div>
       <p><span class="statut statut-{{ m.statut }}">{{ t('statut_annonce_refusee' if m.statut == 'refusee' else 'statut_' + m.statut) }}</span> <small>créée le {{ m.cree_le.strftime('%d/%m/%Y') }}</small></p>
@@ -32,5 +32,5 @@
   </article>
   {% endfor %}
 </div>
-{% else %}<p class="vide">Aucune annonce en attente. Les propriétaires créent leurs annonces sur <a href="{{ url_for('proprietaires') }}" target="_blank">la page Propriétaires</a>.</p>{% endif %}
+{% else %}<p class="vide">Toutes les maisons sont publiées. Les propriétaires créent leurs annonces sur <a href="{{ url_for('proprietaires') }}" target="_blank">la page Propriétaires</a>.</p>{% endif %}
 {% endblock %}
