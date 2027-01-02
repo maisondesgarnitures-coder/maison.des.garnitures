@@ -142,11 +142,18 @@
     champChambres.addEventListener("input", majLits);
   }
 
-  /* --- Etape « photos » : apercu avant envoi, glisser-deposer ------------ */
+  /* --- Etape « photos » : chaque photo est allegee sur le telephone (1920 px, JPEG), puis envoyee
+         une par une, tout de suite. Une photo de 8 Mo part en moins de 500 Ko : l'envoi passe meme avec
+         une connexion faible, et chaque refus est explique. Sans ce script, le formulaire classique reste. */
   var depot = $("#depot"), entree = $("#photos-input");
   if (depot && entree) {
-    var bouton = $("#bouton-envoyer-photos"), apercu = $("#depot-apercu");
-    function montrer() {
+    var bouton = $("#bouton-envoyer-photos"), apercu = $("#depot-apercu"), etat = $("#depot-etat"), barre = $("#depot-barre"), messageDepot = $("#depot-message");
+    var enCours = false, moderne = !!(window.FormData && window.fetch && document.createElement("canvas").toBlob && depot.dataset.url);
+    var garde = null;
+    try { garde = sessionStorage.getItem("photos-message"); sessionStorage.removeItem("photos-message"); } catch (e) {}
+    if (garde && messageDepot) { messageDepot.textContent = garde; messageDepot.hidden = false; }
+
+    function montrer() {   /* repli sans envoi automatique : apercu, puis bouton « Envoyer ces photos » */
       apercu.innerHTML = "";
       Array.prototype.slice.call(entree.files, 0, 12).forEach(function (f) {
         var img = document.createElement("img"); img.src = URL.createObjectURL(f); apercu.appendChild(img);
@@ -154,10 +161,80 @@
       bouton.hidden = !entree.files.length;
       if (entree.files.length) bouton.textContent = bouton.textContent.replace(/\(\d+\)\s*$/, "") + " (" + entree.files.length + ")";
     }
-    entree.addEventListener("change", montrer);
+    function alleger(fichier) {   /* -> Promise<Blob JPEG>, rejetee si le navigateur ne sait pas lire l'image */
+      return new Promise(function (ok, rate) {
+        var adresse = URL.createObjectURL(fichier), img = new Image();
+        img.onload = function () {
+          var l = img.naturalWidth, h = img.naturalHeight, r = Math.min(1, 1920 / Math.max(l, h));
+          if (!l || !h) { URL.revokeObjectURL(adresse); return rate(); }
+          var toile = document.createElement("canvas"); toile.width = Math.round(l * r); toile.height = Math.round(h * r);
+          var ctx = toile.getContext("2d"); ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, toile.width, toile.height);
+          ctx.drawImage(img, 0, 0, toile.width, toile.height);
+          URL.revokeObjectURL(adresse);
+          toile.toBlob(function (b) { b ? ok(b) : rate(); }, "image/jpeg", 0.82);
+        };
+        img.onerror = function () { URL.revokeObjectURL(adresse); rate(); };
+        img.src = adresse;
+      });
+    }
+    function poster(blob, nom) {   /* -> Promise<"ok" | "format" | "plein" | "reseau"> */
+      var corps = new FormData(); corps.append("csrf", depot.dataset.csrf); corps.append("photo", blob, nom);
+      return fetch(depot.dataset.url, { method: "POST", body: corps, credentials: "same-origin" }).then(function (rep) {
+        return rep.json().then(function (d) { return d.ok ? "ok" : (d.erreur === "plein" ? "plein" : "format"); }, function () { return "reseau"; });
+      }, function () { return "reseau"; });
+    }
+    function envoyerTout(fichiers) {
+      if (enCours || !fichiers.length) return;
+      enCours = true; depot.classList.add("envoi"); bouton.hidden = true;
+      if (messageDepot) messageDepot.hidden = true;
+      etat.hidden = false; barre.hidden = false;
+      var total = fichiers.length, reussies = 0, format = 0, reseau = 0, plein = false, i = 0;
+      function suivant() {
+        if (i >= total || plein) return fin();
+        var f = fichiers[i++];
+        etat.textContent = depot.dataset.tEnvoi.replace("%1", i).replace("%2", total);
+        barre.firstElementChild.style.width = Math.round((i - 1) / total * 100) + "%";
+        alleger(f).then(function (blob) { return poster(blob, "photo-" + i + ".jpg"); }, function () {
+          /* image illisible par ce navigateur : on tente l'original s'il est dans un format accepte et pas trop lourd */
+          return /\.(jpe?g|png|webp)$/i.test(f.name) && f.size < 12 * 1048576 ? poster(f, f.name) : "format";
+        }).then(function (issue) {
+          if (issue === "ok") {
+            reussies++;
+            var img = document.createElement("img"); img.src = URL.createObjectURL(f); apercu.appendChild(img);
+          } else if (issue === "plein") plein = true;
+          else if (issue === "reseau") reseau++;
+          else format++;
+          suivant();
+        });
+      }
+      function fin() {
+        barre.firstElementChild.style.width = "100%";
+        var textes = [];
+        if (format) textes.push(depot.dataset.tFormat.replace("%d", format));
+        if (reseau) textes.push(depot.dataset.tReseau.replace("%d", reseau));
+        if (plein) textes.push(depot.dataset.tPlein);
+        entree.value = "";   /* deja envoyees : le bouton « Continuer » ne doit pas les renvoyer */
+        if (reussies) {
+          try { if (textes.length) sessionStorage.setItem("photos-message", textes.join(" ")); } catch (e) {}
+          location.reload();
+        } else {
+          enCours = false; depot.classList.remove("envoi"); etat.hidden = true; barre.hidden = true;
+          if (messageDepot) { messageDepot.textContent = textes.join(" "); messageDepot.hidden = !textes.length; }
+        }
+      }
+      suivant();
+    }
+    function choisies(fichiers) {
+      fichiers = Array.prototype.slice.call(fichiers || []);
+      if (moderne) envoyerTout(fichiers); else montrer();
+    }
+    entree.addEventListener("change", function () { choisies(entree.files); });
     ["dragenter", "dragover"].forEach(function (ev) { depot.addEventListener(ev, function (e) { e.preventDefault(); depot.classList.add("survol"); }); });
     ["dragleave", "drop"].forEach(function (ev) { depot.addEventListener(ev, function (e) { e.preventDefault(); depot.classList.remove("survol"); }); });
-    depot.addEventListener("drop", function (e) { if (e.dataTransfer && e.dataTransfer.files.length) { entree.files = e.dataTransfer.files; montrer(); } });
+    depot.addEventListener("drop", function (e) {
+      if (!e.dataTransfer || !e.dataTransfer.files.length) return;
+      if (moderne) envoyerTout(Array.prototype.slice.call(e.dataTransfer.files)); else { entree.files = e.dataTransfer.files; montrer(); }
+    });
   }
 
   /* --- Etape « photos » : la video (fichier ou lien) --------------------- */

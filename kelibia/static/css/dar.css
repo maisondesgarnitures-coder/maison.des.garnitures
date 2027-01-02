@@ -1252,3 +1252,10 @@ form.envoi-en-cours button[type="submit"], form.envoi-en-cours button:not([type]
 /* Choix acompte / totalite, sur la page de suivi apres la confirmation */
 .choix-montant { margin-bottom: 16px; }
 .choix-montant-titre { font-weight: 600; margin: 0 0 10px; }
+
+/* Envoi des photos de l'annonce : etat, barre d'avancement, message d'echec */
+.depot.envoi { pointer-events: none; border-style: solid; }
+.depot-etat { color: var(--mer); }
+.depot-barre { display: block; width: min(260px, 80%); height: 6px; border-radius: 3px; background: var(--fil); overflow: hidden; }
+.depot-barre i { display: block; height: 100%; width: 0; background: var(--mer); transition: width .3s; }
+.depot-message { margin: 0 0 12px; }

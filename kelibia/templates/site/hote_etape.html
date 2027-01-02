@@ -204,11 +204,14 @@
       {% endfor %}
     </div>
     {% endif %}
-    <label class="depot" id="depot">
-      <input type="file" name="photos" multiple accept="image/jpeg,image/png,image/webp" id="photos-input">
+    <p class="depot-message erreur" id="depot-message" hidden></p>
+    <label class="depot" id="depot" data-url="{{ url_for('hote_photo_ajouter', maison_id=m.id) }}" data-csrf="{{ csrf }}" data-t-envoi="{{ t('photos_envoi') }}" data-t-format="{{ t('photos_echec_format') }}" data-t-reseau="{{ t('photos_echec_reseau') }}" data-t-plein="{{ t('photos_plein') }}">
+      <input type="file" name="photos" multiple accept="image/*" id="photos-input">
       <span class="depot-ico">📷</span>
       <b>{{ t('hote_choisir_photos') }}</b>
       <small>JPG, PNG, WebP · 30 max</small>
+      <b class="depot-etat" id="depot-etat" hidden></b>
+      <span class="depot-barre" id="depot-barre" hidden><i></i></span>
       <div class="depot-apercu" id="depot-apercu"></div>
     </label>
     <button class="bouton bouton-ligne" type="submit" name="suite" value="0" id="bouton-envoyer-photos" hidden>{{ t('hote_envoyer_photos') }}</button>

@@ -4513,14 +4513,20 @@ def hote_etape(maison_id, etape):
             m.details_json = json.dumps(lire_details_equipements(f))
             m.ambiances = ",".join(c for c in f.getlist("ambiances") if c in donnees.AMBIANCES)
         elif etape == "photos":
-            nb = 0
+            nb = refusees = 0
             for fichier in request.files.getlist("photos"):
+                if not fichier or not fichier.filename:
+                    continue
                 if len(m.photos) + nb >= 30:
                     break
                 if enregistrer_photo(m, fichier):
                     nb += 1
+                else:
+                    refusees += 1
             if nb:
                 flash(traduire("hote_photos_ajoutees", g.langue) % nb, "ok")
+            if refusees:   # avant, une photo refusee disparaissait sans un mot
+                flash(traduire("hote_photos_refusees", g.langue) % refusees, "erreur")
             resultats = [lire_lien_video(m, f.get("video_url")), enregistrer_video(m, request.files.get("video"))]
             erreurs = [r for r in resultats if isinstance(r, str)]
             if erreurs:
@@ -4594,6 +4600,19 @@ def hote_etape(maison_id, etape):
         lits_par_piece[int(chiffres) if chiffres else 0] = l
     return render_template("site/hote_etape.html", m=m, etape=etape, index=index, quartiers=quartiers, lits_par_piece=lits_par_piece,
                            manques=manques_annonce(m), precedente=ETAPES_ANNONCE[index - 1] if index else None)
+
+
+@app.route("/hote/annonce/<int:maison_id>/photo", methods=["POST"])
+@hote_requis
+def hote_photo_ajouter(maison_id):
+    """Une photo a la fois, deja allegee par le telephone : l'envoi reste leger et chaque refus est explique."""
+    m = annonce_de_l_hote(maison_id)
+    if len(m.photos) >= 30:
+        return jsonify(ok=False, erreur="plein"), 400
+    if not enregistrer_photo(m, request.files.get("photo")):
+        return jsonify(ok=False, erreur="format"), 400
+    db.session.commit()
+    return jsonify(ok=True, nb=len(m.photos))
 
 
 @app.route("/hote/annonce/<int:maison_id>/photo/<int:photo_id>/supprimer", methods=["POST"])
@@ -6079,6 +6098,17 @@ def admin_export_csv():
                     r.total, r.acompte, r.statut, r.cree_le.strftime("%Y-%m-%d %H:%M")])
     return Response("\ufeff" + tampon.getvalue(), mimetype="text/csv",
                     headers={"Content-Disposition": "attachment; filename=reservations.csv"})
+
+
+@app.errorhandler(413)
+def trop_lourd(e):
+    """Envoi trop lourd (photos ou video) : un message clair plutot qu'une page d'erreur technique."""
+    message = traduire("envoi_trop_lourd", getattr(g, "langue", None) or LANGUE_DEFAUT)
+    if request.path.endswith("/photo"):
+        return jsonify(ok=False, erreur="lourd", message=message), 413
+    return Response("<!doctype html><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'>"
+                    "<body style='font-family: system-ui, sans-serif; padding: 24px; line-height: 1.5'><p>%s</p>"
+                    "<p><a href='javascript:history.back()'>←</a></p>" % message, status=413, mimetype="text/html")
 
 
 @app.errorhandler(404)
